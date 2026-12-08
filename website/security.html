@@ -58,7 +58,9 @@
       <li>Strict Content Security Policy: no remote scripts, fonts or images.</li>
       <li>Windows tools are started by full path (for example <code>C:\Windows\System32\powercfg.exe</code>), never through a shell, and with fixed arguments.</li>
       <li>Uninstallers are re-read from the registry by app ID and must be a local <code>.exe</code> or an MSI product code.</li>
-      <li>Runs without administrator rights. Single instance only.</li>
+      <li>Runs without administrator rights. A few tools offer "Restart as administrator", which Windows asks you to approve; NEXORA never elevates on its own. Single instance only.</li>
+      <li>The FPS meter is Microsoft's open-source PresentMon, unmodified. NEXORA checks its SHA-256 before every run and refuses any other file. It reads Windows' own frame events and never touches the game.</li>
+      <li>Weekly care is off by default. When on, it's one Task Scheduler task for your account that opens NEXORA and starts a read-only scan. Uninstalling NEXORA removes it.</li>
       <li>Releases are built by GitHub Actions from public source, with SHA-256 checksums.</li>
     </ul>
 

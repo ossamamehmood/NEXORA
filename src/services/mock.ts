@@ -209,7 +209,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.3.0');
+      return r('2.4.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -266,7 +266,8 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       return r(undefined);
     case 'check_for_update':
       await wait(400);
-      return r({ version: '2.4.0', current: '2.3.0', notes: '### Added\n- Faster scans\n- New Game Mode options', page_url: 'https://github.com/ossamamehmood/NEXORA/releases/latest', installer_url: '', installer_size: 3200000, sums_url: '', published_at: now() });
+      if (typeof location !== 'undefined' && !location.search.includes('update')) return r(null);
+      return r({ version: '2.5.0', current: '2.4.0', notes: '### Added\n- Faster scans\n- New Game Mode options', page_url: 'https://github.com/ossamamehmood/NEXORA/releases/latest', installer_url: '', installer_size: 3200000, sums_url: '', published_at: now() });
     case 'install_update': {
       for (let i = 1; i <= 20; i++) {
         await wait(80);
@@ -380,6 +381,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_installed_applications':
       return r(
         [
+          ['Super Notes', 'Acme Software', '4.2.1', 418],
           ['Google Chrome', 'Google LLC', '131.0.6778.86', 410],
           ['Discord', 'Discord Inc.', '1.0.9172', 380],
           ['Steam', 'Valve Corporation', '2.10.91.91', 720],

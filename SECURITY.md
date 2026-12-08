@@ -77,11 +77,18 @@ run on Windows for every change.
   `%SystemRoot%\SoftwareDistribution\Download`, after stopping Windows Update,
   and starts it again afterwards. It refuses to run while an update is installing
   or a restart is pending, and never touches DataStore or catroot2.
-- All of these need administrator rights and say so before they start.
+- "Create a restore point" calls Windows' own `Checkpoint-Computer`. NEXORA
+  never deletes restore points or changes System Protection settings.
+- All of these need administrator rights. Without them, NEXORA stops before
+  running anything and offers to restart with those rights.
 
 ### Application
 
 - No telemetry, accounts or analytics. No administrator rights required.
+- "Restart as administrator" asks Windows (UAC) to start a new copy with
+  administrator rights, then closes the current copy, which first puts back
+  anything Game Mode changed. Only a fixed list of page names and a process ID
+  are passed on the command line, and NEXORA never elevates on its own.
 - The only request NEXORA makes on its own is one call to GitHub's public
   releases API when it opens, to see if a newer version exists. It can be
   turned off in Settings.
@@ -112,6 +119,26 @@ run on Windows for every change.
 - Strict Content Security Policy; no remote code, fonts or images.
 - Windows tools run by full path with fixed arguments, never through a shell.
 - Single instance only.
+
+### Measured FPS
+
+- Uses the unmodified PresentMon 2.6.0 console program (MIT) from
+  GameTechDev/PresentMon, shipped as `tools\PresentMon.exe`. The build fetches it
+  by a pinned URL and SHA-256, and NEXORA re-checks that hash before every run;
+  any other file is refused.
+- PresentMon reads Windows' own ETW frame events for one process ID. It does
+  not inject into, read the memory of, or modify the game. It runs only while
+  you measure, for at most 120 seconds, and only with administrator rights,
+  as Windows requires.
+- Results are saved locally in `%LOCALAPPDATA%\NEXORA\fps.json`.
+
+### Weekly care
+
+- Off by default. When turned on, NEXORA creates one Task Scheduler task,
+  `NEXORA\Weekly care`, for the current user with limited rights. It runs
+  `NEXORA.exe --care`, which opens Smart Care and starts a read-only scan.
+  Nothing is cleaned without a click.
+- Turning it off, or uninstalling NEXORA, deletes the task.
 
 ## What NEXORA does not do
 

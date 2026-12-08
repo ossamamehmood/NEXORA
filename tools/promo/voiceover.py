@@ -33,11 +33,14 @@ LINES = [
     (25.5, "See every file first."),
     (28.0, "Change your mind? Restore it."),
     (31.0, "And when it's time to play, Game Mode clears the way, then puts it all back."),
-    (37.4, "No account. No tracking. Free, and open source."),
-    (42.0, "Nexora."),
-    (43.15, "A cleaner PC. Nothing broken."),
+    (37.6, "Then see the difference, measured in real frames."),
+    (41.7, "Uninstall apps completely. Leftovers included."),
+    (45.8, "It repairs Windows, updates itself, and checks in every week."),
+    (50.4, "No account. No tracking. Free, and open source."),
+    (55.0, "Nexora."),
+    (56.15, "A cleaner PC. Nothing broken."),
 ]
-TOTAL = 50.0
+TOTAL = 63.0
 OUT_SR = 48000
 
 

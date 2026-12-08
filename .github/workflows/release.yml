@@ -1,8 +1,12 @@
 name: NEXORA Release
 
+# Releases when main carries a version that has no release yet (or on a v* tag).
+# The workflow creates the tag itself, so a release is one version bump away.
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -27,7 +31,24 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Read version
+        id: v
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          if ("${{ github.ref_type }}" -eq "tag" -and "v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match package.json version $v" }
+          gh release view "v$v" --repo "${{ github.repository }}" *> $null
+          $exists = $LASTEXITCODE -eq 0
+          $global:LASTEXITCODE = 0
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "tag=v$v" >> $env:GITHUB_OUTPUT
+          "skip=$($exists.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if ($exists) { Write-Host "Release v$v already exists; nothing to do." }
+
       - name: Verify (tests must pass before anything ships)
+        if: steps.v.outputs.skip != 'true'
         shell: pwsh
         run: |
           npm run typecheck
@@ -36,20 +57,14 @@ jobs:
           cargo test --workspace --locked
           Pop-Location
 
-      - name: Read version
-        id: v
-        shell: pwsh
-        run: |
-          $v = (Get-Content package.json | ConvertFrom-Json).version
-          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match package.json version $v" }
-          "version=$v" >> $env:GITHUB_OUTPUT
-
       - name: Build installers and publish release
+        if: steps.v.outputs.skip != 'true'
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
+          tagName: ${{ steps.v.outputs.tag }}
+          commitish: ${{ github.sha }}
           releaseName: NEXORA ${{ steps.v.outputs.version }}
           releaseBody: |
             Safe PC cleaning with a 14-day undo, and a Game Mode that puts everything back. Free and open source for Windows 10 and 11 (64-bit).
@@ -61,6 +76,7 @@ jobs:
           prerelease: false
 
       - name: Portable zip and checksums
+        if: steps.v.outputs.skip != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -81,4 +97,4 @@ jobs:
           }
           $lines | Set-Content "$out/SHA256SUMS.txt" -Encoding ascii
           Get-Content "$out/SHA256SUMS.txt"
-          gh release upload "${{ github.ref_name }}" "$out/NEXORA_${v}_Portable_x64.zip" "$out/SHA256SUMS.txt" --clobber
+          gh release upload "${{ steps.v.outputs.tag }}" "$out/NEXORA_${v}_Portable_x64.zip" "$out/SHA256SUMS.txt" --clobber

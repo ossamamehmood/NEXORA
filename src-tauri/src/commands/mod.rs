@@ -16,8 +16,13 @@ use nexora_core::system::{
     known_folders, protection, updates, AppUpdate, ProtectionStatus, ApplicationManager, KnownFolder, DiagnosticCheckResult, DiagnosticsEngine, InstalledApp, MaintenanceExecutionResult,
     MaintenanceRoutines, MaintenanceTask, StartupEntry, StartupManager, SystemInfoProvider, SystemOverview,
 };
+use nexora_core::gaming::fps::{self, FpsStore, Measurement};
+use nexora_core::platform::elevation::{self, LaunchIntent};
+use nexora_core::system::schedule;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use std::sync::atomic::AtomicBool;
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, State};
 
 pub type Db = Arc<AppDatabase>;
 pub type Cleaner = Arc<CleanerService>;
@@ -481,7 +486,14 @@ pub fn get_app_settings(db: State<'_, Db>) -> AppSettings {
 }
 
 #[tauri::command]
-pub fn save_app_settings(settings: AppSettings, db: State<'_, Db>, gaming: State<'_, GamingEngine>) -> Result<AppSettings, String> {
+pub async fn save_app_settings(settings: AppSettings, db: State<'_, Db>, gaming: State<'_, GamingEngine>) -> Result<AppSettings, String> {
+    let before = db.get_settings();
+    let care_changed = before.weekly_care != settings.weekly_care || before.weekly_care_day != settings.weekly_care_day || before.weekly_care_hour != settings.weekly_care_hour;
+    if care_changed {
+        // Apply the Task Scheduler change first; if Windows refuses, the setting isn't saved.
+        let (on, day, hour) = (settings.weekly_care, settings.weekly_care_day.clone(), settings.weekly_care_hour);
+        blocking(move || if on { schedule::enable(&day, hour) } else { schedule::disable() }).await??;
+    }
     db.update_settings(settings);
     let saved = db.get_settings();
     gaming.set_auto_mode(saved.auto_game_mode);
@@ -532,6 +544,96 @@ pub fn get_beta_feedbacks(db: State<'_, Db>) -> Vec<BetaFeedbackRecord> {
 #[tauri::command]
 pub fn get_sanitized_diagnostic_bundle(db: State<'_, Db>) -> SanitizedDiagnosticBundle {
     db.generate_sanitized_diagnostics()
+}
+
+// ---------------- Administrator & launch ----------------
+
+/// How NEXORA was started (page to open, weekly care). Handed to the window once.
+pub type Launch = Arc<Mutex<Option<LaunchIntent>>>;
+
+#[tauri::command]
+pub fn is_elevated() -> bool {
+    elevation::is_elevated()
+}
+
+#[tauri::command]
+pub fn take_launch_intent(launch: State<'_, Launch>) -> Option<LaunchIntent> {
+    launch.lock().ok().and_then(|mut l| l.take())
+}
+
+/// Opens a new copy of NEXORA with administrator rights (Windows asks first),
+/// then closes this one, which also restores anything Game Mode changed.
+#[tauri::command]
+pub async fn restart_as_admin(app: AppHandle, page: String) -> Result<(), String> {
+    if elevation::is_elevated() {
+        return Err("NEXORA already has administrator rights.".into());
+    }
+    blocking(move || elevation::relaunch_as_admin(&page)).await??;
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio_sleep_ms(250).await;
+        handle.exit(0);
+    });
+    Ok(())
+}
+
+// ---------------- Measured FPS ----------------
+
+static MEASURING: AtomicBool = AtomicBool::new(false);
+
+fn fps_store() -> FpsStore {
+    FpsStore::at(nexora_core::data_dir().join("fps.json"))
+}
+
+/// Records the running game's frames for `seconds` (after `delay` seconds, so the
+/// user can switch back to the game) and saves the result next to whether Game Mode was on.
+#[tauri::command]
+pub async fn measure_fps(app: AppHandle, delay: u32, seconds: u32, engine: State<'_, GamingEngine>) -> Result<Measurement, String> {
+    if !(10..=120).contains(&seconds) || delay > 30 {
+        return Err("Pick between 10 and 120 seconds.".into());
+    }
+    if !elevation::is_elevated() {
+        return Err("Windows only lets the FPS meter run with administrator rights. Restart NEXORA as administrator and try again.".into());
+    }
+    if MEASURING.swap(true, Ordering::SeqCst) {
+        return Err("A measurement is already running.".into());
+    }
+    let engine = engine.inner().clone();
+    let pm = app.path().resource_dir().map_err(|e| e.to_string())?.join("tools").join("PresentMon.exe");
+    let result = blocking(move || -> Result<Measurement, String> {
+        let game = engine.detect_active_game().ok_or("Start your game first. NEXORA measures the game that's running.")?;
+        let state = engine.get_state();
+        let out = std::env::temp_dir().join(format!("nexora-fps-{}.csv", uuid::Uuid::new_v4()));
+        let captured = fps::capture(&pm, game.pid, delay, seconds, &out);
+        let csv = std::fs::read_to_string(&out).unwrap_or_default();
+        let _ = std::fs::remove_file(&out);
+        captured?;
+        let stats = fps::stats_from_csv(&csv, Some(game.pid)).ok_or("No frames were recorded. Keep the game in front (not paused or minimized) while NEXORA measures.")?;
+        let m = Measurement {
+            id: uuid::Uuid::new_v4().to_string(),
+            game: game.name,
+            executable: game.executable,
+            taken_at: now(),
+            game_mode: state.is_enabled,
+            preset: state.is_enabled.then_some(state.preset),
+            stats,
+        };
+        fps_store().add(m.clone())?;
+        Ok(m)
+    })
+    .await;
+    MEASURING.store(false, Ordering::SeqCst);
+    result?
+}
+
+#[tauri::command]
+pub fn list_fps_measurements() -> Vec<Measurement> {
+    fps_store().list()
+}
+
+#[tauri::command]
+pub fn clear_fps_measurements() -> Result<(), String> {
+    fps_store().clear()
 }
 
 // ---------------- Game Mode ----------------

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownToLine, Minus, Square, X, Copy } from 'lucide-react';
+import { ArrowDownToLine, Minus, Square, X, Copy, ShieldCheck } from 'lucide-react';
+import { useElevated } from '../lib/admin';
 import { isDesktop } from '../services/api';
 import { BrandMark } from './Brand';
 import { openUpdate, useUpdates } from '../lib/updates';
@@ -13,6 +14,7 @@ async function win() {
 export function TitleBar({ title }: { title: string }) {
   const [max, setMax] = useState(false);
   const update = useUpdates();
+  const elevated = useElevated();
   useEffect(() => {
     if (!isDesktop) return;
     let off: (() => void) | undefined;
@@ -35,6 +37,11 @@ export function TitleBar({ title }: { title: string }) {
         {title}
       </div>
       <div className="ml-auto flex h-full items-center">
+        {elevated && (
+          <span className="mr-2 h-6 px-2.5 rounded-full text-2xs font-medium flex items-center gap-1 border border-fg/15 text-ink-2" title="NEXORA is running with administrator rights">
+            <ShieldCheck className="size-3" /> Administrator
+          </span>
+        )}
         {update.info && (
           <button className="mr-2 h-7 px-3 rounded-full text-xs font-medium text-white flex items-center gap-1.5 bg-gradient-to-r from-indigo to-magenta shadow-[0_6px_18px_-8px_rgb(var(--magenta))]" onClick={openUpdate} title={`NEXORA ${update.info.version} is available`}>
             <ArrowDownToLine className="size-3.5" /> Update to {update.info.version}

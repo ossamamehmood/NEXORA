@@ -27,7 +27,16 @@ let settings: AppSettings = {
   community_rules: false,
   update_check: true,
   streaming: false,
+  weekly_care: false,
+  weekly_care_day: 'SUN',
+  weekly_care_hour: 19,
 };
+
+const fpsStat = (avg: number, low: number, hitches: number) => ({ frames: Math.round(avg * 60), seconds: 60, avg_fps: avg, low1_fps: low, median_ms: Math.round(100000 / avg) / 100, p99_ms: Math.round(100000 / low) / 100, hitches });
+let fps: import('../types').FpsMeasurement[] = [
+  { id: 'f2', game: 'Counter-Strike 2', executable: 'cs2.exe', taken_at: new Date(Date.now() - 600e3).toISOString(), game_mode: true, preset: 'Performance', stats: fpsStat(212.4, 148.9, 3) },
+  { id: 'f1', game: 'Counter-Strike 2', executable: 'cs2.exe', taken_at: new Date(Date.now() - 1500e3).toISOString(), game_mode: false, preset: null, stats: fpsStat(196.8, 121.3, 17) },
+];
 
 type ProgressFn = (p: import('../types').CleanProgress) => void;
 const progressListeners = new Set<ProgressFn>();
@@ -414,12 +423,30 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
         { id: 'check_windows_update', title: 'Check for Windows updates', description: 'Asks Windows Update to look for updates now and opens its page in Settings.', requires_admin: false, requires_restart: false, reversible: true, estimate: 'a few seconds' },
         { id: 'repair_system_files', title: 'Repair Windows system files', description: "Runs DISM RestoreHealth, then System File Checker, the two tools Microsoft uses to find and replace damaged Windows files. Your files and apps aren't touched.", requires_admin: true, requires_restart: false, reversible: true, estimate: '15 to 40 min' },
         { id: 'optimize_drives', title: 'Optimize drives', description: "Runs Windows' own drive optimizer on every drive: TRIM for SSDs, defragmenting for hard drives. The same thing Windows schedules weekly.", requires_admin: true, requires_restart: false, reversible: true, estimate: '1 to 15 min' },
+        { id: 'create_restore_point', title: 'Create a restore point', description: "Saves a Windows System Restore point, so you can roll Windows settings, drivers and installed apps back to right now. Your files aren't affected. Windows allows one a day.", requires_admin: true, requires_restart: false, reversible: true, estimate: 'about 1 min' },
         { id: 'reset_update_downloads', title: 'Fix stuck Windows Update downloads', description: 'Stops Windows Update, clears its download folder and starts it again, so stuck or corrupt downloads are fetched fresh. Skipped while an update is installing or waiting for a restart.', requires_admin: true, requires_restart: false, reversible: true, estimate: 'about 1 min' },
       ]);
     case 'execute_maintenance_task':
       return r({ task_id: args.taskId, success: true, message: 'Done.' });
     case 'get_app_settings':
       return r(settings);
+    case 'is_elevated':
+      return r(typeof location !== 'undefined' && location.search.includes('admin'));
+    case 'restart_as_admin':
+      throw new Error('In the desktop app, Windows would now ask to give NEXORA administrator rights.');
+    case 'take_launch_intent':
+      return r(null);
+    case 'list_fps_measurements':
+      return r(fps);
+    case 'clear_fps_measurements':
+      fps = [];
+      return r(undefined);
+    case 'measure_fps': {
+      await wait(Number(args.delay ?? 0) * 100 + 1500);
+      const m = { id: `f${Date.now()}`, game: 'Counter-Strike 2', executable: 'cs2.exe', taken_at: now(), game_mode: game.is_enabled, preset: game.is_enabled ? game.preset : null, stats: game.is_enabled ? fpsStat(214.1, 151.2, 2) : fpsStat(195.5, 119.8, 15) };
+      fps = [m, ...fps];
+      return r(m);
+    }
     case 'save_app_settings':
       settings = { ...(args.settings as AppSettings), telemetry_enabled: false };
       game = { ...game, auto_game_mode: settings.auto_game_mode };

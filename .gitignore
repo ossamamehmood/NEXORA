@@ -21,3 +21,6 @@ Desktop.ini
 
 .vercel
 src-tauri/gen/schemas/linux-schema.json
+
+# Bundled third-party tools (fetched and hash-checked by npm run fetch:tools)
+tools/bin/

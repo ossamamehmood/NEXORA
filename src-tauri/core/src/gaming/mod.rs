@@ -26,6 +26,8 @@
 //! * Anti-cheat, audio, voice chat, overlays, drivers, launchers, security
 //!   software and Windows itself are excluded from every change.
 
+pub mod fps;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;

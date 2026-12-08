@@ -5,6 +5,7 @@ import { useAction, useApp, usePoll } from '../lib/app-state';
 import { bytes, clock, cx, relativeTime } from '../lib/format';
 import { Chip, ConfirmButton, Empty, PageHeader, Spinner, Tabs, Toggle } from '../components/ui';
 import type { GamePreset, GameProfile } from '../types';
+import { FpsMeter } from './FpsMeter';
 
 const PRESETS: Array<{ id: GamePreset; title: string; body: string; changes: string[] }> = [
   {
@@ -184,6 +185,8 @@ export function GameModeView() {
           </div>
         )}
       </section>
+
+      <FpsMeter gameModeOn={active} />
 
       <section className="panel p-5">
         <div className="flex items-center justify-between mb-4">

@@ -1,6 +1,7 @@
 //! Thin, audited wrappers over the few Win32 APIs NEXORA needs. Each function
 //! returns `false`/`None` on other platforms so the engine stays testable.
 
+pub mod elevation;
 pub mod gamebar;
 pub mod notify;
 pub mod power;

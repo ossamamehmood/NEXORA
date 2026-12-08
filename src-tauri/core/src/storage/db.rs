@@ -35,6 +35,12 @@ pub struct AppSettings {
     pub update_check: bool,
     /// Game Mode: you stream or record while playing, so capture apps get a boost too.
     pub streaming: bool,
+    /// Weekly care: Task Scheduler opens NEXORA and starts a Smart scan. Off unless turned on.
+    pub weekly_care: bool,
+    /// "MON".."SUN"
+    pub weekly_care_day: String,
+    /// 0..23, local time.
+    pub weekly_care_hour: u8,
 }
 
 impl Default for AppSettings {
@@ -53,6 +59,9 @@ impl Default for AppSettings {
             community_rules: false,
             update_check: true,
             streaming: false,
+            weekly_care: false,
+            weekly_care_day: "SUN".into(),
+            weekly_care_hour: 19,
         }
     }
 }

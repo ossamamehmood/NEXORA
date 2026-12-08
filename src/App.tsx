@@ -5,7 +5,8 @@ import { Toasts } from './components/ui';
 import { UpdateDialog } from './components/UpdateDialog';
 import { checkForUpdate } from './lib/updates';
 import { AppProvider, useApp } from './lib/app-state';
-import { api } from './services/api';
+import { api, onLaunchIntent } from './services/api';
+import { requestCare } from './lib/care';
 import { Onboarding } from './features/Onboarding';
 import { SmartCareView } from './features/SmartCare';
 import { CleanerView } from './features/Cleaner';
@@ -17,6 +18,7 @@ import { ClutterView } from './features/Clutter';
 import { HealthView } from './features/Health';
 import { HistoryView } from './features/History';
 import { SettingsView } from './features/Settings';
+import type { Section } from './types';
 
 const VIEWS = {
   care: SmartCareView,
@@ -38,6 +40,19 @@ function Main() {
   useEffect(() => {
     api.game().then((g) => setLowEnd(g.system_tier.is_low_end)).catch(() => undefined);
   }, [setLowEnd]);
+
+  // Opened by "Restart as administrator" (reopen the same page) or by weekly care.
+  useEffect(() => {
+    const apply = (i: { page: Section | null; care: boolean } | null) => {
+      if (!i) return;
+      if (i.page) go(i.page);
+      if (i.care) requestCare();
+    };
+    api.takeLaunchIntent().then(apply).catch(() => undefined);
+    let off: (() => void) | undefined;
+    onLaunchIntent(apply).then((f) => (off = f));
+    return () => off?.();
+  }, [go]);
 
   // Quiet update check a few seconds after opening, then every 6 hours while open.
   const updateCheck = settings?.update_check;

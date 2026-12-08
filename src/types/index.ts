@@ -249,6 +249,37 @@ export interface AppSettings {
   community_rules: boolean;
   update_check: boolean;
   streaming: boolean;
+  weekly_care: boolean;
+  weekly_care_day: WeekDay;
+  weekly_care_hour: number;
+}
+
+export type WeekDay = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
+
+export interface LaunchIntent {
+  page: Section | null;
+  wait_pid: number | null;
+  care: boolean;
+}
+
+export interface FrameStats {
+  frames: number;
+  seconds: number;
+  avg_fps: number;
+  low1_fps: number;
+  median_ms: number;
+  p99_ms: number;
+  hitches: number;
+}
+
+export interface FpsMeasurement {
+  id: string;
+  game: string;
+  executable: string;
+  taken_at: string;
+  game_mode: boolean;
+  preset: string | null;
+  stats: FrameStats;
 }
 
 export interface ScanLog {

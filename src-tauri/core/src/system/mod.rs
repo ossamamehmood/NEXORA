@@ -4,6 +4,7 @@ pub mod info;
 pub mod leftovers;
 pub mod maintenance;
 pub mod protection;
+pub mod schedule;
 pub mod startup;
 pub mod updates;
 

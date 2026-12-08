@@ -3,6 +3,8 @@ import { Check, FolderOpen, KeyRound, Loader2, ShieldAlert, Trash2, X } from 'lu
 import { api } from '../services/api';
 import { bytes, count, cx } from '../lib/format';
 import type { InstalledApp, LeftoverResult, LeftoverScan } from '../types';
+import { AdminButton } from '../components/AdminNotice';
+import { useElevated } from '../lib/admin';
 
 type Step = 'confirm' | 'waiting' | 'scanning' | 'review' | 'removing' | 'done' | 'error';
 
@@ -18,6 +20,8 @@ export function DeepUninstall({ app, onClose }: { app: InstalledApp; onClose: (c
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<LeftoverResult | null>(null);
   const poll = useRef<number | null>(null);
+  const elevated = useElevated();
+  const systemWide = /\\(program files|programdata)/i.test(app.install_location ?? '');
 
   const stopPolling = () => {
     if (poll.current) window.clearInterval(poll.current);
@@ -107,6 +111,13 @@ export function DeepUninstall({ app, onClose }: { app: InstalledApp; onClose: (c
               <li className="flex gap-3"><span className="num text-ink-3">3</span>You choose what goes. Folders move to the Recycle Bin, and registry keys are backed up to a .reg file first.</li>
             </ol>
             <p className="mt-4 text-xs text-ink-3">Shared folders, anything another app still uses, and Windows itself are never touched.</p>
+            {systemWide && !elevated && (
+              <div className="mt-4 rounded-2xl bg-shade/20 border border-fg/10 p-3 text-xs text-ink-2 flex items-center gap-3">
+                <ShieldAlert className="size-4 text-warn shrink-0" />
+                <p className="flex-1">{app.name} is installed for everyone on this PC. To clear its leftovers in Program Files and the system registry too, restart as administrator before you start.</p>
+                <AdminButton label="Restart as admin" />
+              </div>
+            )}
             <div className="mt-6 flex gap-3">
               <button className="btn-primary" onClick={start} disabled={!app.can_uninstall}>
                 <Trash2 className="size-4" /> Start uninstall
@@ -152,7 +163,7 @@ export function DeepUninstall({ app, onClose }: { app: InstalledApp; onClose: (c
                       <div className="text-[13px] font-mono break-all" data-selectable>{i.path}</div>
                       <div className={cx('text-xs mt-0.5', i.confident ? 'text-ink-3' : 'text-warn')}>
                         {i.reason}
-                        {i.needs_admin && ' · may need administrator'}
+                        {i.needs_admin && !elevated && ' · needs administrator'}
                       </div>
                     </div>
                     {i.kind === 'folder' && <span className="num text-xs text-ink-2 shrink-0">{bytes(i.size_bytes)}</span>}
@@ -197,7 +208,7 @@ export function DeepUninstall({ app, onClose }: { app: InstalledApp; onClose: (c
                 {result.failed.slice(0, 6).map((f) => (
                   <p key={f} className="break-all">{f}</p>
                 ))}
-                <p className="text-ink-3">Items under Program Files, ProgramData or HKLM need NEXORA to run as administrator.</p>
+                <p className="text-ink-3">Items under Program Files, ProgramData or HKLM need administrator rights. Next time, restart NEXORA as administrator before you uninstall.</p>
               </div>
             )}
             <button className="btn-ghost mt-2" onClick={close}>Done</button>

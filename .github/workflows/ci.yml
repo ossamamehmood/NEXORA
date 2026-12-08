@@ -36,6 +36,9 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Fetch bundled tools (hash-checked)
+        run: npm run fetch:tools
+
       - name: Type-check and build frontend
         run: npm run build
 
@@ -83,6 +86,7 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - run: npm run fetch:tools
       - name: Build MSI and setup.exe
         run: npx tauri build
       - uses: actions/upload-artifact@v4

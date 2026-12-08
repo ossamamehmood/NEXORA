@@ -73,12 +73,18 @@ impl MaintenanceRoutines {
             t("check_windows_update", "Check for Windows updates", "Asks Windows Update to look for updates now and opens its page in Settings.", false, false, true),
             t("repair_system_files", "Repair Windows system files", "Runs DISM RestoreHealth, then System File Checker, the two tools Microsoft uses to find and replace damaged Windows files. Your files and apps aren't touched.", true, false, true),
             t("optimize_drives", "Optimize drives", "Runs Windows' own drive optimizer on every drive: TRIM for SSDs, defragmenting for hard drives. The same thing Windows schedules weekly.", true, false, true),
+            t("create_restore_point", "Create a restore point", "Saves a Windows System Restore point, so you can roll Windows settings, drivers and installed apps back to right now. Your files aren't affected. Windows allows one a day.", true, false, true),
             t("reset_update_downloads", "Fix stuck Windows Update downloads", "Stops Windows Update, clears its download folder and starts it again, so stuck or corrupt downloads are fetched fresh. Skipped while an update is installing or waiting for a restart.", true, false, true),
         ]
     }
 
     pub fn execute_task(task_id: &str) -> MaintenanceExecutionResult {
+        // Admin-only tasks stop here without administrator rights, before anything runs.
+        if cfg!(windows) && !crate::platform::elevation::is_elevated() && Self::list_tasks().iter().any(|t| t.id == task_id && t.requires_admin) {
+            return res(task_id, false, "This task needs administrator rights. Nothing was changed.");
+        }
         match task_id {
+            "create_restore_point" => create_restore_point(task_id),
             "flush_dns" => run_tool(task_id, "ipconfig.exe", &["/flushdns"], "DNS cache flushed.", false),
             "flush_arp" => run_tool(task_id, "netsh.exe", &["interface", "ip", "delete", "arpcache"], "ARP cache cleared.", true),
             "clean_component_store" => run_tool(task_id, "dism.exe", &["/online", "/cleanup-image", "/startcomponentcleanup"], "Windows component store cleaned.", true),
@@ -158,6 +164,7 @@ fn estimate(id: &str) -> &'static str {
         "clean_component_store" => "5 to 20 min",
         "optimize_drives" => "1 to 15 min",
         "reset_update_downloads" => "about 1 min",
+        "create_restore_point" => "about 1 min",
         "check_windows_update" | "empty_recycle_bin" | "trim_ram" | "rebuild_icon_cache" => "a few seconds",
         _ => "seconds",
     }
@@ -182,6 +189,38 @@ fn update_in_progress() -> bool {
 
 /// Stops Windows Update and BITS, empties SoftwareDistribution\Download (only
 /// that folder, never DataStore or catroot2), then always starts both again.
+/// Creates a System Restore point and reports honestly when Windows skipped it
+/// because one was made in the last 24 hours, or System Protection is off.
+fn create_restore_point(id: &str) -> MaintenanceExecutionResult {
+    if !cfg!(windows) {
+        return res(id, false, "Only available on Windows");
+    }
+    let script = "$ErrorActionPreference='Stop'; \
+        $b=@(Get-ComputerRestorePoint).Count; \
+        Checkpoint-Computer -Description 'NEXORA' -RestorePointType MODIFY_SETTINGS -WarningAction SilentlyContinue; \
+        $a=@(Get-ComputerRestorePoint).Count; \
+        if ($a -gt $b) { 'CREATED' } else { 'RECENT' }";
+    let ps = system_tool("WindowsPowerShell\\v1.0\\powershell.exe");
+    match hidden_command(&ps).args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script]).output() {
+        Ok(o) => {
+            let out = String::from_utf8_lossy(&o.stdout);
+            if out.contains("CREATED") {
+                res(id, true, "Restore point created. To use it: Start, type \"Create a restore point\", then System Restore.")
+            } else if out.contains("RECENT") {
+                res(id, true, "Windows already made a restore point in the last 24 hours, so it kept that one. You're covered.")
+            } else {
+                let err = String::from_utf8_lossy(&o.stderr).to_ascii_lowercase();
+                if err.contains("disabled") || err.contains("service cannot be started") || err.contains("0x80042306") {
+                    res(id, false, "System Protection is off for drive C:. Turn it on in Start > \"Create a restore point\" > Configure, then try again.")
+                } else {
+                    res(id, false, "Windows couldn't create a restore point right now. Nothing was changed.")
+                }
+            }
+        }
+        Err(e) => res(id, false, format!("Could not start PowerShell: {}", e)),
+    }
+}
+
 fn reset_update_downloads(id: &str) -> MaintenanceExecutionResult {
     if !cfg!(windows) {
         return res(id, false, "Only available on Windows");

@@ -1,0 +1,381 @@
+// Preview data used only when the UI runs in a normal browser (development,
+// website screenshots). The desktop app always talks to the real engine.
+import type {
+  AppSettings,
+  CleanResult,
+  GamingModeState,
+  ScanCategoryResult,
+  ScanSummary,
+} from '../types';
+
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+const now = () => new Date().toISOString();
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+let settings: AppSettings = {
+  theme: 'dark',
+  quarantine_enabled: true,
+  keep_quarantine_days: 14,
+  auto_check_updates: false,
+  telemetry_enabled: false,
+  lite_mode: null,
+  auto_game_mode: false,
+  game_preset: 'Performance',
+  reduce_motion: false,
+};
+let exclusions: string[] = [];
+let lastScan: ScanSummary | null = null;
+let quarantine: Array<{ id: string; original_path: string; quarantined_path: string; file_size: number; timestamp: string }> = [];
+let cleanedRules = new Set<string>();
+
+const user = 'C:\\Users\\Alex\\AppData';
+const cat = (
+  rule_id: string,
+  name: string,
+  category: string,
+  description: string,
+  after_effect: string,
+  count: number,
+  size: number,
+  opts: Partial<ScanCategoryResult> = {},
+): ScanCategoryResult => ({
+  rule_id,
+  name,
+  category,
+  description,
+  after_effect,
+  risk_level: 'Low',
+  requires_admin: false,
+  enabled_by_default: true,
+  file_count: count,
+  total_size: size,
+  skipped_protected: 0,
+  files: Array.from({ length: Math.min(count, 6) }, (_, i) => ({
+    path: `${user}\\Local\\${name.replace(/\s/g, '')}\\cache_${String(i + 1).padStart(4, '0')}.tmp`,
+    size: Math.round(size / Math.max(1, count)) * (6 - i),
+    rule_id,
+    risk_level: 'Low' as const,
+  })),
+  ...opts,
+});
+
+function scanResult(): ScanSummary {
+  const categories = [
+    cat('user_temp', 'User Temporary Files', 'System', 'Leftovers that apps and installers write to your temp folder', 'Nothing. Apps create new temp files when they need them.', 4821, 2.31 * GB),
+    cat('win_update_cache', 'Windows Update Download Cache', 'System', 'Update packages that were already installed', 'Nothing for installed updates.', 312, 1.62 * GB, { requires_admin: true }),
+    cat('thumb_cache', 'Explorer Thumbnail Cache', 'System', 'Cached previews of images, videos and documents', 'Explorer rebuilds thumbnails the next time you open a folder.', 9, 418 * MB),
+    cat('chrome_cache', 'Google Chrome Cache', 'Browsers', 'Cached images, scripts and compiled code from websites (all profiles)', 'Websites load a little slower once. Logins, passwords, history and cookies are never touched.', 11482, 1.08 * GB),
+    cat('edge_cache', 'Microsoft Edge Cache', 'Browsers', 'Cached images, scripts and compiled code from websites (all profiles)', 'Websites load a little slower once. Logins and history are never touched.', 3911, 612 * MB),
+    cat('discord_cache', 'Discord Cache', 'Applications', 'Cached media, compiled scripts and GPU data', 'Discord reloads images once. Messages and sign-in are untouched.', 2210, 734 * MB),
+    cat('steam_cache', 'Steam Web Cache', 'Gaming', 'Store and community page cache from the Steam client', 'Steam store pages reload once. Games and saves are untouched.', 1402, 388 * MB),
+    cat('gpu_shader_cache', 'GPU Shader Caches', 'Gaming', 'Compiled shaders for DirectX, Vulkan and OpenGL', 'Games recompile shaders on next launch, which can stutter for a few minutes.', 640, 1.21 * GB, { risk_level: 'Medium', enabled_by_default: false }),
+    cat('crash_dumps', 'Application Crash Dumps', 'Diagnostics', 'Memory dumps saved when apps crashed', 'You lose old crash data developers might ask for.', 14, 903 * MB),
+    cat('npm_cache', 'npm Package Cache', 'Developer', 'Downloaded package archives from the npm registry', 'The next npm install downloads packages again.', 8100, 2.9 * GB, { risk_level: 'Medium', enabled_by_default: false }),
+  ].map((c) => (cleanedRules.has(c.rule_id) ? { ...c, file_count: 0, total_size: 0, files: [] } : c));
+  return {
+    scan_id: crypto.randomUUID(),
+    total_files: categories.reduce((a, c) => a + c.file_count, 0),
+    total_bytes: categories.reduce((a, c) => a + c.total_size, 0),
+    categories,
+    scan_duration_ms: 1840,
+  };
+}
+
+let game: GamingModeState = {
+  is_enabled: false,
+  preset: 'Performance',
+  active_game: null,
+  session_start: null,
+  session_duration_seconds: 0,
+  original_power_scheme_guid: null,
+  current_power_scheme_name: 'Balanced',
+  managed_processes_count: 0,
+  activity_logs: [{ timestamp: now(), event_type: 'System', message: 'Game Mode ready. Nothing runs in the background until you turn it on.' }],
+  actions: [],
+  system_tier: { total_ram_gb: 16, logical_cpus: 12, is_low_end: false, recommended_preset: 'Performance', on_battery: false },
+  auto_game_mode: false,
+  recovered_from_crash: false,
+};
+
+const detected = { name: 'Counter-Strike 2', executable: 'cs2.exe', pid: 18244, cpu_usage: 38.2, memory_bytes: 3.4 * GB, source: 'profile' as const, start_time: 0 };
+
+let tick = 0;
+
+export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  await wait(cmd === 'scan_cleaner' ? 1400 : cmd === 'execute_cleaner' ? 900 : 120);
+  const r = (v: unknown) => v as T;
+  switch (cmd) {
+    case 'get_system_overview':
+      return r({
+        computer_name: 'ALEX-PC',
+        os_name: 'Windows',
+        os_version: '11 (26100)',
+        cpu_model: 'AMD Ryzen 5 5600X 6-Core Processor',
+        cpu_cores: 12,
+        cpu_usage_pct: 18,
+        total_memory_bytes: 16 * GB,
+        used_memory_bytes: 9.2 * GB,
+        total_swap_bytes: 0,
+        used_swap_bytes: 0,
+        uptime_seconds: 3 * 86400 + 4 * 3600,
+        drives: [
+          { mount_point: 'C:\\', name: 'Windows', total_bytes: 476 * GB, available_bytes: 61 * GB, file_system: 'NTFS' },
+          { mount_point: 'D:\\', name: 'Games', total_bytes: 931 * GB, available_bytes: 402 * GB, file_system: 'NTFS' },
+        ],
+      });
+    case 'get_realtime_metrics': {
+      tick++;
+      const wave = Math.sin(tick / 3) * 8 + Math.random() * 6;
+      const base = game.is_enabled ? 46 : 14;
+      return r({ cpu_usage_pct: Math.max(2, base + wave), used_memory_bytes: (game.is_enabled ? 11.1 : 9.2) * GB + wave * 20 * MB, total_memory_bytes: 16 * GB, processes_count: 212 });
+    }
+    case 'get_processes':
+      return r(
+        [
+          ['chrome.exe', 1.9 * GB, 6.2],
+          ['Discord.exe', 612 * MB, 1.1],
+          ['Code.exe', 845 * MB, 2.4],
+          ['explorer.exe', 210 * MB, 0.4],
+          ['Spotify.exe', 388 * MB, 0.9],
+          ['OneDrive.exe', 120 * MB, 0.2],
+          ['svchost.exe', 96 * MB, 0.3],
+          ['MsMpEng.exe', 240 * MB, 1.3],
+          ['steam.exe', 330 * MB, 0.6],
+          ['Teams.exe', 702 * MB, 1.8],
+        ].map(([name, mem, cpu], i) => ({
+          pid: 4000 + i * 37,
+          name,
+          memory_bytes: mem,
+          cpu_usage: cpu,
+          is_system_critical: ['explorer.exe', 'svchost.exe', 'MsMpEng.exe'].includes(name as string),
+        })),
+      );
+    case 'terminate_process':
+    case 'close_background_process':
+      return r(true);
+    case 'run_system_diagnostics':
+      return r([
+        { id: 'storage_C', title: 'Drive C:\\', category: 'Storage', status: 'Good', details: 'C:\\ is 87% full (61 GB free).', is_actionable: false },
+        { id: 'storage_D', title: 'Drive D:\\', category: 'Storage', status: 'Optimal', details: 'D:\\ has 402 GB free (57% used).', is_actionable: false },
+        { id: 'memory_check', title: 'Memory', category: 'Memory', status: 'Optimal', details: '57% of 16 GB RAM in use.', is_actionable: false },
+        { id: 'uptime', title: 'Time since restart', category: 'System', status: 'Optimal', details: 'Restarted 3 day(s) ago.', is_actionable: false },
+        { id: 'pending_reboot', title: 'Pending restart', category: 'Updates', status: 'Optimal', details: 'No restart is pending.', is_actionable: false },
+        { id: 'startup_load', title: 'Startup apps', category: 'Performance', status: 'Warning', details: '14 apps start with Windows. Turning some off in Startup speeds up sign-in.', is_actionable: true },
+        { id: 'recycle_bin', title: 'Recycle Bin', category: 'Storage', status: 'Good', details: '312 items use 2.4 GB. You can empty it from Maintenance.', is_actionable: true },
+      ]);
+    case 'get_recycle_bin_info':
+      return r({ bytes: 2.4 * GB, items: 312 });
+    case 'get_app_version':
+      return r('2.0.0');
+    case 'get_cleaner_rules':
+      return r([]);
+    case 'scan_cleaner':
+      lastScan = scanResult();
+      return r(lastScan);
+    case 'execute_cleaner': {
+      const ids = (args.ruleIds as string[]) ?? [];
+      const cats = lastScan?.categories.filter((c) => ids.includes(c.rule_id)) ?? [];
+      const files = cats.reduce((a, c) => a + c.file_count, 0);
+      const size = cats.reduce((a, c) => a + c.total_size, 0);
+      ids.forEach((i) => cleanedRules.add(i));
+      const items = cats.flatMap((c) => c.files.map((f) => ({ id: crypto.randomUUID(), original_path: f.path, quarantined_path: 'Q', file_size: f.size })));
+      if (args.useQuarantine) quarantine = [...items.map((i) => ({ ...i, timestamp: now() })), ...quarantine];
+      const res: CleanResult = {
+        cleaned_files: Math.round(files * 0.97),
+        cleaned_bytes: Math.round(size * 0.97),
+        skipped_files: Math.round(files * 0.03),
+        changed_since_scan: 0,
+        errors: [],
+        quarantine_id: args.useQuarantine ? crypto.randomUUID() : null,
+        quarantined_items: items,
+      };
+      return r(res);
+    }
+    case 'get_quarantine_records':
+      return r(quarantine);
+    case 'restore_quarantine_record':
+    case 'delete_quarantine_record': {
+      const rec = quarantine.find((q) => q.id === args.recordId);
+      quarantine = quarantine.filter((q) => q.id !== args.recordId);
+      return r(rec?.original_path ?? '');
+    }
+    case 'analyze_directory':
+      return r({
+        target_path: args.targetPath,
+        total_scanned_bytes: 182 * GB,
+        file_count: 48211,
+        extension_breakdown: { mp4: 84 * GB, mkv: 31 * GB, zip: 18 * GB, iso: 12 * GB, jpg: 9 * GB, png: 4 * GB, pdf: 2 * GB, other: 22 * GB },
+        largest_files: [
+          ['Windows11_InsiderPreview.iso', 6.1 * GB, 'iso'],
+          ['Tournament_Final_4K.mp4', 4.4 * GB, 'mp4'],
+          ['Holiday 2025.mkv', 3.2 * GB, 'mkv'],
+          ['project-backup.zip', 2.7 * GB, 'zip'],
+          ['VM Snapshot.zip', 2.1 * GB, 'zip'],
+        ].map(([name, size, ext]) => ({ name, size, extension: ext, path: `${args.targetPath}\\${name}` })),
+      });
+    case 'find_duplicates':
+      return r({
+        total_examined_files: 9142,
+        potential_reclaimable_bytes: 3.8 * GB,
+        duplicate_groups: [
+          { file_size: 1.2 * GB, sha256_hash: '9f2c…a81e', file_paths: [`${args.targetPath}\\Setup\\game_installer.exe`, `${args.targetPath}\\Old\\game_installer (1).exe`] },
+          { file_size: 640 * MB, sha256_hash: '1b77…02cd', file_paths: [`${args.targetPath}\\Clips\\ace.mp4`, `${args.targetPath}\\Export\\ace-copy.mp4`, `${args.targetPath}\\Share\\ace.mp4`] },
+        ],
+      });
+    case 'recycle_duplicates':
+      return r({ recycled: (args.paths as string[]).length, freed_bytes: 1.84 * GB, refused: [] });
+    case 'reveal_in_explorer':
+      return r(undefined);
+    case 'get_known_folders':
+      return r([
+        { id: 'downloads', label: 'Downloads', path: 'C:\\Users\\Alex\\Downloads' },
+        { id: 'videos', label: 'Videos', path: 'C:\\Users\\Alex\\Videos' },
+        { id: 'documents', label: 'Documents', path: 'C:\\Users\\Alex\\Documents' },
+        { id: 'desktop', label: 'Desktop', path: 'C:\\Users\\Alex\\Desktop' },
+        { id: 'pictures', label: 'Pictures', path: 'C:\\Users\\Alex\\Pictures' },
+      ]);
+    case 'get_startup_entries':
+      return r([
+        { id: 'hkcu_Discord', name: 'Discord', command: '"C:\\Users\\Alex\\AppData\\Local\\Discord\\Update.exe" --processStart Discord.exe', location: 'Your account (Run)', enabled: true, is_protected: false, requires_admin: false },
+        { id: 'hkcu_Spotify', name: 'Spotify', command: 'C:\\Users\\Alex\\AppData\\Roaming\\Spotify\\Spotify.exe /minimized', location: 'Your account (Run)', enabled: true, is_protected: false, requires_admin: false },
+        { id: 'hkcu_Steam', name: 'Steam', command: '"C:\\Program Files (x86)\\Steam\\steam.exe" -silent', location: 'Your account (Run)', enabled: false, is_protected: false, requires_admin: false },
+        { id: 'hklm_SecurityHealth', name: 'SecurityHealth', command: '%windir%\\system32\\SecurityHealthSystray.exe', location: 'All users (Run)', enabled: true, is_protected: true, requires_admin: true },
+        { id: 'hklm_RtkAudUService', name: 'RtkAudUService', command: '"C:\\Windows\\System32\\RtkAudUService64.exe" -background', location: 'All users (Run)', enabled: true, is_protected: true, requires_admin: true },
+        { id: 'folder_OneNote.lnk', name: 'Send to OneNote', command: 'C:\\Users\\Alex\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\OneNote.lnk', location: 'Startup folder', enabled: true, is_protected: false, requires_admin: false },
+      ]);
+    case 'toggle_startup_entry':
+      return r(undefined);
+    case 'get_installed_applications':
+      return r(
+        [
+          ['Google Chrome', 'Google LLC', '131.0.6778.86', 410],
+          ['Discord', 'Discord Inc.', '1.0.9172', 380],
+          ['Steam', 'Valve Corporation', '2.10.91.91', 720],
+          ['Visual Studio Code', 'Microsoft Corporation', '1.95.3', 390],
+          ['VLC media player', 'VideoLAN', '3.0.21', 160],
+          ['7-Zip 24.08 (x64)', 'Igor Pavlov', '24.08', 6],
+          ['NVIDIA Graphics Driver 566.14', 'NVIDIA Corporation', '566.14', 1200],
+        ].map(([name, publisher, version, mb], i) => ({
+          id: `HKLM|app${i}`,
+          name,
+          publisher,
+          version,
+          install_date: '20261102',
+          estimated_size_bytes: (mb as number) * MB,
+          uninstall_string: 'C:\\Program Files\\x\\uninstall.exe',
+          can_uninstall: true,
+        })),
+      );
+    case 'uninstall_application':
+      return r('Opened the uninstaller. Follow its steps to finish.');
+    case 'list_app_updates':
+      await wait(900);
+      return r([
+        { name: 'Mozilla Firefox (x64 en-US)', id: 'Mozilla.Firefox', current_version: '132.0', available_version: '133.0.3', source: 'winget' },
+        { name: 'Visual Studio Code', id: 'Microsoft.VisualStudioCode', current_version: '1.95.3', available_version: '1.96.2', source: 'winget' },
+        { name: '7-Zip', id: '7zip.7zip', current_version: '24.08', available_version: '24.09', source: 'winget' },
+      ]);
+    case 'upgrade_app':
+      await wait(1200);
+      return r('Successfully installed');
+    case 'list_maintenance_tasks':
+      return r([
+        { id: 'flush_dns', title: 'Flush DNS cache', description: "Fixes sites that won't load after a network or DNS change. Windows rebuilds the cache automatically.", requires_admin: false, requires_restart: false, reversible: true },
+        { id: 'empty_recycle_bin', title: 'Empty Recycle Bin', description: "Permanently removes files you already deleted. This can't be undone.", requires_admin: false, requires_restart: false, reversible: false },
+        { id: 'clear_clipboard', title: 'Clear clipboard', description: 'Removes whatever you last copied, such as a password or address.', requires_admin: false, requires_restart: false, reversible: false },
+        { id: 'trim_ram', title: 'Free idle memory', description: 'Asks idle background apps to release unused memory. Nothing is closed; apps get memory back on demand.', requires_admin: false, requires_restart: false, reversible: true },
+        { id: 'rebuild_icon_cache', title: 'Refresh icon cache', description: 'Fixes blank or wrong icons. Explorer rebuilds the cache.', requires_admin: false, requires_restart: false, reversible: true },
+        { id: 'flush_arp', title: 'Reset ARP cache', description: 'Clears stale local network address mappings.', requires_admin: true, requires_restart: false, reversible: true },
+        { id: 'clean_component_store', title: 'Clean up Windows components', description: 'Uses DISM to remove superseded update components. Can take 10+ minutes.', requires_admin: true, requires_restart: false, reversible: false },
+        { id: 'reset_winsock', title: 'Reset network stack (Winsock)', description: 'Last-resort fix for broken internet after malware or VPN removal. Needs a restart.', requires_admin: true, requires_restart: true, reversible: false },
+      ]);
+    case 'execute_maintenance_task':
+      return r({ task_id: args.taskId, success: true, message: 'Done.' });
+    case 'get_app_settings':
+      return r(settings);
+    case 'save_app_settings':
+      settings = { ...(args.settings as AppSettings), telemetry_enabled: false };
+      game = { ...game, auto_game_mode: settings.auto_game_mode };
+      return r(settings);
+    case 'get_scan_history':
+      return r([{ id: 's1', timestamp: new Date(Date.now() - 86400e3).toISOString(), total_files: 30512, total_bytes: 11.2 * GB, duration_ms: 2140 }]);
+    case 'get_clean_history':
+      return r([{ id: 'c1', timestamp: new Date(Date.now() - 86400e3).toISOString(), cleaned_files: 22140, cleaned_bytes: 7.9 * GB, skipped_files: 82, quarantine_id: 'q' }]);
+    case 'get_exclusions':
+      return r(exclusions);
+    case 'add_exclusion':
+      exclusions = [...exclusions, String(args.path)];
+      return r(undefined);
+    case 'remove_exclusion':
+      exclusions = exclusions.filter((e) => e !== args.path);
+      return r(undefined);
+    case 'get_gaming_mode_state':
+      if (game.is_enabled && game.session_start) {
+        game = { ...game, session_duration_seconds: Math.round((Date.now() - new Date(game.session_start).getTime()) / 1000) };
+      }
+      return r(game);
+    case 'toggle_gaming_mode': {
+      const enable = Boolean(args.enable);
+      const preset = (args.preset as GamingModeState['preset']) ?? 'Performance';
+      if (enable) {
+        game = {
+          ...game,
+          is_enabled: true,
+          preset,
+          active_game: detected,
+          session_start: now(),
+          session_duration_seconds: 0,
+          current_power_scheme_name: 'High performance',
+          managed_processes_count: preset === 'Balanced' ? 1 : 14,
+          actions: [
+            { id: 'power', label: 'Power plan', detail: 'Balanced → High performance', applied: true },
+            ...(preset !== 'Balanced' ? [{ id: 'toasts', label: 'Notifications', detail: 'Pop-up notifications paused', applied: true }] : []),
+            { id: 'game_priority', label: 'Game priority', detail: `Counter-Strike 2 set to ${preset === 'Balanced' ? 'AboveNormal' : 'High'}`, applied: true },
+            ...(preset !== 'Balanced' ? [{ id: 'background', label: 'Background apps', detail: '13 apps lowered to Below normal priority', applied: true }] : []),
+            ...(preset === 'Maximum'
+              ? [
+                  { id: 'efficiency', label: 'Efficiency mode', detail: '9 background apps in Windows Efficiency mode', applied: true },
+                  { id: 'memory', label: 'Free memory', detail: 'Released unused memory from 22 idle apps', applied: true },
+                ]
+              : []),
+          ],
+          activity_logs: [{ timestamp: now(), event_type: 'Session', message: `Game Mode on (${preset} preset)` }, ...game.activity_logs],
+        };
+      } else {
+        game = {
+          ...game,
+          is_enabled: false,
+          active_game: null,
+          session_start: null,
+          current_power_scheme_name: 'Balanced',
+          managed_processes_count: 0,
+          actions: game.actions.map((a) => ({ ...a, applied: false })),
+          activity_logs: [{ timestamp: now(), event_type: 'Session', message: 'Game Mode off (Turned off by you). Restored: 14 apps, power plan, notifications' }, ...game.activity_logs],
+        };
+      }
+      return r(game);
+    }
+    case 'detect_active_game':
+      return r(detected);
+    case 'get_background_process_candidates':
+      return r([
+        { pid: 4001, name: 'chrome.exe', memory_bytes: 1.9 * GB, cpu_usage: 6.2, is_safe_to_close: true, category: 'Web Browser' },
+        { pid: 4002, name: 'Teams.exe', memory_bytes: 702 * MB, cpu_usage: 1.8, is_safe_to_close: true, category: 'Communication' },
+        { pid: 4003, name: 'Code.exe', memory_bytes: 845 * MB, cpu_usage: 2.4, is_safe_to_close: true, category: 'Developer Tool' },
+        { pid: 4004, name: 'Spotify.exe', memory_bytes: 388 * MB, cpu_usage: 0.9, is_safe_to_close: true, category: 'Media' },
+      ]);
+    case 'get_custom_game_profiles':
+      return r([
+        { id: 'builtin-1', name: 'Counter-Strike 2', executable: 'cs2.exe', priority: 'High', auto_detect: true },
+        { id: 'builtin-2', name: 'Valorant', executable: 'valorant-win64-shipping.exe', priority: 'High', auto_detect: true },
+        { id: 'builtin-3', name: 'Cyberpunk 2077', executable: 'cyberpunk2077.exe', priority: 'High', auto_detect: true },
+      ]);
+    case 'add_custom_game_profile':
+      return r({ ...(args.profile as object), id: crypto.randomUUID() });
+    case 'remove_custom_game_profile':
+      return r(undefined);
+    default:
+      throw new Error(`Preview has no data for ${cmd}`);
+  }
+}

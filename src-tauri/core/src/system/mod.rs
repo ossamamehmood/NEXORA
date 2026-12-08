@@ -1,0 +1,13 @@
+pub mod apps;
+pub mod diagnostics;
+pub mod info;
+pub mod maintenance;
+pub mod startup;
+pub mod updates;
+
+pub use apps::{ApplicationManager, InstalledApp};
+pub use diagnostics::{DiagnosticCheckResult, DiagnosticsEngine};
+pub use info::{known_folders, DriveInfo, KnownFolder, SystemInfoProvider, SystemOverview};
+pub use maintenance::{MaintenanceExecutionResult, MaintenanceRoutines, MaintenanceTask};
+pub use startup::{StartupEntry, StartupManager};
+pub use updates::AppUpdate;

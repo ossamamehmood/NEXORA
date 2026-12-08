@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-cli/schema.json",
   "productName": "NEXORA",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "identifier": "app.nexora.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -12,19 +12,22 @@
   "app": {
     "windows": [
       {
-        "title": "NEXORA — Next-Gen Windows Performance & Care",
-        "width": 1280,
-        "height": 840,
-        "minWidth": 1024,
+        "title": "NEXORA",
+        "width": 1320,
+        "height": 860,
+        "minWidth": 1080,
         "minHeight": 700,
         "resizable": true,
         "fullscreen": false,
         "decorations": true,
-        "center": true
+        "center": true,
+        "label": "main",
+        "backgroundColor": "#07080D"
       }
     ],
     "security": {
-      "csp": "default-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:;"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+      "freezePrototype": true
     }
   },
   "bundle": {
@@ -37,8 +40,8 @@
       "icons/icon.ico",
       "icons/icon.png"
     ],
-    "publisher": "NEXORA Team",
-    "copyright": "Copyright © 2026 NEXORA",
+    "publisher": "NEXORA",
+    "copyright": "Copyright \u00a9 2026 NEXORA. MIT License.",
     "windows": {
       "nsis": {
         "headerImage": "icons/nsis-header.bmp",
@@ -48,8 +51,16 @@
         "displayLanguageSelector": false
       },
       "wix": {
-        "language": ["en-US"]
+        "language": [
+          "en-US"
+        ]
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
       }
-    }
+    },
+    "shortDescription": "Safe PC cleaner, Game Mode and system care for Windows",
+    "longDescription": "NEXORA cleans junk safely with a restorable quarantine, boosts games with fully reversible tuning, and keeps Windows healthy without accounts, telemetry or background services.",
+    "category": "Utility"
   }
 }

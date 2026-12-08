@@ -1,282 +1,70 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Download NEXORA — Production Release v1.0.0</title>
-  <meta name="description" content="Download official verified NEXORA installers for Windows 11 and 10 (64-bit). View SHA-256 cryptographic checksums, installation instructions, and release notes.">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Download NEXORA for Windows 10 and 11</title>
+<meta name="description" content="Download NEXORA 2.0 for Windows 10 and 11 (64-bit): installer, MSI for IT, or portable. Free and open source." />
+<link rel="canonical" href="https://nexorabeta.vercel.app/download" />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" /><meta name="theme-color" content="#05060a" />
+<link rel="stylesheet" href="/site.css" />
 </head>
 <body>
-  <!-- Ambient Dot Grid & Hyperflow Background -->
-  <div class="hyperflow-bg">
-    <div class="hyperflow-dots"></div>
-    <svg class="hyperflow-ribbon" viewBox="0 0 1440 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M-200 800 C 300 1200, 600 200, 1000 300 C 1400 400, 1300 900, 1600 1000" stroke="url(#ribbonGrad1)" stroke-width="220" stroke-linecap="round"/>
-      <path d="M 1600 200 C 1200 -100, 900 800, 500 700 C 100 600, 200 100, -200 0" stroke="url(#ribbonGrad2)" stroke-width="220" stroke-linecap="round"/>
-      <defs>
-        <linearGradient id="ribbonGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#02FEDC"/>
-          <stop offset="50%" stop-color="#5A5CFF"/>
-          <stop offset="100%" stop-color="#F502FD"/>
-        </linearGradient>
-        <linearGradient id="ribbonGrad2" x1="100%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#F502FD"/>
-          <stop offset="50%" stop-color="#5A5CFF"/>
-          <stop offset="100%" stop-color="#02FEDC"/>
-        </linearGradient>
-      </defs>
-    </svg>
+<!--NAV--><a class="skip" href="#main">Skip to content</a>
+<header class="nav" id="nav"><div class="wrap">
+  <a class="logo" href="/" aria-label="NEXORA home"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#02FEDC"/><stop offset=".52" stop-color="#5A5CFF"/><stop offset="1" stop-color="#F502FD"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="8" fill="#0f1119" stroke="url(#lg)" stroke-width="1.5"/><path d="M10 22V10l12 12V10" fill="none" stroke="url(#lg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>NEXORA</a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="/#features">Features</a><a href="/#game-mode">Game Mode</a><a href="/#safety">Safety</a><a href="/#faq">FAQ</a><a href="https://github.com/ossamamehmood/NEXORA" rel="noopener">GitHub</a>
+  </nav>
+  <a class="btn btn-brand" href="/download">Download free</a>
+  <button class="menu-btn" id="menu" aria-label="Open menu" aria-expanded="false">☰</button>
+</div></header><!--/NAV-->
+<main id="main" class="doc">
+  <div class="wrap">
+    <div class="eyebrow">Download · version 2.0.0</div>
+    <h1 class="display">Get NEXORA for <span class="brand-text">Windows.</span></h1>
+    <p class="lede">Windows 10 (1809 or later) or Windows 11, 64-bit. Free, open source, no account.</p>
+    <div class="dl-grid">
+      <div class="dl primary">
+        <span class="chip ok" style="align-self:flex-start">recommended</span>
+        <h3>Installer</h3>
+        <p>Installs for your account only, so no administrator prompt. Adds a Start menu entry and a normal uninstaller.</p>
+        <a class="btn btn-brand" href="https://github.com/ossamamehmood/NEXORA/releases/download/v2.0.0/NEXORA_2.0.0_x64-setup.exe">Download .exe</a>
+      </div>
+      <div class="dl">
+        <span class="chip" style="align-self:flex-start">for IT</span>
+        <h3>MSI package</h3>
+        <p>For managed deployment with Intune, Group Policy or SCCM.</p>
+        <a class="btn btn-ghost" href="https://github.com/ossamamehmood/NEXORA/releases/download/v2.0.0/NEXORA_2.0.0_x64_en-US.msi">Download .msi</a>
+      </div>
+      <div class="dl">
+        <span class="chip" style="align-self:flex-start">no install</span>
+        <h3>Portable</h3>
+        <p>Unzip and run. Settings are kept in your AppData folder.</p>
+        <a class="btn btn-ghost" href="https://github.com/ossamamehmood/NEXORA/releases/download/v2.0.0/NEXORA_2.0.0_Portable_x64.zip">Download .zip</a>
+      </div>
+    </div>
+
+    <h2>Check your download</h2>
+    <p>Every file is built by GitHub Actions straight from the public source code. Each release lists SHA-256 checksums in <code>SHA256SUMS.txt</code>. To check a file in PowerShell:</p>
+    <p><code>Get-FileHash .\NEXORA_2.0.0_x64-setup.exe -Algorithm SHA256</code></p>
+    <p>All versions and release notes are on <a class="link" href="https://github.com/ossamamehmood/NEXORA/releases" rel="noopener">GitHub Releases</a>.</p>
+
+    <h2>If SmartScreen shows a warning</h2>
+    <p>Windows may show “Windows protected your PC” for new apps from smaller publishers until they build reputation. Choose <b>More info</b>, check the app name says NEXORA, then <b>Run anyway</b>.</p>
+
+    <h2>Needs WebView2</h2>
+    <p>NEXORA draws its window with Microsoft Edge WebView2, which is already part of Windows 11 and most Windows 10 PCs. If it's missing, the installer downloads it from Microsoft for you.</p>
+
+    <h2>Uninstall</h2>
+    <p>Open Windows Settings › Apps › Installed apps, find NEXORA, and choose Uninstall. Your quarantine and settings live in <code>%LOCALAPPDATA%\NEXORA</code>; delete that folder too if you want nothing left behind.</p>
   </div>
-
-  <!-- Header -->
-  <header>
-    <div class="container nav-wrapper">
-      <a href="index.html" class="brand-logo">NEX<span class="gradient-text">ORA</span></a>
-      <nav>
-        <ul class="nav-links">
-          <li><a href="features.html">Features</a></li>
-          <li><a href="security.html">Security</a></li>
-          <li><a href="docs.html">Documentation</a></li>
-          <li><a href="support.html">Support</a></li>
-          <li><a href="download.html" class="active" style="color: #02FEDC;">Download</a></li>
-        </ul>
-      </nav>
-      <button class="mobile-menu-toggle" aria-label="Toggle Navigation">☰</button>
-      <a href="download.html" class="btn-primary" style="padding: 10px 20px; font-size: 13px;">Get NEXORA</a>
-    </div>
-  </header>
-
-  <section class="section">
-    <div class="container" style="max-width: 1000px;">
-      <div class="section-header" style="margin-bottom: 40px;">
-        <span class="section-tag">Official Distribution Portal</span>
-        <h1 class="section-title">Download NEXORA</h1>
-        <p class="section-desc">
-          Current Stable Build: <strong>v1.0.1 (Production Release)</strong> &bull; Supported: Windows 11 & Windows 10 (64-bit) &bull; Released: November 24, 2026
-        </p>
-      </div>
-
-      <!-- Download Options with 3D Tilt Cards -->
-      <div class="grid-3" style="margin-bottom: 48px;">
-        <!-- Portable Standalone Card -->
-        <div class="card tilt-card spotlight-card" style="border-color: rgba(0, 230, 153, 0.4);">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-            <span style="font-size: 11px; font-weight: 700; color: #00E699; text-transform: uppercase; letter-spacing: 0.08em;">
-              Portable &bull; Zero Installation
-            </span>
-            <span style="font-size: 11px; font-family: monospace; color: #969BAA; background: #11131A; padding: 2px 8px; border-radius: 6px;">
-              6.89 MiB
-            </span>
-          </div>
-          <h2 style="font-size: 20px; font-weight: 800; margin-bottom: 8px; color: #F5F7FA;">Portable Package (.zip)</h2>
-          <p style="font-size: 13px; color: #969BAA; margin-bottom: 24px; line-height: 1.6;">
-            Extract and test immediately. No installer wizard, zero administrator privileges, and no system registry modifications.
-          </p>
-          <a href="downloads/NEXORA_1.0.1_Portable_x64.zip" class="btn-primary" style="width: 100%; justify-content: center; margin-bottom: 16px; background: linear-gradient(135deg, #00E699 0%, #02FEDC 100%); color: #07090E; border: none;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Download Portable (.zip)
-          </a>
-          <div style="font-size: 11px; color: #656C80; font-family: monospace;">
-            File: <code>NEXORA_1.0.1_Portable_x64.zip</code>
-          </div>
-        </div>
-
-        <!-- Consumer Setup Card -->
-        <div class="card tilt-card spotlight-card" style="border-color: rgba(2, 254, 220, 0.4);">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-            <span style="font-size: 11px; font-weight: 700; color: #02FEDC; text-transform: uppercase; letter-spacing: 0.08em;">
-              Standard Setup &bull; Desktop App
-            </span>
-            <span style="font-size: 11px; font-family: monospace; color: #969BAA; background: #11131A; padding: 2px 8px; border-radius: 6px;">
-              4.73 MiB
-            </span>
-          </div>
-          <h2 style="font-size: 20px; font-weight: 800; margin-bottom: 8px; color: #F5F7FA;">Windows Setup (.exe)</h2>
-          <p style="font-size: 13px; color: #969BAA; margin-bottom: 24px; line-height: 1.6;">
-            Single-click desktop installer with Start Menu integration, Desktop shortcut, and registered Windows uninstaller.
-          </p>
-          <a href="downloads/NEXORA_1.0.1_x64-setup.exe" class="btn-primary" style="width: 100%; justify-content: center; margin-bottom: 16px;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Download Installer (.exe)
-          </a>
-          <div style="font-size: 11px; color: #656C80; font-family: monospace;">
-            File: <code>NEXORA_1.0.1_x64-setup.exe</code>
-          </div>
-        </div>
-
-        <!-- Enterprise MSI Card -->
-        <div class="card tilt-card spotlight-card">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-            <span style="font-size: 11px; font-weight: 700; color: #5A5CFF; text-transform: uppercase; letter-spacing: 0.08em;">
-              Enterprise Package &bull; IT Admin
-            </span>
-            <span style="font-size: 11px; font-family: monospace; color: #969BAA; background: #11131A; padding: 2px 8px; border-radius: 6px;">
-              7.14 MiB
-            </span>
-          </div>
-          <h2 style="font-size: 20px; font-weight: 800; margin-bottom: 8px; color: #F5F7FA;">Windows Installer (.msi)</h2>
-          <p style="font-size: 13px; color: #969BAA; margin-bottom: 24px; line-height: 1.6;">
-            Standard MSI database compiled with WiX Toolset for automated enterprise rollouts, Microsoft Intune, and Active Directory GPO.
-          </p>
-          <a href="downloads/NEXORA_1.0.1_x64_en-US.msi" class="btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 16px;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Download Package (.msi)
-          </a>
-          <div style="font-size: 11px; color: #656C80; font-family: monospace;">
-            File: <code>NEXORA_1.0.1_x64_en-US.msi</code>
-          </div>
-        </div>
-      </div>
-
-      <!-- Cryptographic SHA-256 Checksums -->
-      <div class="card spotlight-card" style="margin-bottom: 48px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 8px;">
-          <div>
-            <h3 style="font-size: 17px; font-weight: 700; color: #F5F7FA;">Cryptographic SHA-256 Checksums</h3>
-            <p style="font-size: 13px; color: #969BAA;">Verify binary integrity prior to execution using PowerShell:</p>
-          </div>
-          <span style="font-size: 11px; color: #00E699; font-weight: 600; background: rgba(0,230,153,0.1); padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(0,230,153,0.2);">
-            Pre-computed & Verified
-          </span>
-        </div>
-
-        <div style="margin-bottom: 20px;">
-          <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
-            <span><strong>NEXORA_1.0.1_Portable_x64.zip</strong> (Portable Standalone):</span>
-          </div>
-          <div class="code-box">
-            <span>5F94B47286ECCF6433DE62CB1A2AB97AD56E9305EFD521C80E89944931FFE645</span>
-            <button class="btn-copy" data-copy-hash="5F94B47286ECCF6433DE62CB1A2AB97AD56E9305EFD521C80E89944931FFE645">Copy Hash</button>
-          </div>
-        </div>
-
-        <div style="margin-bottom: 20px;">
-          <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
-            <span><strong>NEXORA_1.0.1_x64-setup.exe</strong> (Consumer Setup):</span>
-          </div>
-          <div class="code-box">
-            <span>9A541BA41EB6C7DA2632E7B178734411E6DE20BF437AADAD1EE2343CF252387D</span>
-            <button class="btn-copy" data-copy-hash="9A541BA41EB6C7DA2632E7B178734411E6DE20BF437AADAD1EE2343CF252387D">Copy Hash</button>
-          </div>
-        </div>
-
-        <div style="margin-bottom: 20px;">
-          <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
-            <span><strong>NEXORA_1.0.1_x64_en-US.msi</strong> (Enterprise MSI):</span>
-          </div>
-          <div class="code-box">
-            <span>F686DC5A9A2AA496C98AF468555FACFE5868768B81B1ADE6F4C1E91860C8A7EF</span>
-            <button class="btn-copy" data-copy-hash="F686DC5A9A2AA496C98AF468555FACFE5868768B81B1ADE6F4C1E91860C8A7EF">Copy Hash</button>
-          </div>
-        </div>
-
-        <div style="background: #040507; border: 1px solid var(--border-subtle); padding: 14px; border-radius: 10px; font-size: 12px; color: #969BAA;">
-          <strong>PowerShell Verification Command:</strong>
-          <pre style="margin-top: 6px; color: #02FEDC; font-family: monospace;">Get-FileHash -Path .\NEXORA_1.0.1_Portable_x64.zip -Algorithm SHA256</pre>
-        </div>
-      </div>
-
-      <!-- Windows Security Warnings & User Trust Section -->
-      <div class="card spotlight-card" style="margin-bottom: 48px; border-color: rgba(90, 92, 255, 0.4);">
-        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px;">
-          <div style="width: 36px; height: 36px; rounded: 10px; background: rgba(90, 92, 255, 0.15); display: flex; align-items: center; justify-content: center; font-size: 18px; border-radius: 8px;">
-            🛡️
-          </div>
-          <div>
-            <h3 style="font-size: 17px; font-weight: 700; color: #F5F7FA;">Windows SmartScreen & Publisher Information</h3>
-            <p style="font-size: 12px; color: #969BAA;">Transparent disclosure regarding Windows security prompts and binary trust</p>
-          </div>
-        </div>
-
-        <div style="font-size: 13px; color: #969BAA; line-height: 1.7; space-y: 12px;">
-          <p style="margin-bottom: 12px;">
-            <strong>Why might Windows display "Windows protected your PC" or "Unknown Publisher"?</strong><br>
-            Microsoft Defender SmartScreen is a cloud-based reputation system designed to alert users about recently released executable files. Until a newly launched application builds widespread global telemetry history or is signed with a commercial EV (Extended Validation) hardware security certificate, SmartScreen presents an informational prompt.
-          </p>
-
-          <p style="margin-bottom: 16px;">
-            <strong>How to safely install NEXORA:</strong><br>
-            1. Verify the downloaded file's SHA-256 checksum matches the exact published hash above.<br>
-            2. When the SmartScreen advisory appears, click <strong>"More info"</strong> and select <strong>"Run anyway"</strong>.<br>
-            3. NEXORA installs entirely in user-space, installs zero kernel drivers, and runs zero background daemons.
-          </p>
-
-          <div style="background: rgba(2, 254, 220, 0.05); border: 1px solid rgba(2, 254, 220, 0.2); padding: 14px; border-radius: 10px; font-size: 12px; color: #F5F7FA;">
-            <strong style="color: #02FEDC;">Our Commitment:</strong> We do not attempt to bypass, spoof, or circumvent Windows security mechanisms. Full source code transparency, reproducible builds, and verified cryptographic hashes are provided to ensure complete operational trust.
-          </div>
-        </div>
-      </div>
-
-      <!-- Installation Instructions -->
-      <div class="card spotlight-card" style="margin-bottom: 48px;">
-        <h3 style="font-size: 17px; font-weight: 700; margin-bottom: 18px; color: #F5F7FA;">Deployment & Administration Manual</h3>
-        
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px;">
-          <div>
-            <h4 style="font-size: 14px; font-weight: 700; color: #00E699; margin-bottom: 8px;">1. Instant Portable Run</h4>
-            <p style="font-size: 13px; color: #969BAA; line-height: 1.6;">
-              Extract <code>NEXORA_1.0.0_Portable_x64.zip</code> and run <code>NEXORA.exe</code>. Test all features with zero installation or system modifications.
-            </p>
-          </div>
-          <div>
-            <h4 style="font-size: 14px; font-weight: 700; color: #02FEDC; margin-bottom: 8px;">2. Standard Interactive Setup</h4>
-            <p style="font-size: 13px; color: #969BAA; line-height: 1.6;">
-              Run <code>NEXORA_1.0.0_x64-setup.exe</code>. Configures desktop shortcuts, Start Menu entries, and uninstaller.
-            </p>
-          </div>
-          <div>
-            <h4 style="font-size: 14px; font-weight: 700; color: #5A5CFF; margin-bottom: 8px;">3. Silent Unattended CLI</h4>
-            <p style="font-size: 13px; color: #969BAA; line-height: 1.6;">
-              For automated deployment:
-              <br><code style="color: #02FEDC; font-size: 12px;">.\NEXORA_1.0.0_x64-setup.exe /S</code>
-              <br><code style="color: #5A5CFF; font-size: 12px;">msiexec /i NEXORA_1.0.0_x64_en-US.msi /qn</code>
-            </p>
-          </div>
-          <div>
-            <h4 style="font-size: 14px; font-weight: 700; color: #F502FD; margin-bottom: 8px;">4. Clean Removal</h4>
-            <p style="font-size: 13px; color: #969BAA; line-height: 1.6;">
-              For Portable, simply delete the folder. For Setup, uninstall via Windows Settings &rarr; Installed Apps &rarr; NEXORA.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Release Notes v1.0.0-rc.1 -->
-      <div class="card spotlight-card">
-        <h3 style="font-size: 17px; font-weight: 700; margin-bottom: 16px; color: #F5F7FA;">Release Notes — Version 1.0.0-rc.1</h3>
-        <ul style="list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: #969BAA;">
-          <li style="display: flex; align-items: flex-start; gap: 8px;">
-            <span style="color: #02FEDC; font-weight: bold;">&bull;</span>
-            <span><strong>Reversible Gaming Mode:</strong> Process thread scheduling elevation (High / AboveNormal) and native Windows power scheme orchestration with crash recovery safeguard.</span>
-          </li>
-          <li style="display: flex; align-items: flex-start; gap: 8px;">
-            <span style="color: #02FEDC; font-weight: bold;">&bull;</span>
-            <span><strong>Smart Storage Cleaner:</strong> Dry-run previews, atomic quarantine staging, and anti-TOCTOU symlink protection.</span>
-          </li>
-          <li style="display: flex; align-items: flex-start; gap: 8px;">
-            <span style="color: #02FEDC; font-weight: bold;">&bull;</span>
-            <span><strong>Privacy Center:</strong> Browser cache and tracking residue purge with protected credential blacklisting across Chrome, Edge, Firefox, and Brave.</span>
-          </li>
-          <li style="display: flex; align-items: flex-start; gap: 8px;">
-            <span style="color: #02FEDC; font-weight: bold;">&bull;</span>
-            <span><strong>System Diagnostics:</strong> Native Windows health checks (DNS flush, DISM cleanup, Update cache reset) without speculative registry tampering.</span>
-          </li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <footer>
-    <div class="container footer-bottom">
-      <div>Copyright &copy; 2026 NEXORA Team. All rights reserved.</div>
-      <div><a href="privacy.html" style="margin-right: 16px;">Privacy Policy</a> <a href="terms.html">Terms of Use</a></div>
-    </div>
-  </footer>
-
-  <script src="interactive.js"></script>
+</main>
+<!--FOOT--><footer><div class="wrap">
+  <div><a class="logo" href="/"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#02FEDC"/><stop offset=".52" stop-color="#5A5CFF"/><stop offset="1" stop-color="#F502FD"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="8" fill="#0f1119" stroke="url(#lg)" stroke-width="1.5"/><path d="M10 22V10l12 12V10" fill="none" stroke="url(#lg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>NEXORA</a><p style="margin-top:14px;max-width:36ch">Safe PC cleaning and reversible Game Mode for Windows 10 and 11. Free and open source under the MIT license.</p></div>
+  <div><h4>Product</h4><a href="/download">Download</a><a href="/#features">Features</a><a href="/#game-mode">Game Mode</a><a href="https://github.com/ossamamehmood/NEXORA/releases" rel="noopener">Release notes</a></div>
+  <div><h4>Trust</h4><a href="/security">Security</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <div><h4>Project</h4><a href="https://github.com/ossamamehmood/NEXORA" rel="noopener">Source code</a><a href="https://github.com/ossamamehmood/NEXORA/issues" rel="noopener">Report a problem</a><a href="https://ossamamehmood.com" rel="noopener">Made by Ossama Mehmood</a></div>
+</div></footer>
+<script src="/site.js" defer></script><!--/FOOT-->
 </body>
 </html>

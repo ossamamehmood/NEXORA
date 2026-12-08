@@ -1,37 +1,23 @@
-# NEXORA Unified Build and Test Automation Script
-param(
-    [switch]$SkipTests = $false,
-    [switch]$Release = $true
-)
+# Builds and tests NEXORA locally on Windows.
+# Requires: Node 22+, Rust stable (MSVC toolchain), WebView2.
+param([switch]$SkipTests)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
 
-$ErrorActionPreference = "Stop"
-Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "  NEXORA Windows Build Automation" -ForegroundColor Cyan
-Write-Host "========================================" -ForegroundColor Cyan
+Write-Host '[1/3] Installing and building the interface' -ForegroundColor Cyan
+npm ci
+npm run build
+if (-not $SkipTests) { npm test }
 
-# 1. Resolve Compiler & Toolchain Paths
-$mingwBin = "C:\Users\ossamamehmood\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin"
-$cargoBin = "$env:USERPROFILE\.cargo\bin"
-$env:PATH = "$mingwBin;$cargoBin;$env:PATH"
-
-Write-Host "[1/4] Verifying Build Toolchain..." -ForegroundColor Yellow
-& gcc --version | Select-Object -First 1
-& cargo --version | Select-Object -First 1
-
-# 2. Build Frontend Assets
-Write-Host "`n[2/4] Building Frontend UI Bundle with Vite..." -ForegroundColor Yellow
-$projectRoot = Split-Path -Parent $PSScriptRoot
-Set-Location $projectRoot
-& npm.cmd run build
-
-# 3. Execute Safety and Unit Tests
 if (-not $SkipTests) {
-    Write-Host "`n[3/4] Running Rust Safety and Unit Test Suite..." -ForegroundColor Yellow
-    Set-Location (Join-Path $projectRoot "src-tauri")
-    & cargo test
+  Write-Host '[2/3] Lint and tests (Rust)' -ForegroundColor Cyan
+  Push-Location src-tauri
+  cargo clippy --workspace --all-targets --locked -- -D warnings
+  cargo test --workspace --locked
+  Pop-Location
 }
 
-# 4. Packaging
-Write-Host "`n[4/4] Project verified and built successfully!" -ForegroundColor Green
-Write-Host "Distribution assets available in: dist/ and src-tauri/target/" -ForegroundColor Cyan
-Set-Location $projectRoot
+Write-Host '[3/3] Building installers' -ForegroundColor Cyan
+npm run tauri build
+Write-Host 'Done. Installers are in src-tauri\target\release\bundle' -ForegroundColor Green

@@ -1,0 +1,129 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { ExternalLink, Monitor, Moon, Plus, Sun, X } from 'lucide-react';
+import { api, openExternal } from '../services/api';
+import { useApp } from '../lib/app-state';
+import { cx } from '../lib/format';
+import { PageHeader, SectionTitle, Toggle } from '../components/ui';
+import type { Theme } from '../types';
+
+function Row({ title, body, children }: { title: string; body: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-6 px-5 py-4 border-t hairline first:border-t-0">
+      <div className="flex-1">
+        <div className="font-medium">{title}</div>
+        <p className="text-[13px] text-ink-2 mt-0.5 max-w-[60ch]">{body}</p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function SettingsView() {
+  const { settings, updateSettings, isLowEnd, lite, toast } = useApp();
+  const [exclusions, setExclusions] = useState<string[]>([]);
+  const [newEx, setNewEx] = useState('');
+  const [version, setVersion] = useState('');
+  useEffect(() => {
+    api.exclusions().then(setExclusions).catch(() => undefined);
+    api.version().then(setVersion).catch(() => undefined);
+  }, []);
+  if (!settings) return null;
+
+  const addEx = async () => {
+    try {
+      await api.addExclusion(newEx);
+      setExclusions(await api.exclusions());
+      setNewEx('');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+
+  return (
+    <div className="animate-fade-up space-y-6 max-w-[880px]">
+      <PageHeader eyebrow="Settings" title="Make NEXORA yours" />
+
+      <section>
+        <SectionTitle>Appearance</SectionTitle>
+        <div className="panel">
+          <Row title="Theme" body="Dark is easiest on the eyes for long gaming sessions.">
+            <div className="inline-flex p-1 rounded-lg bg-sunken border hairline gap-1">
+              {([['dark', Moon, 'Dark'], ['light', Sun, 'Light'], ['system', Monitor, 'System']] as const).map(([id, Icon, label]) => (
+                <button key={id} onClick={() => updateSettings({ theme: id as Theme })} className={cx('h-7 px-3 rounded text-[13px] flex items-center gap-1.5', settings.theme === id ? 'bg-raised text-ink border hairline' : 'text-ink-2')}>
+                  <Icon className="size-3.5" /> {label}
+                </button>
+              ))}
+            </div>
+          </Row>
+          <Row title="Lite interface" body={`Turns off blur, shadows and animation to keep NEXORA light on older PCs.${isLowEnd ? ' Suggested for this PC.' : ''}`}>
+            <Toggle checked={lite} onChange={(v) => updateSettings({ lite_mode: v })} label="Lite interface" />
+          </Row>
+          <Row title="Reduce motion" body="Removes movement but keeps the full look.">
+            <Toggle checked={settings.reduce_motion} onChange={(v) => updateSettings({ reduce_motion: v })} label="Reduce motion" />
+          </Row>
+        </div>
+      </section>
+
+      <section>
+        <SectionTitle>Cleaning safety</SectionTitle>
+        <div className="panel">
+          <Row title="Keep a restorable copy by default" body="Cleaned files move to quarantine instead of being deleted straight away.">
+            <Toggle checked={settings.quarantine_enabled} onChange={(v) => updateSettings({ quarantine_enabled: v })} label="Quarantine by default" />
+          </Row>
+          <Row title="Keep quarantined files for" body="After this, they're removed for good on the next start.">
+            <select className="field w-32 num" value={settings.keep_quarantine_days} onChange={(e) => updateSettings({ keep_quarantine_days: Number(e.target.value) })} aria-label="Days to keep">
+              {[3, 7, 14, 30, 60, 90].map((d) => (
+                <option key={d} value={d}>{d} days</option>
+              ))}
+            </select>
+          </Row>
+          <div className="px-5 py-4 border-t hairline">
+            <div className="font-medium">Never clean these folders</div>
+            <p className="text-[13px] text-ink-2 mt-0.5">Anything inside is skipped by every scan.</p>
+            <form className="flex gap-2 mt-3" onSubmit={(e) => { e.preventDefault(); addEx(); }}>
+              <input className="field num" placeholder="C:\Users\you\AppData\Local\MyApp" value={newEx} onChange={(e) => setNewEx(e.target.value)} aria-label="Folder to exclude" />
+              <button className="btn-ghost" disabled={!newEx.trim()}><Plus className="size-4" /> Add</button>
+            </form>
+            {exclusions.length > 0 && (
+              <ul className="mt-3 space-y-1">
+                {exclusions.map((e) => (
+                  <li key={e} className="flex items-center justify-between rounded bg-sunken px-3 py-1.5 text-xs">
+                    <span className="num truncate" data-selectable>{e}</span>
+                    <button aria-label={`Remove ${e}`} className="text-ink-3 hover:text-bad" onClick={async () => { await api.removeExclusion(e); setExclusions(await api.exclusions()); }}>
+                      <X className="size-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <SectionTitle>Game Mode</SectionTitle>
+        <div className="panel">
+          <Row title="Auto start" body="Turn Game Mode on when a known game launches, while NEXORA is open.">
+            <Toggle checked={settings.auto_game_mode} onChange={(v) => updateSettings({ auto_game_mode: v })} label="Auto start Game Mode" />
+          </Row>
+        </div>
+      </section>
+
+      <section>
+        <SectionTitle>About</SectionTitle>
+        <div className="panel">
+          <Row title={`NEXORA ${version}`} body="Open source under the MIT license. No accounts, no telemetry, no background service.">
+            <div className="flex gap-2">
+              <button className="btn-ghost btn-sm" onClick={() => openExternal('https://github.com/ossamamehmood/NEXORA')}>
+                Source <ExternalLink className="size-3" />
+              </button>
+              <button className="btn-ghost btn-sm" onClick={() => openExternal('https://github.com/ossamamehmood/NEXORA/issues/new/choose')}>
+                Report a problem <ExternalLink className="size-3" />
+              </button>
+            </div>
+          </Row>
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,454 @@
+//! Local JSON store for settings, history and quarantine records.
+//!
+//! Writes are atomic (temp file + rename, previous copy kept as `.bak`) so a
+//! crash or power loss cannot wipe quarantine records. Nothing here ever
+//! leaves the machine.
+
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use crate::fsutil::{atomic_write, read_json_with_backup};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppSettings {
+    pub theme: String, // "dark", "light", "system"
+    pub quarantine_enabled: bool,
+    pub keep_quarantine_days: u32,
+    pub auto_check_updates: bool,
+    /// Always false. NEXORA has no telemetry; kept for settings-file compatibility.
+    pub telemetry_enabled: bool,
+    /// Lite interface: no blur, no animation. Suggested automatically on low-end PCs.
+    pub lite_mode: Option<bool>,
+    /// Start Game Mode automatically when a known game launches (only while NEXORA is open).
+    pub auto_game_mode: bool,
+    /// Game Mode preset remembered between sessions.
+    pub game_preset: String,
+    pub reduce_motion: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            theme: "dark".into(),
+            quarantine_enabled: true,
+            keep_quarantine_days: 14,
+            auto_check_updates: false,
+            telemetry_enabled: false,
+            lite_mode: None,
+            auto_game_mode: false,
+            game_preset: "Performance".into(),
+            reduce_motion: false,
+        }
+    }
+}
+
+impl AppSettings {
+    /// Clamps values coming from the UI to safe ranges.
+    pub fn sanitized(mut self) -> Self {
+        if !["dark", "light", "system"].contains(&self.theme.as_str()) {
+            self.theme = "dark".into();
+        }
+        self.keep_quarantine_days = self.keep_quarantine_days.clamp(1, 90);
+        self.telemetry_enabled = false;
+        if !["Balanced", "Performance", "Maximum"].contains(&self.game_preset.as_str()) {
+            self.game_preset = "Performance".into();
+        }
+        self
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScanLog {
+    pub id: String,
+    pub timestamp: String,
+    pub total_files: usize,
+    pub total_bytes: u64,
+    pub duration_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanLog {
+    pub id: String,
+    pub timestamp: String,
+    pub cleaned_files: usize,
+    pub cleaned_bytes: u64,
+    pub skipped_files: usize,
+    pub quarantine_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QuarantineRecord {
+    pub id: String,
+    pub original_path: String,
+    pub quarantined_path: String,
+    pub file_size: u64,
+    pub timestamp: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SanitizedDiagnosticBundle {
+    pub os_name: String,
+    pub os_version: String,
+    pub architecture: String,
+    pub app_version: String,
+    pub quarantine_records_count: usize,
+    pub exclusions_count: usize,
+    pub privacy_declaration: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BetaFeedbackRecord {
+    pub id: String,
+    pub feedback_type: String,
+    pub rating: Option<u8>,
+    pub summary: String,
+    pub description: String,
+    pub steps_to_reproduce: Option<String>,
+    pub include_diagnostics: bool,
+    pub diagnostic_payload: Option<SanitizedDiagnosticBundle>,
+    pub timestamp: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AppDatabaseState {
+    pub settings: AppSettings,
+    pub scan_history: Vec<ScanLog>,
+    pub clean_history: Vec<CleanLog>,
+    pub quarantine_records: Vec<QuarantineRecord>,
+    pub exclusions: Vec<String>,
+    pub beta_feedbacks: Vec<BetaFeedbackRecord>,
+}
+
+pub struct AppDatabase {
+    state: Mutex<AppDatabaseState>,
+    db_path: PathBuf,
+    quarantine_root: PathBuf,
+}
+
+const HISTORY_LIMIT: usize = 200;
+
+impl AppDatabase {
+    pub fn init() -> Self {
+        let base = crate::data_dir();
+        Self::open(&base.join("data").join("nexora_store.json"), &base.join("Quarantine"))
+    }
+
+    /// Opens a store at an explicit location (used by tests).
+    pub fn open(db_path: &Path, quarantine_root: &Path) -> Self {
+        let _ = fs::create_dir_all(quarantine_root);
+        let mut state: AppDatabaseState = read_json_with_backup(db_path).unwrap_or_default();
+        state.settings = state.settings.clone().sanitized();
+        let db = Self { state: Mutex::new(state), db_path: db_path.to_path_buf(), quarantine_root: quarantine_root.to_path_buf() };
+        db.purge_expired_quarantine();
+        db
+    }
+
+    pub fn quarantine_root(&self) -> &Path {
+        &self.quarantine_root
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, AppDatabaseState> {
+        // A poisoned lock still holds valid data; never panic the UI over it.
+        self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn persist(&self, state: &AppDatabaseState) {
+        if let Ok(json) = serde_json::to_vec_pretty(state) {
+            let _ = atomic_write(&self.db_path, &json);
+        }
+    }
+
+    pub fn get_settings(&self) -> AppSettings {
+        self.lock().settings.clone()
+    }
+
+    pub fn update_settings(&self, settings: AppSettings) {
+        let mut s = self.lock();
+        s.settings = settings.sanitized();
+        self.persist(&s);
+    }
+
+    pub fn add_scan_log(&self, log: ScanLog) {
+        let mut s = self.lock();
+        s.scan_history.insert(0, log);
+        s.scan_history.truncate(HISTORY_LIMIT);
+        self.persist(&s);
+    }
+
+    pub fn add_clean_log(&self, log: CleanLog) {
+        let mut s = self.lock();
+        s.clean_history.insert(0, log);
+        s.clean_history.truncate(HISTORY_LIMIT);
+        self.persist(&s);
+    }
+
+    pub fn get_scan_history(&self) -> Vec<ScanLog> {
+        self.lock().scan_history.clone()
+    }
+
+    pub fn get_clean_history(&self) -> Vec<CleanLog> {
+        self.lock().clean_history.clone()
+    }
+
+    pub fn get_quarantine_records(&self) -> Vec<QuarantineRecord> {
+        self.lock().quarantine_records.clone()
+    }
+
+    pub fn add_quarantine_records(&self, records: Vec<QuarantineRecord>) {
+        if records.is_empty() {
+            return;
+        }
+        let mut s = self.lock();
+        s.quarantine_records.extend(records);
+        self.persist(&s);
+    }
+
+    pub fn add_quarantine_record(&self, record: QuarantineRecord) {
+        self.add_quarantine_records(vec![record]);
+    }
+
+    fn inside_quarantine(&self, p: &Path) -> bool {
+        match (p.canonicalize(), self.quarantine_root.canonicalize()) {
+            (Ok(a), Ok(b)) => a.starts_with(b),
+            _ => false,
+        }
+    }
+
+    /// Puts a quarantined file back where it came from. The record is only
+    /// removed once the file is safely back. An existing file at the original
+    /// location is never overwritten.
+    pub fn restore_quarantine_record(&self, record_id: &str) -> Result<String, String> {
+        let mut s = self.lock();
+        let pos = s
+            .quarantine_records
+            .iter()
+            .position(|r| r.id == record_id)
+            .ok_or_else(|| "This quarantine item no longer exists".to_string())?;
+        let record = s.quarantine_records[pos].clone();
+        let src = Path::new(&record.quarantined_path);
+        let dst = Path::new(&record.original_path);
+
+        if !src.exists() {
+            s.quarantine_records.remove(pos);
+            self.persist(&s);
+            return Err("The quarantined copy was already removed (it may have expired)".into());
+        }
+        if !self.inside_quarantine(src) {
+            return Err("Quarantine record points outside the quarantine folder; refusing to touch it".into());
+        }
+        if fs::symlink_metadata(dst).is_ok() {
+            return Err(format!("A file already exists at {}. Move it first if you want the old one back.", record.original_path));
+        }
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent).map_err(|e| format!("Could not recreate the folder: {}", e))?;
+        }
+        if !crate::cleaner::move_file(src, dst) {
+            return Err(format!("Could not restore to {}", record.original_path));
+        }
+        s.quarantine_records.remove(pos);
+        self.persist(&s);
+        Ok(record.original_path)
+    }
+
+    /// Permanently deletes one quarantined item now.
+    pub fn delete_quarantine_record(&self, record_id: &str) -> Result<(), String> {
+        let mut s = self.lock();
+        let pos = s.quarantine_records.iter().position(|r| r.id == record_id).ok_or("Item not found")?;
+        let rec = s.quarantine_records[pos].clone();
+        let src = Path::new(&rec.quarantined_path);
+        if src.exists() {
+            if !self.inside_quarantine(src) {
+                return Err("Refusing to delete a file outside the quarantine folder".into());
+            }
+            fs::remove_file(src).map_err(|e| e.to_string())?;
+        }
+        s.quarantine_records.remove(pos);
+        self.persist(&s);
+        Ok(())
+    }
+
+    /// Deletes quarantined files older than the retention setting and empty batch folders.
+    pub fn purge_expired_quarantine(&self) -> usize {
+        let mut s = self.lock();
+        let days = s.settings.keep_quarantine_days.max(1) as i64;
+        let cutoff = chrono::Local::now() - chrono::Duration::days(days);
+        let mut removed = 0;
+        let root = self.quarantine_root.canonicalize().ok();
+        s.quarantine_records.retain(|r| {
+            let expired = chrono::DateTime::parse_from_rfc3339(&r.timestamp).map(|t| t < cutoff).unwrap_or(false);
+            if !expired {
+                return true;
+            }
+            let p = Path::new(&r.quarantined_path);
+            let inside = match (p.canonicalize(), &root) {
+                (Ok(a), Some(b)) => a.starts_with(b),
+                _ => false,
+            };
+            if inside {
+                let _ = fs::remove_file(p);
+            }
+            removed += 1;
+            false
+        });
+        if let Ok(rd) = fs::read_dir(&self.quarantine_root) {
+            for e in rd.flatten() {
+                let p = e.path();
+                let only_manifest = fs::read_dir(&p)
+                    .map(|it| it.flatten().all(|f| f.file_name() == "manifest.json"))
+                    .unwrap_or(false);
+                if p.is_dir() && only_manifest {
+                    let _ = fs::remove_dir_all(&p);
+                }
+            }
+        }
+        if removed > 0 {
+            self.persist(&s);
+        }
+        removed
+    }
+
+    pub fn get_exclusions(&self) -> Vec<String> {
+        self.lock().exclusions.clone()
+    }
+
+    pub fn add_exclusion(&self, path: String) -> Result<(), String> {
+        let trimmed = path.trim().to_string();
+        if trimmed.is_empty() || trimmed.len() > 1024 {
+            return Err("Enter a folder path".into());
+        }
+        let mut s = self.lock();
+        if !s.exclusions.iter().any(|e| e.eq_ignore_ascii_case(&trimmed)) {
+            s.exclusions.push(trimmed);
+        }
+        self.persist(&s);
+        Ok(())
+    }
+
+    pub fn remove_exclusion(&self, path: &str) {
+        let mut s = self.lock();
+        s.exclusions.retain(|e| !e.eq_ignore_ascii_case(path));
+        self.persist(&s);
+    }
+
+    pub fn add_beta_feedback(&self, record: BetaFeedbackRecord) {
+        let mut s = self.lock();
+        s.beta_feedbacks.insert(0, record);
+        s.beta_feedbacks.truncate(100);
+        self.persist(&s);
+    }
+
+    pub fn get_beta_feedbacks(&self) -> Vec<BetaFeedbackRecord> {
+        self.lock().beta_feedbacks.clone()
+    }
+
+    pub fn generate_sanitized_diagnostics(&self) -> SanitizedDiagnosticBundle {
+        let s = self.lock();
+        SanitizedDiagnosticBundle {
+            os_name: sysinfo::System::name().unwrap_or_else(|| "Windows".into()),
+            os_version: sysinfo::System::long_os_version().unwrap_or_else(|| "Unknown".into()),
+            architecture: std::env::consts::ARCH.to_string(),
+            app_version: crate::APP_VERSION.to_string(),
+            quarantine_records_count: s.quarantine_records.len(),
+            exclusions_count: s.exclusions.len(),
+            privacy_declaration: "No personal documents, credentials or file paths are included.".to_string(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store() -> (tempfile::TempDir, AppDatabase) {
+        let d = tempfile::tempdir().unwrap();
+        let db = AppDatabase::open(&d.path().join("data/store.json"), &d.path().join("Q"));
+        (d, db)
+    }
+
+    fn quarantine(db: &AppDatabase, dir: &Path, name: &str, ts: &str) -> (PathBuf, QuarantineRecord) {
+        let orig = dir.join("orig").join(name);
+        let qpath = db.quarantine_root().join(format!("{}.bin", name));
+        fs::create_dir_all(db.quarantine_root()).unwrap();
+        fs::write(&qpath, b"data").unwrap();
+        let rec = QuarantineRecord {
+            id: name.into(),
+            original_path: orig.to_string_lossy().into(),
+            quarantined_path: qpath.to_string_lossy().into(),
+            file_size: 4,
+            timestamp: ts.into(),
+        };
+        db.add_quarantine_record(rec.clone());
+        (orig, rec)
+    }
+
+    #[test]
+    fn restore_moves_file_back_and_keeps_record_on_conflict() {
+        let (d, db) = store();
+        let now = chrono::Local::now().to_rfc3339();
+        let (orig, _) = quarantine(&db, d.path(), "a", &now);
+        fs::create_dir_all(orig.parent().unwrap()).unwrap();
+        fs::write(&orig, b"newer").unwrap();
+        assert!(db.restore_quarantine_record("a").is_err());
+        assert_eq!(db.get_quarantine_records().len(), 1, "record must survive a failed restore");
+        fs::remove_file(&orig).unwrap();
+        assert!(db.restore_quarantine_record("a").is_ok());
+        assert_eq!(fs::read(&orig).unwrap(), b"data");
+        assert!(db.get_quarantine_records().is_empty());
+    }
+
+    #[test]
+    fn refuses_records_pointing_outside_quarantine() {
+        let (d, db) = store();
+        let outside = d.path().join("elsewhere.txt");
+        fs::write(&outside, b"x").unwrap();
+        db.add_quarantine_record(QuarantineRecord {
+            id: "evil".into(),
+            original_path: d.path().join("restored.txt").to_string_lossy().into(),
+            quarantined_path: outside.to_string_lossy().into(),
+            file_size: 1,
+            timestamp: chrono::Local::now().to_rfc3339(),
+        });
+        assert!(db.restore_quarantine_record("evil").is_err());
+        assert!(db.delete_quarantine_record("evil").is_err());
+        assert!(outside.exists());
+    }
+
+    #[test]
+    fn purge_removes_only_expired_items() {
+        let (d, db) = store();
+        let old = (chrono::Local::now() - chrono::Duration::days(30)).to_rfc3339();
+        let new = chrono::Local::now().to_rfc3339();
+        quarantine(&db, d.path(), "old", &old);
+        quarantine(&db, d.path(), "new", &new);
+        assert_eq!(db.purge_expired_quarantine(), 1);
+        let left = db.get_quarantine_records();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].id, "new");
+    }
+
+    #[test]
+    fn settings_are_sanitized_and_persisted() {
+        let (d, db) = store();
+        let s = AppSettings { keep_quarantine_days: 10_000, telemetry_enabled: true, theme: "<script>".into(), ..Default::default() };
+        db.update_settings(s);
+        let reopened = AppDatabase::open(&d.path().join("data/store.json"), &d.path().join("Q"));
+        let s = reopened.get_settings();
+        assert_eq!(s.keep_quarantine_days, 90);
+        assert!(!s.telemetry_enabled);
+        assert_eq!(s.theme, "dark");
+    }
+
+    #[test]
+    fn old_store_files_still_load() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("store.json");
+        fs::write(&p, r#"{"settings":{"theme":"light","quarantine_enabled":true,"keep_quarantine_days":14,"auto_check_updates":false,"telemetry_enabled":false},"scan_history":[],"clean_history":[],"quarantine_records":[],"exclusions":["C:\\x"]}"#).unwrap();
+        let db = AppDatabase::open(&p, &d.path().join("Q"));
+        assert_eq!(db.get_settings().theme, "light");
+        assert_eq!(db.get_exclusions().len(), 1);
+    }
+}

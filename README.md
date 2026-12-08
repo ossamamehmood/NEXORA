@@ -1,73 +1,116 @@
-# NEXORA
+<p align="center">
+  <img src="website/icon.svg" width="84" height="84" alt="NEXORA logo" />
+</p>
 
-> **Your system. Under control.**
+<h1 align="center">NEXORA</h1>
 
-NEXORA is a high-performance PC cleaner, privacy manager, and system maintenance suite designed for Windows 11 and Windows 10.
+<p align="center"><b>Your PC, fast again. Nothing broken.</b><br/>
+A free, open-source PC cleaner and reversible Game Mode for Windows 10 and 11.</p>
 
-Built from the ground up using **Tauri 2**, a native **Rust** core engine, and a **React 19 / TypeScript** interface styled with Tailwind CSS, NEXORA delivers transparent, fast, and secure system maintenance without background resource drain or destabilizing registry modifications.
+<p align="center">
+  <a href="https://nexorabeta.vercel.app/download"><b>Download</b></a> ·
+  <a href="https://nexorabeta.vercel.app">Website</a> ·
+  <a href="https://nexorabeta.vercel.app/#film">Watch the tour</a> ·
+  <a href="SECURITY.md">Safety model</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<p align="center">
+  <img alt="version 2.0.0" src="https://img.shields.io/badge/version-2.0.0-5A5CFF?style=flat-square" />
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
+  <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
+  <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
+  <a href="https://github.com/ossamamehmood/NEXORA/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ossamamehmood/NEXORA/actions/workflows/ci.yml/badge.svg" /></a>
+</p>
+
+<p align="center">
+  <img src="website/media/screens/home.webp" alt="NEXORA Home screen with health checks, live processor load, storage and Game Mode" width="100%" />
+</p>
 
 ---
 
-## Key Capabilities
+## Why NEXORA
 
-- **Smart & Deep Cleaner:** Safely scans and purges verified application caches, temporary files, diagnostic crash logs, and browser leftovers.
-- **System Safety Engine:** Multi-layered path validation engine enforces immutable protection over Windows system roots (`C:\Windows\System32`), program directories, user personal folders (Documents, Desktop, Pictures), and browser credential databases.
-- **Quarantine Staging Vault:** Supports 14-day rollback by staging candidate files in an isolated quarantine directory before removal.
-- **Non-Destructive Startup Manager:** Inspects Windows startup entries and toggles applications non-destructively using native `StartupApproved\Run` binary flags without deleting registry keys.
-- **Hardware Telemetry & Process Monitor:** Truthful, live CPU, memory, and disk metrics. Protects critical Windows NT processes against accidental termination.
-- **Cryptographic Duplicate Finder:** 3-tier duplicate detection (file size pre-filtering, 4KB header hashing, full SHA-256 byte comparison) to find exact duplicates safely.
-- **Interactive Disk Storage Analyzer:** Breaks down folder space consumption, classifies file types, and identifies files larger than 100MB.
-- **Zero Persistent Daemons:** NEXORA installs no lingering background services, startup daemons, or telemetry monitors.
+Most PC cleaners ask you to trust one big button. NEXORA shows its work.
 
----
+- **See every file before anything moves.** Scans are read-only. You review each category, its files and what happens after cleaning.
+- **Undo anything for 14 days.** Cleaned files go to a quarantine you can restore from, and a restore never overwrites a newer file.
+- **Game Mode that cleans up after itself.** Every tweak is journaled before it happens and undone when your game closes, when NEXORA closes, or on the next start after a crash.
+- **Light on older PCs.** A native Rust core, a Lite interface for PCs with 8 GB of RAM or less, and nothing running in the background.
+- **No account, no telemetry, no registry cleaning.**
 
-## Technical Architecture
+## Features
+
+| | |
+|---|---|
+| **Cleaner** | 27 built-in rules: Windows temp and update leftovers, thumbnail cache, crash dumps and error reports, every Chrome, Edge, Brave, Vivaldi and Firefox profile cache, Discord, Slack, Teams, VS Code, Steam and Epic web caches, GPU shader caches (opt-in) and developer caches (opt-in). |
+| **Game Mode** | Balanced, Performance and Maximum presets. Auto start for 36 known games and anything in Steam, Epic, Xbox, GOG, Riot, EA, Ubisoft, Rockstar or Battle.net folders. |
+| **Apps** | App updates through Microsoft's `winget`, and the app's own uninstaller one click away. |
+| **Storage** | Largest files and file types in any folder, and a SHA-256 duplicate finder that sends extra copies to the Recycle Bin and always keeps one. |
+| **Performance** | Live processes (protected Windows processes can't be ended) and startup apps from every location, switched off the same way Task Manager does it. |
+| **Maintenance** | Measured health checks plus fixes: flush DNS, empty Recycle Bin, clear clipboard, free idle memory, refresh icon cache, ARP, DISM and Winsock (labelled when they need admin or a restart). |
+| **History** | Quarantine with restore and delete, plus a log of every clean-up. |
+
+## Game Mode in detail
+
+| What changes | Balanced | Performance | Maximum |
+|---|:-:|:-:|:-:|
+| Fastest power plan already on the PC (only when plugged in) | ✓ | ✓ | ✓ |
+| Game priority | Above normal | High | High |
+| Background apps at Below normal priority | | ✓ | ✓ |
+| Toast notifications paused | | ✓ | ✓ |
+| Background apps in Windows Efficiency mode | | | ✓ |
+| Unused memory released from idle apps | | | ✓ |
+
+Never touched: Windows system processes, security software, anti-cheat (Vanguard, Easy Anti-Cheat, BattlEye, FACEIT and others), audio, voice chat, overlays and capture, mouse and RGB software, GPU tools and game launchers. NEXORA never stops services, never uses Realtime priority, never closes apps on its own and never reads or injects into games.
+
+FPS gains depend on the PC. They're largest on machines with many background apps, limited RAM or a power-saving plan.
+
+## Safety model
+
+The full rules are in [SECURITY.md](SECURITY.md). In short:
+
+1. The interface picks built-in rules by id. It can't send folders or paths to clean.
+2. Cleaning only accepts files from the latest scan, and re-checks each one right before removal (size, modified time, real folder after resolving links).
+3. System, program and personal locations are worked out from Windows itself, on any drive.
+4. Symlinks, junctions and OneDrive cloud-only files are never followed or downloaded.
+5. Browser logins, cookies, password vaults, mail archives, keys and virtual disks are blocked everywhere.
+
+These rules are covered by Rust tests that run on Windows for every change, including real junction, locked-file and `%SystemRoot%` tests.
+
+## Download
+
+Get the latest installer, MSI or portable zip from the [download page](https://nexorabeta.vercel.app/download) or [GitHub Releases](https://github.com/ossamamehmood/NEXORA/releases). Every release is built by GitHub Actions from this repository and ships with `SHA256SUMS.txt`.
+
+Requirements: Windows 10 (1809+) or Windows 11, 64-bit. WebView2 is installed automatically if missing.
+
+## Build from source
+
+```powershell
+npm ci
+npm run tauri dev                # run the desktop app
+cd src-tauri; cargo test --workspace   # engine and safety tests
+npm run tauri build              # MSI and setup.exe
+```
+
+See [docs/building.md](docs/building.md) for the full guide and [docs/architecture.md](docs/architecture.md) for how it fits together.
 
 ```text
-nexora/
-├── src/                        # Presentation Layer (React 19, TypeScript, Tailwind)
-│   ├── components/             # Reusable UI controls (Sidebar, Header, MetricCard)
-│   ├── features/               # 13 dedicated functional sections
-│   ├── services/api.ts         # Strictly typed Tauri IPC bridge with browser mock fallback
-│   ├── styles/                 # Tailwind CSS & custom design tokens
-│   └── types/                  # Shared data schemas
-├── src-tauri/                  # Native Core Systems Engine (Rust 2021)
-│   ├── src/
-│   │   ├── cleaner/            # Scanner, cleaner rules, and quarantine logic
-│   │   ├── commands/           # Tauri command invocations
-│   │   ├── monitoring/         # Process enumeration and hardware metrics
-│   │   ├── security/           # Path canonicalization and boundary validation
-│   │   ├── storage/            # Disk analyzer, duplicate finder, and SQLite store
-│   │   └── system/             # Windows info and startup registry managers
-│   └── tests/                  # Safety integration and unit tests
-├── website/                    # Official responsive marketing & documentation site
-└── docs/                       # Research and technical specifications
+src/                 React + TypeScript interface
+src-tauri/src/       Tauri commands (thin layer)
+src-tauri/core/      nexora-core: security, cleaner, gaming, platform, storage, system
+website/             Static website and product film
+docs/                Architecture, build guide, competitive audit
 ```
 
----
+## How NEXORA compares
 
-## Building from Source
+We studied CCleaner, Microsoft PC Manager, Razer Cortex and open-source projects such as BleachBit, Czkawka, WinUtil and Bulk Crap Uninstaller. The findings, including what we deliberately don't do, are in [docs/competitive-audit-2026.md](docs/competitive-audit-2026.md). NEXORA's code is its own; no GPL code is included.
 
-### Prerequisites
-- Node.js (v18+) and npm
-- Rust (v1.75+) with MinGW or MSVC toolchain
-- Windows 10 or 11 (64-bit)
+## Contributing
 
-### Development Setup
-```powershell
-# 1. Install frontend dependencies
-npm install
+Issues and pull requests are welcome. Please run `npm run typecheck`, `npm test` and `cargo clippy --workspace --all-targets -- -D warnings` before opening a PR, and add a test for any change to cleaning or Game Mode rules. Security reports go through the [private advisory form](https://github.com/ossamamehmood/NEXORA/security/advisories/new).
 
-# 2. Run the frontend development server
-npm run dev
+## License
 
-# 3. Compile and launch the Tauri desktop application
-npm run tauri dev
-```
-
-### Production Build
-```powershell
-# Build frontend distribution and native Windows release binary
-npm run build
-npm run tauri build
-```
+[MIT](LICENSE) © 2026 [Ossama Mehmood](https://ossamamehmood.com) and contributors.

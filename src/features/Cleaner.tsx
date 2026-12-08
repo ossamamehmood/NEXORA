@@ -1,0 +1,266 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Archive, CheckCircle2, ChevronDown, ChevronRight, RotateCcw, ShieldAlert, Sparkles } from 'lucide-react';
+import { api } from '../services/api';
+import { useApp } from '../lib/app-state';
+import { bytes, count, cx, shortPath } from '../lib/format';
+import { Chip, Empty, PageHeader, Spinner, Toggle } from '../components/ui';
+import type { CleanResult, ScanCategoryResult, ScanSummary } from '../types';
+
+let autoScanRequested = false;
+/** Lets Home start a scan as soon as the Cleaner opens. */
+export function requestAutoScan() {
+  autoScanRequested = true;
+}
+
+type Phase = 'idle' | 'scanning' | 'results' | 'cleaning' | 'done';
+
+const CATEGORY_ORDER = ['System', 'Browsers', 'Applications', 'Gaming', 'Diagnostics', 'Developer'];
+
+export function CleanerView() {
+  const { settings, go, toast } = useApp();
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [scan, setScan] = useState<ScanSummary | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<string | null>(null);
+  const [useQuarantine, setUseQuarantine] = useState(true);
+  const [result, setResult] = useState<CleanResult | null>(null);
+
+  useEffect(() => {
+    if (settings) setUseQuarantine(settings.quarantine_enabled);
+  }, [settings?.quarantine_enabled]);
+
+  const startScan = async () => {
+    setPhase('scanning');
+    setResult(null);
+    try {
+      const s = await api.scan();
+      setScan(s);
+      setSelected(new Set(s.categories.filter((c) => c.enabled_by_default && c.file_count > 0).map((c) => c.rule_id)));
+      setPhase('results');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+      setPhase('idle');
+    }
+  };
+
+  useEffect(() => {
+    if (autoScanRequested) {
+      autoScanRequested = false;
+      startScan();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const groups = useMemo(() => {
+    const m = new Map<string, ScanCategoryResult[]>();
+    for (const c of scan?.categories ?? []) {
+      if (!m.has(c.category)) m.set(c.category, []);
+      m.get(c.category)!.push(c);
+    }
+    return [...m.entries()].sort((a, b) => CATEGORY_ORDER.indexOf(a[0]) - CATEGORY_ORDER.indexOf(b[0]));
+  }, [scan]);
+
+  const chosen = (scan?.categories ?? []).filter((c) => selected.has(c.rule_id));
+  const chosenBytes = chosen.reduce((a, c) => a + c.total_size, 0);
+  const chosenFiles = chosen.reduce((a, c) => a + c.file_count, 0);
+
+  const clean = async () => {
+    if (!scan) return;
+    setPhase('cleaning');
+    try {
+      const r = await api.clean(scan.scan_id, [...selected], useQuarantine);
+      setResult(r);
+      setPhase('done');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+      setPhase('results');
+    }
+  };
+
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  return (
+    <div className="animate-fade-up">
+      <PageHeader
+        eyebrow="Cleaner"
+        title={phase === 'done' ? 'Clean-up finished' : 'Clear junk without touching your files'}
+        description="NEXORA only looks in known cache and temp locations. Documents, passwords and browser logins are never touched, and temp files in use are left alone."
+      >
+        {(phase === 'idle' || phase === 'results' || phase === 'done') && (
+          <button className="btn-ghost" onClick={startScan}>
+            <RotateCcw className="size-4" /> {scan ? 'Scan again' : 'Scan'}
+          </button>
+        )}
+      </PageHeader>
+
+      {phase === 'idle' && (
+        <div className="panel">
+          <Empty
+            icon={<Sparkles className="size-5" />}
+            title="Ready when you are"
+            body="Scanning only reads file sizes and dates. Nothing is removed until you review the list and choose Clean."
+            action={
+              <button className="btn-primary h-10 px-5" onClick={startScan}>
+                Start scan
+              </button>
+            }
+          />
+        </div>
+      )}
+
+      {phase === 'scanning' && (
+        <div className="panel p-10 flex flex-col items-center text-center">
+          <div className="relative size-20 mb-5">
+            <div className="absolute inset-0 rounded-full border-2 hairline" />
+            <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-mint animate-sweep" />
+            <Sparkles className="absolute inset-0 m-auto size-6 text-mint" />
+          </div>
+          <div className="font-medium">Scanning caches, temp folders and logs</div>
+          <p className="text-ink-2 mt-1">Read-only. Usually under a minute.</p>
+        </div>
+      )}
+
+      {(phase === 'results' || phase === 'cleaning') && scan && (
+        <div className="grid grid-cols-[1fr_300px] gap-5 items-start">
+          <div className="space-y-5">
+            {scan.total_files === 0 && (
+              <div className="panel">
+                <Empty icon={<CheckCircle2 className="size-5" />} title="Nothing to clean" body="Your caches and temp folders are already tidy." />
+              </div>
+            )}
+            {groups.map(([group, cats]) => {
+              const nonEmpty = cats.filter((c) => c.file_count > 0);
+              if (!nonEmpty.length) return null;
+              return (
+                <section key={group}>
+                  <div className="eyebrow mb-2 px-1">{group}</div>
+                  <div className="panel divide-y hairline [&>*]:hairline">
+                    {nonEmpty.map((c) => (
+                      <CategoryRow key={c.rule_id} c={c} checked={selected.has(c.rule_id)} onToggle={() => toggle(c.rule_id)} open={open === c.rule_id} onOpen={() => setOpen(open === c.rule_id ? null : c.rule_id)} />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+
+          <aside className="panel p-5 sticky top-0 space-y-5">
+            <div>
+              <div className="eyebrow">Selected</div>
+              <div className="num text-[34px] leading-none mt-2 font-medium">{bytes(chosenBytes)}</div>
+              <div className="text-ink-2 text-[13px] mt-1.5">{count(chosenFiles, 'file')} in {count(chosen.length, 'category', 'categories')}</div>
+            </div>
+            <label className="flex items-start gap-3 cursor-pointer">
+              <Toggle checked={useQuarantine} onChange={setUseQuarantine} label="Keep a restorable copy" />
+              <span className="text-[13px] leading-snug">
+                <span className="font-medium">Keep a restorable copy</span>
+                <span className="block text-ink-3 text-xs mt-0.5">Files move to quarantine for {settings?.keep_quarantine_days ?? 14} days. Turn off to free space immediately.</span>
+              </span>
+            </label>
+            <button className="btn-primary w-full h-10" disabled={!chosen.length || phase === 'cleaning'} onClick={clean}>
+              {phase === 'cleaning' ? <Spinner /> : <Sparkles className="size-4" />}
+              {phase === 'cleaning' ? 'Cleaning…' : useQuarantine ? 'Clean and keep copy' : 'Clean now'}
+            </button>
+            {chosen.some((c) => c.requires_admin) && (
+              <p className="text-xs text-ink-3 flex gap-2">
+                <ShieldAlert className="size-3.5 shrink-0 mt-0.5" /> Some system locations need NEXORA to run as administrator. Files Windows protects are skipped, never forced.
+              </p>
+            )}
+          </aside>
+        </div>
+      )}
+
+      {phase === 'done' && result && (
+        <div className="panel p-8 animate-fade-up">
+          <div className="flex items-start gap-6">
+            <div className="size-12 rounded-full grid place-items-center bg-ok/10 text-ok shrink-0">
+              <CheckCircle2 className="size-6" />
+            </div>
+            <div className="flex-1">
+              <div className="num text-[34px] leading-none font-medium">{bytes(result.cleaned_bytes)} freed</div>
+              <p className="text-ink-2 mt-2">
+                {count(result.cleaned_files, 'file')} cleaned.
+                {result.skipped_files > 0 && ` ${count(result.skipped_files, 'file')} were in use or protected by Windows and were left alone.`}
+                {result.changed_since_scan > 0 && ` ${count(result.changed_since_scan, 'file')} changed after the scan, so NEXORA skipped them.`}
+              </p>
+              {result.quarantine_id && (
+                <p className="text-ink-2 mt-1">A restorable copy is kept for {settings?.keep_quarantine_days ?? 14} days.</p>
+              )}
+              <div className="flex gap-2 mt-5">
+                {result.quarantine_id && (
+                  <button className="btn-ghost" onClick={() => go('history')}>
+                    <Archive className="size-4" /> View quarantine
+                  </button>
+                )}
+                <button className="btn-ghost" onClick={() => go('home')}>
+                  Back to Home
+                </button>
+              </div>
+              {result.errors.length > 0 && (
+                <details className="mt-5 text-xs text-ink-3">
+                  <summary className="cursor-pointer">{count(result.errors.length, 'item')} blocked by safety checks</summary>
+                  <ul className="mt-2 space-y-1 num max-h-40 overflow-y-auto" data-selectable>
+                    {result.errors.slice(0, 50).map((e, i) => (
+                      <li key={i}>{e}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CategoryRow({ c, checked, onToggle, open, onOpen }: { c: ScanCategoryResult; checked: boolean; onToggle: () => void; open: boolean; onOpen: () => void }) {
+  return (
+    <div>
+      <div className="flex items-center gap-4 px-4 py-3.5">
+        <input type="checkbox" checked={checked} onChange={onToggle} className="size-4 accent-[rgb(var(--indigo))]" aria-label={`Include ${c.name}`} />
+        <button className="flex-1 min-w-0 flex items-center gap-2 text-left" onClick={onOpen} aria-expanded={open}>
+          {open ? <ChevronDown className="size-4 text-ink-3" /> : <ChevronRight className="size-4 text-ink-3" />}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="font-medium">{c.name}</span>
+              {c.risk_level !== 'Low' && <Chip tone="warn">review</Chip>}
+              {c.requires_admin && <Chip>admin</Chip>}
+            </div>
+            <div className="text-ink-3 text-xs mt-0.5 truncate">{c.description}</div>
+          </div>
+        </button>
+        <div className="text-right shrink-0">
+          <div className="num">{bytes(c.total_size)}</div>
+          <div className="num text-2xs text-ink-3">{c.file_count.toLocaleString()} files</div>
+        </div>
+      </div>
+      {open && (
+        <div className="px-4 pb-4 pl-[52px] animate-fade-up">
+          <p className="text-[13px] text-ink-2 mb-3">
+            <span className="text-ink font-medium">After cleaning: </span>
+            {c.after_effect}
+          </p>
+          <ul className={cx('rounded border hairline bg-sunken divide-y hairline [&>*]:hairline max-h-56 overflow-y-auto')} data-selectable>
+            {c.files.map((f) => (
+              <li key={f.path} className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs">
+                <span className="num text-ink-2 truncate" title={f.path}>
+                  {shortPath(f.path, 90)}
+                </span>
+                <span className="num text-ink-3 shrink-0">{bytes(f.size)}</span>
+              </li>
+            ))}
+          </ul>
+          {c.file_count > c.files.length && <div className="text-2xs text-ink-3 mt-2">Showing the {c.files.length.toLocaleString()} largest of {c.file_count.toLocaleString()} files.</div>}
+          {c.skipped_protected > 0 && <div className="text-2xs text-ink-3 mt-1">{c.skipped_protected.toLocaleString()} protected or excluded files were skipped.</div>}
+        </div>
+      )}
+    </div>
+  );
+}

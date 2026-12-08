@@ -1,117 +1,72 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Security Architecture & Invariants — NEXORA</title>
-  <meta name="description" content="In-depth security architecture of NEXORA. Learn how our native Rust engine protects personal files, isolates symlinks, and prevents path traversal.">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Security and safety rules · NEXORA</title>
+<meta name="description" content="Exactly how NEXORA decides what it may clean, how Game Mode undoes itself, and how to report a vulnerability." />
+<link rel="canonical" href="https://nexorabeta.vercel.app/security" />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" /><meta name="theme-color" content="#05060a" />
+<link rel="stylesheet" href="/site.css" />
 </head>
 <body>
-  <!-- Ambient Hyperflow Atmosphere -->
-  <div class="ambient-glow" aria-hidden="true"></div>
-  <div class="ambient-grid" aria-hidden="true"></div>
-  <svg class="hyperflow-ribbon" viewBox="0 0 1440 900" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path d="M-100 250 C 300 100, 600 600, 1000 350 C 1200 200, 1400 450, 1600 300" stroke="url(#paint0_linear)" stroke-width="2.5" stroke-dasharray="8 12" />
-    <path d="M-50 450 C 250 350, 500 750, 950 500 C 1250 350, 1350 700, 1650 550" stroke="url(#paint1_linear)" stroke-width="2" opacity="0.6" />
-    <defs>
-      <linearGradient id="paint0_linear" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#02FEDC" stop-opacity="0.8" />
-        <stop offset="50%" stop-color="#5A5CFF" stop-opacity="0.9" />
-        <stop offset="100%" stop-color="#F502FD" stop-opacity="0.6" />
-      </linearGradient>
-      <linearGradient id="paint1_linear" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#5A5CFF" stop-opacity="0.4" />
-        <stop offset="50%" stop-color="#02FEDC" stop-opacity="0.7" />
-        <stop offset="100%" stop-color="#5A5CFF" stop-opacity="0.3" />
-      </linearGradient>
-    </defs>
-  </svg>
+<!--NAV--><a class="skip" href="#main">Skip to content</a>
+<header class="nav" id="nav"><div class="wrap">
+  <a class="logo" href="/" aria-label="NEXORA home"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#02FEDC"/><stop offset=".52" stop-color="#5A5CFF"/><stop offset="1" stop-color="#F502FD"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="8" fill="#0f1119" stroke="url(#lg)" stroke-width="1.5"/><path d="M10 22V10l12 12V10" fill="none" stroke="url(#lg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>NEXORA</a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="/#features">Features</a><a href="/#game-mode">Game Mode</a><a href="/#safety">Safety</a><a href="/#faq">FAQ</a><a href="https://github.com/ossamamehmood/NEXORA" rel="noopener">GitHub</a>
+  </nav>
+  <a class="btn btn-brand" href="/download">Download free</a>
+  <button class="menu-btn" id="menu" aria-label="Open menu" aria-expanded="false">☰</button>
+</div></header><!--/NAV-->
+<main id="main" class="doc">
+  <div class="wrap">
+    <div class="eyebrow">Security</div>
+    <h1 class="display">The rules NEXORA <span class="brand-text">can't break.</span></h1>
+    <p class="lede">A system tool earns trust by being predictable. Here is exactly what NEXORA may and may not do. Every rule is enforced in the Rust core and covered by tests that run on Windows for every change.</p>
 
-  <header>
-    <div class="container nav-wrapper">
-      <a href="index.html" class="brand-logo">NEX<span class="gradient-text">ORA</span></a>
-      <nav>
-        <ul class="nav-links">
-          <li><a href="features.html">Features</a></li>
-          <li><a href="security.html" class="active" style="color: #02FEDC;">Security</a></li>
-          <li><a href="docs.html">Documentation</a></li>
-          <li><a href="support.html">Support</a></li>
-          <li><a href="download.html">Download</a></li>
-        </ul>
-      </nav>
-      <a href="download.html" class="btn-primary" style="padding: 10px 22px; font-size: 13px;">Get NEXORA</a>
-    </div>
-  </header>
+    <h2>Cleaning</h2>
+    <ol>
+      <li><b>Rules are built in.</b> The interface chooses rules by name. It can't send its own folders or file paths to clean.</li>
+      <li><b>Only scanned files.</b> A clean accepts only files from the most recent scan (valid for 30 minutes). Any other path is refused.</li>
+      <li><b>Checked again right before removal.</b> The file must still be a regular file with the same size and modified time, and its real folder (after resolving links) must still be inside the rule's folder.</li>
+      <li><b>Protected locations come from Windows.</b> <code>%SystemRoot%</code> (except its Temp, update download and servicing-log folders), Program Files, ProgramData (except error-report archives), every drive root, boot and recovery folders, shared profiles, and your known folders, wherever they are redirected.</li>
+      <li><b>Personal folders are protected</b> outside AppData: Documents, Desktop, Pictures, Videos, Music, Downloads, Saved Games and cloud folders such as OneDrive and Dropbox.</li>
+      <li><b>Secrets are protected everywhere:</b> browser logins, cookies, history and preferences, Firefox key and login stores, password vaults (<code>.kdbx</code>), mail archives (<code>.pst</code>, <code>.ost</code>), keys and certificates, VPN profiles, virtual disks, <code>.ssh</code>, <code>.git</code> and similar folders.</li>
+      <li><b>Links are never followed.</b> Symlinks, junctions and other reparse points are skipped while scanning, and so are OneDrive cloud-only files (reading them would download them).</li>
+      <li><b>Network paths, device paths and alternate data streams</b> are refused outright.</li>
+      <li><b>Locked files are skipped, never forced.</b></li>
+      <li><b>Quarantine by default.</b> Restores never overwrite an existing file, and a record is only removed after its file is safely back.</li>
+    </ol>
 
-  <section class="section">
-    <div class="container" style="max-width: 980px;">
-      <div class="section-header">
-        <span class="section-tag">Zero Compromise Architecture</span>
-        <h1 class="section-title">NEXORA Security & Safety Model</h1>
-        <p class="section-desc">Safety before cleaning. How NEXORA mathematically guarantees your personal files and operating system files remain untouched.</p>
-      </div>
+    <h2>Game Mode</h2>
+    <ol>
+      <li>Every change is journaled to disk before it's applied. After a crash, the next start replays the journal in reverse.</li>
+      <li>A process is restored only if its ID, name and start time all match, so a reused process ID is never affected.</li>
+      <li>Only standard Windows controls are used: priority class (never Realtime), Efficiency mode, existing power plans, and the toast notification switch.</li>
+      <li>Excluded from every change: Windows system processes, security software, anti-cheat, audio, voice chat, overlays and capture, input and RGB tools, GPU software, and game launchers.</li>
+      <li>Nothing is closed automatically. Closing a background app is always your click, and checks the process name first.</li>
+    </ol>
 
-      <div class="grid-2" style="margin-bottom: 48px;">
-        <div class="card tilt-card" style="border-color: rgba(2, 254, 220, 0.3);">
-          <h3 class="card-title" style="color: #02FEDC;">1. Path Traversal & Boundary Control</h3>
-          <p class="card-desc">
-            All candidate targets are normalized and checked for directory traversal sequences (<code>..</code>) and alternate data streams prior to resolution. The root drives (<code>C:\</code>, <code>D:\</code>) and operating system core folders (<code>C:\Windows\System32</code>, <code>SysWOW64</code>, <code>WinSxS</code>) are hardcoded blacklists that can never be modified.
-          </p>
-        </div>
+    <h2>The app itself</h2>
+    <ul>
+      <li>No telemetry, accounts or network calls. App updates go through Microsoft's <code>winget</code> only when you ask.</li>
+      <li>Strict Content Security Policy: no remote scripts, fonts or images.</li>
+      <li>Windows tools are started by full path (for example <code>C:\Windows\System32\powercfg.exe</code>), never through a shell, and with fixed arguments.</li>
+      <li>Uninstallers are re-read from the registry by app ID and must be a local <code>.exe</code> or an MSI product code.</li>
+      <li>Runs without administrator rights. Single instance only.</li>
+      <li>Releases are built by GitHub Actions from public source, with SHA-256 checksums.</li>
+    </ul>
 
-        <div class="card tilt-card" style="border-color: rgba(90, 92, 255, 0.3);">
-          <h3 class="card-title" style="color: #5A5CFF;">2. User Personal Document Shields</h3>
-          <p class="card-desc">
-            NEXORA strictly excludes standard personal directories: <code>Documents</code>, <code>Desktop</code>, <code>Pictures</code>, <code>Videos</code>, <code>Music</code>, <code>OneDrive</code>, and <code>Dropbox</code>. Even if a temporary file is placed inside a personal folder, the engine denies unlinking.
-          </p>
-        </div>
-
-        <div class="card tilt-card" style="border-color: rgba(0, 230, 153, 0.3);">
-          <h3 class="card-title" style="color: #00E699;">3. Symlink & Junction Hijack Protection</h3>
-          <p class="card-desc">
-            Malicious programs often use NTFS junctions or symlinks pointing from temporary folders into sensitive system roots. NEXORA's Rust directory walker strictly enforces <code>follow_links(false)</code> and verifies reparse point metadata before examining any path.
-          </p>
-        </div>
-
-        <div class="card tilt-card" style="border-color: rgba(245, 2, 253, 0.3);">
-          <h3 class="card-title" style="color: #F502FD;">4. Anti-TOCTOU Double Validation</h3>
-          <p class="card-desc">
-            To prevent Time-of-Check Time-of-Use race conditions, NEXORA re-validates every individual path immediately before calling the native file move or unlinking API. If target attributes change between scan and clean, the file operation is automatically aborted.
-          </p>
-        </div>
-      </div>
-
-      <!-- Vulnerability Reporting Box -->
-      <div class="card tilt-card" id="vulnerability" style="border-color: rgba(90, 92, 255, 0.4);">
-        <h3 class="card-title">Vulnerability Disclosure Policy</h3>
-        <p class="card-desc" style="margin-bottom: 16px;">
-          We take cybersecurity and user data protection seriously. If you believe you have discovered a security weakness or potential bypass in our boundary model:
-        </p>
-        <ul style="color: #969BAA; font-size: 13px; line-height: 1.8; list-style-position: inside; margin-bottom: 20px;">
-          <li>Report it directly to our security team at: <code style="color: #02FEDC;">security@nexora.app</code></li>
-          <li>Include reproduction steps, version details, and expected vs observed behavior.</li>
-          <li>We acknowledge vulnerability reports within <strong>24 business hours</strong> and prioritize patches within 72 hours.</li>
-        </ul>
-        <a href="docs.html#safe-cleaning" style="color: #02FEDC; font-size: 13px; font-weight: 600;">Read Safe Cleaning Architecture Documentation →</a>
-      </div>
-    </div>
-  </section>
-
-  <footer>
-    <div class="container footer-bottom">
-      <div>Copyright &copy; 2026 NEXORA Team. All rights reserved.</div>
-      <div>
-        <a href="privacy.html" style="margin-right: 16px;">Privacy Policy</a>
-        <a href="terms.html" style="margin-right: 16px;">Terms of Use</a>
-        <a href="download.html">Download Portal</a>
-      </div>
-    </div>
-  </footer>
-
-  <script src="interactive.js"></script>
+    <h2>Report a vulnerability</h2>
+    <p>Please use GitHub's private <a class="link" href="https://github.com/ossamamehmood/NEXORA/security/advisories/new" rel="noopener">security advisory form</a> rather than a public issue. You'll get a reply within 7 days.</p>
+  </div>
+</main>
+<!--FOOT--><footer><div class="wrap">
+  <div><a class="logo" href="/"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#02FEDC"/><stop offset=".52" stop-color="#5A5CFF"/><stop offset="1" stop-color="#F502FD"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="8" fill="#0f1119" stroke="url(#lg)" stroke-width="1.5"/><path d="M10 22V10l12 12V10" fill="none" stroke="url(#lg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>NEXORA</a><p style="margin-top:14px;max-width:36ch">Safe PC cleaning and reversible Game Mode for Windows 10 and 11. Free and open source under the MIT license.</p></div>
+  <div><h4>Product</h4><a href="/download">Download</a><a href="/#features">Features</a><a href="/#game-mode">Game Mode</a><a href="https://github.com/ossamamehmood/NEXORA/releases" rel="noopener">Release notes</a></div>
+  <div><h4>Trust</h4><a href="/security">Security</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
+  <div><h4>Project</h4><a href="https://github.com/ossamamehmood/NEXORA" rel="noopener">Source code</a><a href="https://github.com/ossamamehmood/NEXORA/issues" rel="noopener">Report a problem</a><a href="https://ossamamehmood.com" rel="noopener">Made by Ossama Mehmood</a></div>
+</div></footer>
+<script src="/site.js" defer></script><!--/FOOT-->
 </body>
 </html>

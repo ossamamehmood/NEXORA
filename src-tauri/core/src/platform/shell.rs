@@ -27,6 +27,21 @@ mod ffi {
             show: i32,
         ) -> isize;
     }
+    #[repr(C)]
+    pub struct ShFileOpStructW {
+        pub hwnd: *mut std::ffi::c_void,
+        pub w_func: u32,
+        pub p_from: *const u16,
+        pub p_to: *const u16,
+        pub f_flags: u16,
+        pub f_any_operations_aborted: i32,
+        pub h_name_mappings: *mut std::ffi::c_void,
+        pub lpsz_progress_title: *const u16,
+    }
+    #[link(name = "shell32")]
+    extern "system" {
+        pub fn SHFileOperationW(op: *mut ShFileOpStructW) -> i32;
+    }
     #[link(name = "user32")]
     extern "system" {
         pub fn OpenClipboard(hwnd: *mut std::ffi::c_void) -> i32;
@@ -73,6 +88,51 @@ pub fn empty_recycle_bin() -> Result<(), String> {
     {
         Err("Recycle Bin is only available on Windows".into())
     }
+}
+
+/// Sends one file to the Recycle Bin so the user can undo it from Explorer.
+pub fn recycle_file(path: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        const FO_DELETE: u32 = 3;
+        const FOF_SILENT: u16 = 0x0004;
+        const FOF_NOCONFIRMATION: u16 = 0x0010;
+        const FOF_ALLOWUNDO: u16 = 0x0040;
+        const FOF_NOERRORUI: u16 = 0x0400;
+        // pFrom must be double-null terminated.
+        let mut from = wide(path);
+        from.push(0);
+        let mut op = ffi::ShFileOpStructW {
+            hwnd: std::ptr::null_mut(),
+            w_func: FO_DELETE,
+            p_from: from.as_ptr(),
+            p_to: std::ptr::null(),
+            f_flags: FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI,
+            f_any_operations_aborted: 0,
+            h_name_mappings: std::ptr::null_mut(),
+            lpsz_progress_title: std::ptr::null(),
+        };
+        let r = unsafe { ffi::SHFileOperationW(&mut op) };
+        if r == 0 && op.f_any_operations_aborted == 0 {
+            Ok(())
+        } else {
+            Err(format!("Windows could not move it to the Recycle Bin (code {})", r))
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        std::fs::remove_file(path).map_err(|e| e.to_string())
+    }
+}
+
+/// Opens Explorer with the file selected.
+pub fn reveal_in_explorer(path: &str) -> Result<(), String> {
+    let p = std::path::Path::new(path);
+    if !p.is_absolute() || !p.exists() || path.contains('"') {
+        return Err("That file no longer exists".into());
+    }
+    let windir = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+    shell_open(&format!("{}\\explorer.exe", windir), &format!("/select,\"{}\"", path))
 }
 
 /// Clears the clipboard contents.

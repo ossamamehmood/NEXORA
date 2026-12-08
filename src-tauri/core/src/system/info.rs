@@ -27,6 +27,32 @@ pub struct SystemOverview {
     pub drives: Vec<DriveInfo>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KnownFolder {
+    pub id: String,
+    pub label: String,
+    pub path: String,
+}
+
+/// The user's common folders, for one-click Storage scans.
+pub fn known_folders() -> Vec<KnownFolder> {
+    let mut v = Vec::new();
+    for (id, label, dir) in [
+        ("downloads", "Downloads", dirs::download_dir()),
+        ("videos", "Videos", dirs::video_dir()),
+        ("documents", "Documents", dirs::document_dir()),
+        ("desktop", "Desktop", dirs::desktop_dir()),
+        ("pictures", "Pictures", dirs::picture_dir()),
+        ("music", "Music", dirs::audio_dir()),
+        ("home", "Home folder", dirs::home_dir()),
+    ] {
+        if let Some(d) = dir.filter(|d| d.is_dir()) {
+            v.push(KnownFolder { id: id.into(), label: label.into(), path: d.to_string_lossy().to_string() });
+        }
+    }
+    v
+}
+
 pub struct SystemInfoProvider;
 
 impl SystemInfoProvider {

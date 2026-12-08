@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use nexora_core::cleaner::CleanerService;
 use nexora_core::gaming::GamingEngine;
-use nexora_core::storage::AppDatabase;
+use nexora_core::storage::{AppDatabase, DuplicateService};
 use tauri::Manager;
 
 pub fn run() {
@@ -32,6 +32,7 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .manage(database)
         .manage(cleaner)
+        .manage::<commands::Dupes>(Arc::new(DuplicateService::default()))
         .manage(gaming.clone())
         .invoke_handler(tauri::generate_handler![
             commands::get_system_overview,
@@ -49,6 +50,9 @@ pub fn run() {
             commands::delete_quarantine_record,
             commands::analyze_directory,
             commands::find_duplicates,
+            commands::recycle_duplicates,
+            commands::reveal_in_explorer,
+            commands::get_known_folders,
             commands::get_startup_entries,
             commands::toggle_startup_entry,
             commands::get_installed_applications,

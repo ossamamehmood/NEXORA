@@ -30,7 +30,7 @@ struct WinFileTime {
 
 #[cfg(target_os = "windows")]
 impl WinFileTime {
-    fn to_u64(&self) -> u64 {
+    fn to_u64(self) -> u64 {
         ((self.dw_high_date_time as u64) << 32) | (self.dw_low_date_time as u64)
     }
 }

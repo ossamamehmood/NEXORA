@@ -8,11 +8,11 @@ use nexora_core::cleaner::{CleanResult, CleanerEngine, CleanerRule, CleanerServi
 use nexora_core::gaming::{BackgroundAppCandidate, DetectedGame, GameProfile, GamingEngine, GamingModeState};
 use nexora_core::monitoring::{ProcessItem, ProcessMonitor, RealtimeMetrics};
 use nexora_core::storage::{
-    AppDatabase, AppSettings, BetaFeedbackRecord, CleanLog, DiskAnalysisResult, DuplicateFinder, DuplicateScanResult,
+    AppDatabase, AppSettings, BetaFeedbackRecord, CleanLog, DiskAnalysisResult, DuplicateFinder, DuplicateScanResult, DuplicateService, RecycleResult,
     QuarantineRecord, SanitizedDiagnosticBundle, ScanLog, StorageAnalyzer,
 };
 use nexora_core::system::{
-    updates, AppUpdate, ApplicationManager, DiagnosticCheckResult, DiagnosticsEngine, InstalledApp, MaintenanceExecutionResult,
+    known_folders, updates, AppUpdate, ApplicationManager, KnownFolder, DiagnosticCheckResult, DiagnosticsEngine, InstalledApp, MaintenanceExecutionResult,
     MaintenanceRoutines, MaintenanceTask, StartupEntry, StartupManager, SystemInfoProvider, SystemOverview,
 };
 use serde::Serialize;
@@ -20,6 +20,7 @@ use tauri::State;
 
 pub type Db = Arc<AppDatabase>;
 pub type Cleaner = Arc<CleanerService>;
+pub type Dupes = Arc<DuplicateService>;
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| format!("Background task failed: {}", e))
@@ -182,9 +183,35 @@ pub async fn analyze_directory(target_path: String) -> Result<DiskAnalysisResult
 }
 
 #[tauri::command]
-pub async fn find_duplicates(target_path: String) -> Result<DuplicateScanResult, String> {
+pub async fn find_duplicates(target_path: String, dupes: State<'_, Dupes>) -> Result<DuplicateScanResult, String> {
     require_local_dir(&target_path)?;
-    blocking(move || DuplicateFinder::find_duplicates(Path::new(&target_path))).await?
+    let dupes = dupes.inner().clone();
+    blocking(move || {
+        let r = DuplicateFinder::find_duplicates(Path::new(&target_path))?;
+        dupes.remember(&r);
+        Ok(r)
+    })
+    .await?
+}
+
+/// Moves chosen duplicate copies to the Recycle Bin (undoable from Explorer).
+#[tauri::command]
+pub async fn recycle_duplicates(paths: Vec<String>, dupes: State<'_, Dupes>) -> Result<RecycleResult, String> {
+    if paths.len() > 10_000 {
+        return Err("Too many files at once".into());
+    }
+    let dupes = dupes.inner().clone();
+    blocking(move || dupes.recycle(&paths)).await
+}
+
+#[tauri::command]
+pub fn reveal_in_explorer(path: String) -> Result<(), String> {
+    nexora_core::platform::shell::reveal_in_explorer(&path)
+}
+
+#[tauri::command]
+pub fn get_known_folders() -> Vec<KnownFolder> {
+    known_folders()
 }
 
 // ---------------- Startup, apps, updates, maintenance ----------------

@@ -165,8 +165,26 @@ impl SecurityValidator {
         }
     }
 
+    /// Rules for a file the user explicitly picked (for example a duplicate copy
+    /// sent to the Recycle Bin). Personal folders are allowed; the system,
+    /// programs, secrets and NEXORA's own data stay protected.
+    pub fn validate_user_file(path: &Path) -> ValidationResult {
+        #[cfg(windows)]
+        {
+            Self::validate_windows_opts(&path.to_string_lossy(), roots(), true)
+        }
+        #[cfg(not(windows))]
+        {
+            Self::validate_posix(path)
+        }
+    }
+
     /// Windows rules, testable on any platform with injected roots.
     pub fn validate_windows(raw: &str, roots: &WinRoots) -> ValidationResult {
+        Self::validate_windows_opts(raw, roots, false)
+    }
+
+    pub fn validate_windows_opts(raw: &str, roots: &WinRoots, allow_personal: bool) -> ValidationResult {
         use ValidationResult::Blocked;
         if raw.trim().is_empty() {
             return Blocked("Path is empty".into());
@@ -218,7 +236,7 @@ impl SecurityValidator {
         if under(&p, &roots.nexora_data) {
             return Blocked("NEXORA's own data and quarantine are managed separately".into());
         }
-        for personal in &roots.personal {
+        for personal in roots.personal.iter().filter(|_| !allow_personal) {
             if under(&p, personal) {
                 return Blocked("Personal folders are protected".into());
             }
@@ -230,7 +248,7 @@ impl SecurityValidator {
             }
         }
         let in_appdata = comps.contains(&"APPDATA");
-        if !in_appdata {
+        if !in_appdata && !allow_personal {
             for c in &comps[1..] {
                 if PERSONAL_FOLDER_NAMES.contains(c) || PERSONAL_FOLDER_PREFIXES.iter().any(|pre| c.starts_with(pre)) {
                     return Blocked(format!("User personal folder '{}' is protected", c));
@@ -442,6 +460,18 @@ mod tests {
         assert!(blocked("\\\\nas\\share\\a.tmp"));
         assert!(blocked(""));
         assert!(blocked("   "));
+    }
+
+    #[test]
+    fn user_file_mode_allows_personal_but_not_system() {
+        let r = WinRoots::for_tests();
+        let u = |p: &str| SecurityValidator::validate_windows_opts(p, &r, true).is_safe();
+        assert!(u("C:\\Users\\U\\Downloads\\setup (1).exe"));
+        assert!(u("D:\\My Docs\\copy.jpg"));
+        assert!(!u("C:\\Windows\\System32\\a.dll"));
+        assert!(!u("C:\\Program Files\\App\\a.exe"));
+        assert!(!u("C:\\Users\\U\\Documents\\vault.kdbx"));
+        assert!(!u("C:\\Users\\Public\\x.jpg"));
     }
 
     #[test]

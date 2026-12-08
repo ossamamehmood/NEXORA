@@ -7,7 +7,7 @@ pub mod updates;
 
 pub use apps::{ApplicationManager, InstalledApp};
 pub use diagnostics::{DiagnosticCheckResult, DiagnosticsEngine};
-pub use info::{DriveInfo, SystemInfoProvider, SystemOverview};
+pub use info::{known_folders, DriveInfo, KnownFolder, SystemInfoProvider, SystemOverview};
 pub use maintenance::{MaintenanceExecutionResult, MaintenanceRoutines, MaintenanceTask};
 pub use startup::{StartupEntry, StartupManager};
 pub use updates::AppUpdate;

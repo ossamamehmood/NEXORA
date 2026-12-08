@@ -1,19 +1,4 @@
-export type NavigationSection =
-  | 'overview'
-  | 'cleaner'
-  | 'deep-cleaner'
-  | 'privacy'
-  | 'gaming'
-  | 'monitor'
-  | 'startup'
-  | 'disk-analyzer'
-  | 'duplicates'
-  | 'applications'
-  | 'diagnostics'
-  | 'maintenance'
-  | 'history'
-  | 'feedback'
-  | 'settings';
+// Mirrors the Rust structs in src-tauri/core. Keep field names in sync.
 
 export type RiskLevel = 'Low' | 'Medium' | 'High';
 
@@ -63,8 +48,11 @@ export interface CleanerRule {
   risk_level: RiskLevel;
   target_paths: string[];
   extensions: string[];
+  name_prefixes: string[];
   min_age_hours: number;
   enabled_by_default: boolean;
+  requires_admin: boolean;
+  after_effect: string;
 }
 
 export interface CandidateFile {
@@ -78,13 +66,19 @@ export interface ScanCategoryResult {
   rule_id: string;
   name: string;
   category: string;
+  description: string;
+  after_effect: string;
   risk_level: RiskLevel;
+  requires_admin: boolean;
+  enabled_by_default: boolean;
   file_count: number;
   total_size: number;
   files: CandidateFile[];
+  skipped_protected: number;
 }
 
 export interface ScanSummary {
+  scan_id: string;
   total_files: number;
   total_bytes: number;
   categories: ScanCategoryResult[];
@@ -102,9 +96,18 @@ export interface CleanResult {
   cleaned_files: number;
   cleaned_bytes: number;
   skipped_files: number;
+  changed_since_scan: number;
   errors: string[];
   quarantine_id: string | null;
   quarantined_items: QuarantinedItemInfo[];
+}
+
+export interface QuarantineRecord {
+  id: string;
+  original_path: string;
+  quarantined_path: string;
+  file_size: number;
+  timestamp: string;
 }
 
 export interface StartupEntry {
@@ -114,6 +117,7 @@ export interface StartupEntry {
   location: string;
   enabled: boolean;
   is_protected: boolean;
+  requires_admin: boolean;
 }
 
 export interface InstalledApp {
@@ -123,7 +127,16 @@ export interface InstalledApp {
   version: string;
   install_date: string;
   estimated_size_bytes: number;
-  uninstall_string?: string | null;
+  uninstall_string: string | null;
+  can_uninstall: boolean;
+}
+
+export interface AppUpdate {
+  name: string;
+  id: string;
+  current_version: string;
+  available_version: string;
+  source: string;
 }
 
 export interface DiagnosticCheckResult {
@@ -133,6 +146,15 @@ export interface DiagnosticCheckResult {
   status: 'Optimal' | 'Good' | 'Warning';
   details: string;
   is_actionable: boolean;
+}
+
+export interface MaintenanceTask {
+  id: string;
+  title: string;
+  description: string;
+  requires_admin: boolean;
+  requires_restart: boolean;
+  reversible: boolean;
 }
 
 export interface MaintenanceExecutionResult {
@@ -168,12 +190,31 @@ export interface DuplicateScanResult {
   potential_reclaimable_bytes: number;
 }
 
+export interface RecycleResult {
+  recycled: number;
+  freed_bytes: number;
+  refused: string[];
+}
+
+export interface KnownFolder {
+  id: string;
+  label: string;
+  path: string;
+}
+
+export type Theme = 'dark' | 'light' | 'system';
+export type GamePreset = 'Balanced' | 'Performance' | 'Maximum';
+
 export interface AppSettings {
-  theme: 'dark' | 'light' | 'system';
+  theme: Theme;
   quarantine_enabled: boolean;
   keep_quarantine_days: number;
   auto_check_updates: boolean;
   telemetry_enabled: boolean;
+  lite_mode: boolean | null;
+  auto_game_mode: boolean;
+  game_preset: GamePreset;
+  reduce_motion: boolean;
 }
 
 export interface ScanLog {
@@ -193,43 +234,11 @@ export interface CleanLog {
   quarantine_id: string | null;
 }
 
-export interface QuarantineRecord {
-  id: string;
-  original_path: string;
-  quarantined_path: string;
-  file_size: number;
-  timestamp: string;
-}
-
-export type FeedbackType = 'bug' | 'feature' | 'workflow' | 'performance' | 'general';
-
-export interface SanitizedDiagnosticBundle {
-  os_name: string;
-  os_version: string;
-  architecture: string;
-  app_version: string;
-  quarantine_records_count: number;
-  exclusions_count: number;
-  privacy_declaration: string;
-}
-
-export interface BetaFeedbackRecord {
-  id: string;
-  feedback_type: FeedbackType;
-  rating?: number;
-  summary: string;
-  description: string;
-  steps_to_reproduce?: string;
-  include_diagnostics: boolean;
-  diagnostic_payload?: SanitizedDiagnosticBundle;
-  timestamp: string;
-}
-
 export interface GameProfile {
   id: string;
   name: string;
   executable: string;
-  priority: 'High' | 'AboveNormal' | 'Normal';
+  priority: string;
   auto_detect: boolean;
 }
 
@@ -239,6 +248,8 @@ export interface DetectedGame {
   pid: number;
   cpu_usage: number;
   memory_bytes: number;
+  source: 'profile' | 'library';
+  start_time: number;
 }
 
 export interface BackgroundAppCandidate {
@@ -256,9 +267,24 @@ export interface GamingLogEntry {
   message: string;
 }
 
+export interface BoostAction {
+  id: string;
+  label: string;
+  detail: string;
+  applied: boolean;
+}
+
+export interface SystemTier {
+  total_ram_gb: number;
+  logical_cpus: number;
+  is_low_end: boolean;
+  recommended_preset: GamePreset;
+  on_battery: boolean | null;
+}
+
 export interface GamingModeState {
   is_enabled: boolean;
-  preset: 'Balanced' | 'Performance' | 'Custom';
+  preset: GamePreset;
   active_game: DetectedGame | null;
   session_start: string | null;
   session_duration_seconds: number;
@@ -266,4 +292,24 @@ export interface GamingModeState {
   current_power_scheme_name: string;
   managed_processes_count: number;
   activity_logs: GamingLogEntry[];
+  actions: BoostAction[];
+  system_tier: SystemTier;
+  auto_game_mode: boolean;
+  recovered_from_crash: boolean;
 }
+
+export interface RecycleBinInfo {
+  bytes: number;
+  items: number;
+}
+
+export type Section =
+  | 'home'
+  | 'cleaner'
+  | 'game'
+  | 'performance'
+  | 'apps'
+  | 'storage'
+  | 'maintenance'
+  | 'history'
+  | 'settings';

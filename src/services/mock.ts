@@ -38,6 +38,7 @@ let exclusions: string[] = [];
 let lastScan: ScanSummary | null = null;
 let quarantine: Array<{ id: string; original_path: string; quarantined_path: string; file_size: number; timestamp: string }> = [];
 let cleanedRules = new Set<string>();
+let cleanHistory: Array<{ id: string; timestamp: string; cleaned_files: number; cleaned_bytes: number; skipped_files: number; quarantine_id: string | null }> = [];
 
 const user = 'C:\\Users\\Alex\\AppData';
 const cat = (
@@ -239,6 +240,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
         quarantined_items: items,
         cancelled: mockCancel,
       };
+      cleanHistory = [{ id: crypto.randomUUID(), timestamp: now(), cleaned_files: res.cleaned_files, cleaned_bytes: res.cleaned_bytes, skipped_files: res.skipped_files, quarantine_id: res.quarantine_id }, ...cleanHistory];
       return r(res);
     }
     case 'get_quarantine_records':
@@ -350,7 +352,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_scan_history':
       return r([{ id: 's1', timestamp: new Date(Date.now() - 86400e3).toISOString(), total_files: 30512, total_bytes: 11.2 * GB, duration_ms: 2140 }]);
     case 'get_clean_history':
-      return r([{ id: 'c1', timestamp: new Date(Date.now() - 86400e3).toISOString(), cleaned_files: 22140, cleaned_bytes: 7.9 * GB, skipped_files: 82, quarantine_id: 'q' }]);
+      return r([...cleanHistory, { id: 'c1', timestamp: new Date(Date.now() - 86400e3).toISOString(), cleaned_files: 22140, cleaned_bytes: 7.9 * GB, skipped_files: 82, quarantine_id: 'q' }]);
     case 'get_exclusions':
       return r(exclusions);
     case 'add_exclusion':

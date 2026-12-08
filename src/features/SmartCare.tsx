@@ -168,7 +168,7 @@ export function SmartCareView() {
           ) : (
             <div className="grid grid-cols-6 gap-4 flex-1 min-h-[420px]">
               <div className="col-span-2">
-                <ResultTile module="clean" title="Cleanup" checked={checked.cleanup} onCheck={(v) => setChecked((c) => ({ ...c, cleanup: v }))} loading={!found.scan} value={found.scan ? bytes(cleanupBytes) : ''} sub="of junk to clean" onReview={() => go('cleaner')} />
+                <ResultTile module="clean" title="Cleanup" checked={checked.cleanup} onCheck={(v) => setChecked((c) => ({ ...c, cleanup: v }))} loading={!found.scan} value={found.scan ? bytes(cleanupBytes) : ''} sub={(settings?.quarantine_enabled ?? true) ? 'of junk to clean, restorable for ' + (settings?.keep_quarantine_days ?? 14) + ' days' : 'of junk to remove for good. Restorable copies are off in Settings.'} onReview={() => go('cleaner')} />
               </div>
               <div className="col-span-2">
                 <ResultTile

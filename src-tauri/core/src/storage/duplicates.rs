@@ -158,7 +158,9 @@ impl DuplicateService {
             if wanted.is_empty() {
                 continue;
             }
-            let keep = g.file_paths.len() - wanted.len();
+            // A copy only counts as kept if it is still on disk, unchanged in size.
+            let alive = |p: &String| fs::symlink_metadata(p).map(|m| m.is_file() && m.len() == g.file_size).unwrap_or(false);
+            let keep = g.file_paths.iter().filter(|p| !wanted.contains(p) && alive(p)).count();
             let mut allowed = wanted.len();
             if keep == 0 {
                 allowed -= 1; // always keep one copy
@@ -263,5 +265,24 @@ mod tests {
         fs::write(&a, b"now different").unwrap();
         let (ok, _) = svc.plan(&[a.to_string_lossy().to_string()]);
         assert!(ok.is_empty());
+    }
+
+    #[test]
+    fn plan_keeps_one_when_the_other_copy_vanished() {
+        let d = tempfile::tempdir().unwrap();
+        let a = d.path().join("a.bin");
+        let b = d.path().join("b.bin");
+        let c = d.path().join("c.bin");
+        for p in [&a, &b, &c] {
+            fs::write(p, big(7)).unwrap();
+        }
+        let r = DuplicateFinder::find_duplicates(d.path()).unwrap();
+        let svc = DuplicateService::default();
+        svc.remember(&r);
+        // The copy the user meant to keep is deleted outside NEXORA.
+        fs::remove_file(&c).unwrap();
+        let want = vec![a.to_string_lossy().to_string(), b.to_string_lossy().to_string()];
+        let (approved, _) = svc.plan(&want);
+        assert_eq!(approved.len(), 1, "one of the two remaining copies must be kept");
     }
 }

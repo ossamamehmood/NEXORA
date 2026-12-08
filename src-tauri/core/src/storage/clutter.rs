@@ -31,10 +31,16 @@ pub struct ClutterScan {
     pub total_bytes: u64,
 }
 
+/// What the last scan saw for each file: size and modified time.
+type Seen = (u64, Option<SystemTime>);
+
 #[derive(Default)]
 pub struct ClutterService {
-    last: Mutex<HashMap<String, u64>>,
+    last: Mutex<HashMap<String, Seen>>,
 }
+
+/// Most files one recycle call will accept.
+pub const MAX_RECYCLE: usize = 5_000;
 
 pub fn find_installers(dir: &Path) -> ClutterScan {
     let now = SystemTime::now();
@@ -66,19 +72,33 @@ pub fn find_installers(dir: &Path) -> ClutterScan {
 impl ClutterService {
     pub fn remember(&self, scan: &ClutterScan) {
         if let Ok(mut l) = self.last.lock() {
-            *l = scan.items.iter().map(|i| (i.path.clone(), i.size)).collect();
+            *l = scan
+                .items
+                .iter()
+                .map(|i| (i.path.clone(), (i.size, fs::symlink_metadata(&i.path).and_then(|m| m.modified()).ok())))
+                .collect();
         }
     }
 
     pub fn recycle(&self, paths: &[String]) -> RecycleResult {
         let known = self.last.lock().map(|l| l.clone()).unwrap_or_default();
         let mut r = RecycleResult::default();
+        if paths.len() > MAX_RECYCLE {
+            r.refused.push(format!("Too many files at once ({}). Pick fewer than {}.", paths.len(), MAX_RECYCLE));
+            return r;
+        }
+        let mut seen = std::collections::HashSet::new();
         for p in paths {
-            let Some(size) = known.get(p) else {
+            if !seen.insert(p.as_str()) {
+                continue;
+            }
+            let Some((size, mtime)) = known.get(p) else {
                 r.refused.push(format!("{} was not part of the last scan", p));
                 continue;
             };
-            let unchanged = fs::symlink_metadata(p).map(|m| m.is_file() && m.len() == *size).unwrap_or(false);
+            let unchanged = fs::symlink_metadata(p)
+                .map(|m| m.is_file() && m.len() == *size && m.modified().ok() == *mtime)
+                .unwrap_or(false);
             if !unchanged {
                 r.refused.push(format!("{} changed or moved since the scan", p));
                 continue;
@@ -144,5 +164,29 @@ mod tests {
         let r = svc.recycle(&[a.to_string_lossy().to_string()]);
         assert_eq!(r.recycled, 0);
         assert!(a.exists());
+    }
+
+    #[test]
+    fn recycle_refuses_same_size_rewrite() {
+        let d = tempfile::tempdir().unwrap();
+        let big = MIN_SIZE as usize + 1;
+        make(d.path(), "c.iso", big, 40);
+        let svc = ClutterService::default();
+        svc.remember(&find_installers(d.path()));
+        // Same size, new content and a new modified time: refused.
+        let c = d.path().join("c.iso");
+        fs::write(&c, vec![1u8; big]).unwrap();
+        let r = svc.recycle(&[c.to_string_lossy().to_string()]);
+        assert_eq!(r.recycled, 0);
+        assert!(c.exists());
+    }
+
+    #[test]
+    fn recycle_refuses_huge_batches() {
+        let svc = ClutterService::default();
+        let many: Vec<String> = (0..MAX_RECYCLE + 1).map(|i| format!("C:\\x\\{}.zip", i)).collect();
+        let r = svc.recycle(&many);
+        assert_eq!(r.recycled, 0);
+        assert_eq!(r.refused.len(), 1);
     }
 }

@@ -44,7 +44,7 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
       onClick={() => onChange(!checked)}
       className={cx(
         'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed',
-        checked ? 'bg-gradient-to-r from-indigo to-magenta border-transparent' : 'bg-black/30 border-white/15',
+        checked ? 'bg-gradient-to-r from-indigo to-magenta border-transparent' : 'bg-shade/30 border-fg/15',
       )}
     >
       <span className={cx('inline-block size-3.5 rounded-full bg-white shadow transition-transform duration-150', checked ? 'translate-x-[18px]' : 'translate-x-[2px]')} />
@@ -54,7 +54,7 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: Array<{ id: T; label: string; count?: number }> }) {
   return (
-    <div role="tablist" className="inline-flex items-center gap-1 p-1 rounded-full bg-black/25 border border-white/10">
+    <div role="tablist" className="inline-flex items-center gap-1 p-1 rounded-full bg-shade/25 border border-fg/10">
       {items.map((it) => (
         <button
           key={it.id}
@@ -63,7 +63,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
           onClick={() => onChange(it.id)}
           className={cx(
             'h-7 px-3.5 rounded-full text-[13px] font-medium transition-colors',
-            value === it.id ? 'bg-white/15 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-ink-2 hover:text-white',
+            value === it.id ? 'bg-fg/15 text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-ink-2 hover:text-ink',
           )}
         >
           {it.label}
@@ -96,7 +96,7 @@ export function Dot({ tone }: { tone: 'ok' | 'warn' | 'bad' | 'muted' | 'game' }
 export function Meter({ value, tone = 'indigo', className }: { value: number; tone?: 'indigo' | 'mint' | 'warn' | 'bad' | 'magenta'; className?: string }) {
   const c = { indigo: 'bg-indigo', mint: 'bg-mint', warn: 'bg-warn', bad: 'bg-bad', magenta: 'bg-magenta' }[tone];
   return (
-    <div className={cx('h-1.5 rounded-full bg-white/10 overflow-hidden', className)} role="meter" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={cx('h-1.5 rounded-full bg-fg/10 overflow-hidden', className)} role="meter" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
       <div className={cx('h-full rounded-full transition-[width] duration-500', c)} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
     </div>
   );
@@ -131,7 +131,7 @@ export function Ring({ value, size = 120, stroke = 8, tone = 'mint', children }:
 export function Empty({ icon, title, body, action }: { icon: ReactNode; title: string; body: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center text-center py-14 px-6">
-      <div className="size-12 grid place-items-center rounded-2xl bg-white/10 border border-white/15 text-ink mb-4">{icon}</div>
+      <div className="size-12 grid place-items-center rounded-2xl bg-fg/10 border border-fg/15 text-ink mb-4">{icon}</div>
       <div className="font-medium">{title}</div>
       <p className="text-ink-2 mt-1 max-w-[44ch]">{body}</p>
       {action && <div className="mt-5">{action}</div>}

@@ -277,7 +277,7 @@ function CategoryRow({ c, checked, onToggle, open, onOpen }: { c: ScanCategoryRe
             <span className="text-ink font-medium">After cleaning: </span>
             {c.after_effect}
           </p>
-          <ul className={cx('rounded-xl border hairline bg-black/20 divide-y hairline [&>*]:hairline max-h-56 overflow-y-auto')} data-selectable>
+          <ul className={cx('rounded-xl border hairline bg-shade/20 divide-y hairline [&>*]:hairline max-h-56 overflow-y-auto')} data-selectable>
             {c.files.map((f) => (
               <li key={f.path} className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs">
                 <span className="num text-ink-2 truncate" title={f.path}>

@@ -205,7 +205,7 @@ export interface KnownFolder {
   path: string;
 }
 
-export type Theme = 'aurora' | 'midnight';
+export type Theme = 'aurora' | 'midnight' | 'daylight';
 export type GamePreset = 'Balanced' | 'Performance' | 'Maximum';
 
 export interface AppSettings {

@@ -257,5 +257,5 @@ mix = np.stack([L2, R2], axis=1)
 mix = np.tanh(mix * 1.4) / np.tanh(1.4)
 mix /= np.max(np.abs(mix)) + 1e-9
 mix *= 0.89
-wavfile.write('/home/claude/promo/out/music.wav', SR, (mix * 32767).astype(np.int16))
+wavfile.write('music.wav', SR, (mix * 32767).astype(np.int16))
 print('ok', mix.shape)

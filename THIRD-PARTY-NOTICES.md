@@ -19,6 +19,13 @@ NEXORA is MIT licensed. It includes or builds on the following work.
 - Used for: design reference. Its approach of parsing Winapp2 in a shared core and
   expanding path variables informed NEXORA's Rust implementation. No code was copied.
 
+## Kokoro (launch film voice)
+
+- Project: https://github.com/hexgrad/kokoro (ONNX build: https://github.com/thewh1teagle/kokoro-onnx)
+- License: Apache License 2.0
+- Used for: the narration in the launch film. Only the generated audio ships, inside the film.
+  The app itself doesn't include or use it.
+
 ## Fonts
 
 Bricolage Grotesque, Onest and JetBrains Mono are bundled through Fontsource under the

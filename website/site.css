@@ -360,3 +360,8 @@ footer a:hover { color: var(--ink); }
   .orbit { display: none; }
   .play { width: 80px; height: 80px; margin: -40px 0 0 -40px; }
 }
+
+/* Hero shows the app in the matching theme: Aurora on dark, Daylight on light. */
+.shot-light { display: none; }
+[data-theme="light"] .shot-light { display: block; }
+[data-theme="light"] .shot-dark { display: none; }

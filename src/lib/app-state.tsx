@@ -24,10 +24,10 @@ interface AppState {
 
 const Ctx = createContext<AppState | null>(null);
 
-function applyTheme(theme: AppSettings['theme'], lite: boolean) {
-  const t = lite ? 'midnight' : theme;
-  document.documentElement.classList.toggle('aurora', t === 'aurora');
-  document.documentElement.classList.toggle('midnight', t === 'midnight');
+export function applyTheme(theme: AppSettings['theme'], lite: boolean) {
+  // Lite keeps light or dark as chosen and drops the glass (see data-lite).
+  const t = lite && theme === 'aurora' ? 'midnight' : theme;
+  for (const name of ['aurora', 'midnight', 'daylight']) document.documentElement.classList.toggle(name, t === name);
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {

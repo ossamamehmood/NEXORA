@@ -16,7 +16,7 @@ A free, open-source PC cleaner, health check and reversible Game Mode for Window
 </p>
 
 <p align="center">
-  <img alt="version 2.1.0" src="https://img.shields.io/badge/version-2.1.0-B04CFF?style=flat-square" />
+  <img alt="version 2.2.0" src="https://img.shields.io/badge/version-2.2.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -24,8 +24,8 @@ A free, open-source PC cleaner, health check and reversible Game Mode for Window
 </p>
 
 <p align="center">
-  <a href="https://nexorabeta.vercel.app/#film"><img src="assets/nexora-promo-preview.gif" alt="NEXORA launch film preview. Click to watch the full film with sound." width="100%" /></a>
-  <br/><sub>▶ <a href="https://nexorabeta.vercel.app/#film">Watch the full film with sound</a> · <a href="website/media/nexora-promo.mp4">Download the MP4</a></sub>
+  <a href="https://nexorabeta.vercel.app/#film"><img src="assets/nexora-promo-preview.gif" alt="NEXORA launch film preview. Click to watch the full film with voiceover." width="100%" /></a>
+  <br/><sub>▶ <a href="https://nexorabeta.vercel.app/#film">Watch the full film with voiceover</a> · <a href="website/media/nexora-promo.mp4">Download the MP4</a></sub>
 </p>
 
 <p align="center">
@@ -122,7 +122,7 @@ Issues and pull requests are welcome. Please run `npm run typecheck`, `npm test`
 
 ## Credits
 
-Optional community cleaning rules come from [Winapp2](https://github.com/MoscaDotTo/Winapp2) (CC BY-SA 4.0). The Winapp2 handling was informed by [FluentCleaner](https://github.com/builtbybel/fluentcleaner) (MIT). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Optional community cleaning rules come from [Winapp2](https://github.com/MoscaDotTo/Winapp2) (CC BY-SA 4.0). The Winapp2 handling was informed by [FluentCleaner](https://github.com/builtbybel/fluentcleaner) (MIT). The launch film's narration is voiced with the open [Kokoro](https://github.com/hexgrad/kokoro) model (Apache-2.0). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License
 

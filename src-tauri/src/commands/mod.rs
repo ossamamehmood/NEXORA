@@ -243,14 +243,18 @@ pub fn get_quarantine_records(db: State<'_, Db>) -> Vec<QuarantineRecord> {
     db.get_quarantine_records()
 }
 
+// Restoring or deleting can move many files (or copy across drives), so both run
+// off the main thread to keep the window responsive.
 #[tauri::command]
-pub fn restore_quarantine_record(record_id: String, db: State<'_, Db>) -> Result<String, String> {
-    db.restore_quarantine_record(&record_id)
+pub async fn restore_quarantine_record(record_id: String, db: State<'_, Db>) -> Result<String, String> {
+    let db = db.inner().clone();
+    blocking(move || db.restore_quarantine_record(&record_id)).await?
 }
 
 #[tauri::command]
-pub fn delete_quarantine_record(record_id: String, db: State<'_, Db>) -> Result<(), String> {
-    db.delete_quarantine_record(&record_id)
+pub async fn delete_quarantine_record(record_id: String, db: State<'_, Db>) -> Result<(), String> {
+    let db = db.inner().clone();
+    blocking(move || db.delete_quarantine_record(&record_id)).await?
 }
 
 // ---------------- Storage ----------------

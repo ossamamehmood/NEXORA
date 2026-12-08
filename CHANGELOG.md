@@ -2,6 +2,19 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.2.0] - 2026-12-08
+
+### Added
+- **Daylight theme.** A light version of the Aurora look, next to Aurora and Midnight. You can pick it in the welcome screen or in Settings, and the old 2.0 light theme setting now carries over to it.
+- **Launch film voiceover.** The film on the website now has narration, timed to the words on screen, over the score. The narration is made with the open Kokoro voice model, and its source is in `tools/promo`.
+
+### Changed
+- The welcome screen previews each theme as you pick it.
+- Lite interface keeps your light or dark choice and only removes blur and motion.
+
+### Fixed
+- Restoring or deleting quarantined files now runs in the background, so the window stays responsive during large restores.
+
 ## [2.1.0] - 2026-12-08
 
 A new look and one-button care, with every safety rule from 2.0 kept.

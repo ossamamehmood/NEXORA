@@ -17,7 +17,7 @@ function days(n: number | null, never = 'never') {
 function Fact({ label, value, ok }: { label: string; value: string; ok: boolean | null }) {
   return (
     <div className="flex items-center gap-3 px-5 py-3.5 border-t hairline first:border-t-0">
-      <span className={cx('size-6 rounded-full grid place-items-center', ok === null ? 'bg-white/10 text-ink-3' : ok ? 'bg-ok/15 text-ok' : 'bg-warn/15 text-warn')}>
+      <span className={cx('size-6 rounded-full grid place-items-center', ok === null ? 'bg-fg/10 text-ink-3' : ok ? 'bg-ok/15 text-ok' : 'bg-warn/15 text-warn')}>
         {ok === null ? <span className="text-xs">?</span> : ok ? <Check className="size-3.5" /> : <TriangleAlert className="size-3.5" />}
       </span>
       <span className="flex-1">{label}</span>
@@ -67,13 +67,13 @@ export function ProtectionView() {
       {scanMsg && (
         <div className="panel !rounded-2xl px-5 py-3 text-[13px] flex items-center gap-2">
           <ShieldCheck className="size-4 text-ok" /> {scanMsg}
-          <button className="ml-auto text-ink-3 hover:text-white" onClick={() => setScanMsg('')} aria-label="Dismiss"><X className="size-3.5" /></button>
+          <button className="ml-auto text-ink-3 hover:text-ink" onClick={() => setScanMsg('')} aria-label="Dismiss"><X className="size-3.5" /></button>
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-5 items-start">
         <section>
-          <SectionTitle action={<button className="text-xs text-ink-2 hover:text-white flex items-center gap-1" onClick={load}><RefreshCcw className="size-3" /> Refresh</button>}>Microsoft Defender</SectionTitle>
+          <SectionTitle action={<button className="text-xs text-ink-2 hover:text-ink flex items-center gap-1" onClick={load}><RefreshCcw className="size-3" /> Refresh</button>}>Microsoft Defender</SectionTitle>
           {!status ? (
             <SkeletonRows rows={4} />
           ) : !status.defender_available ? (

@@ -11,6 +11,9 @@ export default {
         surface: v('surface'),
         raised: v('raised'),
         line: v('line'),
+        // Overlay tones: white on the dark themes, plum on Daylight.
+        fg: v('fg'),
+        shade: v('shade'),
         ink: { DEFAULT: v('ink'), 2: v('ink-2'), 3: v('ink-3') },
         // Brand: violet is the action colour, cyan means healthy/safe, pink is energy (Game Mode, the orb).
         indigo: v('indigo'),

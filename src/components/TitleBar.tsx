@@ -33,13 +33,13 @@ export function TitleBar({ title }: { title: string }) {
         {title}
       </div>
       <div className="ml-auto flex h-full">
-        <button aria-label="Minimise" className="w-12 h-full grid place-items-center text-ink-2 hover:bg-white/10" onClick={act((w) => w.minimize())}>
+        <button aria-label="Minimise" className="w-12 h-full grid place-items-center text-ink-2 hover:bg-fg/10" onClick={act((w) => w.minimize())}>
           <Minus className="size-4" />
         </button>
-        <button aria-label={max ? 'Restore' : 'Maximise'} className="w-12 h-full grid place-items-center text-ink-2 hover:bg-white/10" onClick={act((w) => w.toggleMaximize())}>
+        <button aria-label={max ? 'Restore' : 'Maximise'} className="w-12 h-full grid place-items-center text-ink-2 hover:bg-fg/10" onClick={act((w) => w.toggleMaximize())}>
           {max ? <Copy className="size-3.5 -scale-x-100" /> : <Square className="size-3.5" />}
         </button>
-        <button aria-label="Close" className="w-12 h-full grid place-items-center text-ink-2 hover:bg-[#c42b1c] hover:text-white" onClick={act((w) => w.close())}>
+        <button aria-label="Close" className="w-12 h-full grid place-items-center text-ink-2 hover:bg-[#c42b1c] hover:text-ink" onClick={act((w) => w.close())}>
           <X className="size-4" />
         </button>
       </div>

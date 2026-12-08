@@ -144,7 +144,7 @@ export function SmartCareView() {
                           <li key={c.rule_id} className="flex items-center gap-3 text-[14px]">
                             <span className="flex-1 truncate">{c.name}</span>
                             <span className="num text-ink-2">{bytes(p ? p.bytes_done : c.total_size)}</span>
-                            {fin ? <Check className="size-4 text-ok" /> : p ? <Loader2 className="size-4 animate-spin text-ink-2" /> : <span className="size-4 rounded-full border border-white/25" />}
+                            {fin ? <Check className="size-4 text-ok" /> : p ? <Loader2 className="size-4 animate-spin text-ink-2" /> : <span className="size-4 rounded-full border border-fg/25" />}
                           </li>
                         );
                       })}

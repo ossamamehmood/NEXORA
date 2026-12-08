@@ -79,7 +79,7 @@ export function Sidebar({ onPalette }: { onPalette: () => void }) {
       <div className="p-3 border-t hairline space-y-2.5">
         <MiniMeter label="CPU" value={cpu} />
         <MiniMeter label="RAM" value={ram} />
-        {!isDesktop && <div className="text-2xs text-warn font-mono pt-1">PREVIEW DATA</div>}
+        {!isDesktop && !location.search.includes('capture') && <div className="text-2xs text-warn font-mono pt-1">PREVIEW DATA</div>}
       </div>
     </aside>
   );

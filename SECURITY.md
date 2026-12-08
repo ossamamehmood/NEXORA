@@ -1,75 +1,56 @@
-# NEXORA Security Policy & Threat Model
+# Security policy
 
-**Product:** NEXORA  
-**Tagline:** Your system. Under control.  
-**Classification:** Core Security Specification  
-**Version:** 1.0.0
+## Reporting a vulnerability
 
----
+Please report vulnerabilities privately through GitHub's
+[security advisory form](https://github.com/ossamamehmood/NEXORA/security/advisories/new),
+not in a public issue. You'll get a reply within 7 days. Include the version,
+Windows build and steps to reproduce.
 
-## 1. Security Philosophy
+## Supported versions
 
-At NEXORA, **Safety precedes cleaning, and Transparency precedes automation.** 
+| Version | Supported |
+|---|---|
+| 2.x | Yes |
+| 1.x | No. Please update. |
 
-System maintenance utilities inherently operate close to the operating system's files and processes. A poorly designed cleaner can cause irreversible operating system damage, broken applications, or data loss. NEXORA is architected from the foundation up to enforce conservative, multi-layered protections.
+## Safety model
 
----
+NEXORA is a system tool, so its first job is to never damage the system or your
+files. The rules below are enforced in `src-tauri/core` and covered by tests that
+run on Windows for every change.
 
-## 2. Threat Modeling & Defense Matrix
+### Cleaning
 
-| Threat Category | Potential Attack Vector / Hazard | NEXORA Defense-in-Depth Mechanism |
-|---|---|---|
-| **Path Traversal Attacks** | Malicious directory names or symlinks pointing outside target directories (e.g., `..\..\Windows\System32`) | Strict path canonicalization (`std::fs::canonicalize`) before every operation. Destination paths must start with verified whitelist roots and cannot contain `..`. |
-| **Reparse Point / Junction Hijacking** | Directory junctions pointing from temp directories to user personal data or system drives | Reparse point detection via Windows file attribute inspection. Reparse points and junctions are NEVER recursively followed during scanning or deletion. |
-| **Privilege Escalation** | Elevation to Administrator abused by malicious actors or arbitrary command injection | NEXORA does not request administrative privileges on startup. Native commands have narrow, strictly-typed schemas; no arbitrary shell execution (`cmd.exe /c` or `powershell.exe`) is exposed to the frontend. |
-| **Time-of-Check to Time-of-Use (TOCTOU)** | A file or directory is replaced with a sensitive system file between scan and cleanup confirmation | Immediate pre-deletion re-validation: File attributes, canonical path, and protected whitelist/blacklist status are checked in memory fractions of a millisecond prior to unlinking. |
-| **Accidental Deletion of Critical Data** | User unknowingly selects a high-risk directory or uninstaller folder | Hardcoded immutable blacklist protecting Windows, Program Files, User Documents, Desktop, Pictures, and AppData Databases. High-risk categories require explicit, multi-step opt-in. |
-| **Data Recovery & Rollback** | Inadvertent deletion of useful cache or configuration | Quarantine-first engine stages files in an isolated quarantine vault with SQLite metadata for 1-click restoration within 14 days. |
+- The UI selects built-in rules by id. It can't supply folders or paths to clean.
+- Cleaning only accepts files from the latest scan (valid for 30 minutes).
+- Right before removal each file is re-verified: regular file, not a link,
+  junction or cloud placeholder, unchanged size and modified time, still passing
+  the validator, and its resolved parent still inside the rule's resolved root.
+- Protected locations are derived from Windows (`%SystemRoot%`, `%ProgramFiles%`,
+  `%ProgramData%`, known folders including redirected ones) on any drive.
+- Personal folders, browser credentials and profiles, password vaults, mail
+  archives, keys, VPN profiles, virtual disks, `.ssh` and `.git` are blocked.
+- UNC paths, device paths, alternate data streams and `..` are refused.
+- Files are quarantined by default; restore never overwrites an existing file.
 
----
+### Game Mode
 
-## 3. Immutable Protected Directories & File Blacklist
+- Each change is journaled before it is applied and undone on exit, game close,
+  app close or the next start after a crash.
+- Processes are only restored when PID, name and start time all match.
+- Realtime priority is never used; services are never stopped; nothing is closed
+  automatically. Anti-cheat, security, audio, voice, overlay, input, GPU and
+  launcher processes are excluded.
 
-The following directories and files can **NEVER** be scanned, modified, or deleted by NEXORA under any circumstance:
+### Application
 
-### 3.1 Operating System & Boot Paths
-- `%SystemRoot%` (`C:\Windows`) - with the strict exception of explicitly verified temp subdirectories (`C:\Windows\Temp`)
-- `%SystemRoot%\System32`
-- `%SystemRoot%\SysWOW64`
-- `%SystemDrive%\Boot`, `%SystemDrive%\EFI`, `%SystemDrive%\bootmgr`
-- `%SystemDrive%\pagefile.sys`, `%SystemDrive%\swapfile.sys`, `%SystemDrive%\hiberfil.sys`
+- No telemetry or network calls of its own. No administrator rights required.
+- Strict Content Security Policy; no remote code, fonts or images.
+- Windows tools run by full path with fixed arguments, never through a shell.
+- Single instance only.
 
-### 3.2 Program & Application Core Trees
-- `%ProgramFiles%` (`C:\Program Files`)
-- `%ProgramFiles(x86)%` (`C:\Program Files (x86)`)
-- Critical Registry Hives: `SAM`, `SECURITY`, `SOFTWARE`, `SYSTEM`, `DEFAULT`
+## What NEXORA does not do
 
-### 3.3 User Personal & Productive Data
-- `%UserProfile%\Desktop`
-- `%UserProfile%\Documents`
-- `%UserProfile%\Pictures`
-- `%UserProfile%\Videos`
-- `%UserProfile%\Music`
-- `%UserProfile%\OneDrive`, `%UserProfile%\Dropbox`, `%UserProfile%\Google Drive`
-- Browser Profiles: Saved Passwords (`Login Data`), Active Session Cookies, Profile Databases (`Web Data`).
-
----
-
-## 4. Known Limitations
-
-1. **Active In-Use Files:** Operating system processes often maintain active, exclusive file locks (`SHARING_VIOLATION`) on temporary log files. NEXORA skips locked files safely without forceful handle closure to avoid application crashes.
-2. **Third-Party Anti-Virus Interoperability:** Because NEXORA deletes high volumes of temporary files, overly sensitive heuristic scanners might scrutinize batch file removals. NEXORA uses standard Windows Win32 APIs to maintain transparent audit logs.
-
----
-
-## 5. Vulnerability Reporting & Disclosure
-
-We take the security of NEXORA and our users' operating environments with the utmost seriousness. If you discover a security vulnerability or safety bypass:
-
-1. **Do not create a public GitHub issue.**
-2. Send a detailed report to: `security@nexora.app` (or via encrypted communications).
-3. Include:
-   - Reproduction steps or proof of concept.
-   - Operating system version and build.
-   - Affected NEXORA build/component.
-4. The NEXORA Security Engineering Team will acknowledge receipt within 24 hours and issue a coordinated fix within 7 days.
+Registry cleaning, driver downloads, disabling Defender or Windows Update,
+stopping services, or anything that reads, injects into or modifies games.

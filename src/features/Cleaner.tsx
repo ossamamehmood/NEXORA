@@ -90,7 +90,7 @@ export function CleanerView() {
       <PageHeader
         eyebrow="Cleaner"
         title={phase === 'done' ? 'Clean-up finished' : 'Clear junk without touching your files'}
-        description="NEXORA only looks in known cache and temp locations. Documents, passwords, browser logins and anything changed in the last day are left alone."
+        description="NEXORA only looks in known cache and temp locations. Documents, passwords and browser logins are never touched, and temp files in use are left alone."
       >
         {(phase === 'idle' || phase === 'results' || phase === 'done') && (
           <button className="btn-ghost" onClick={startScan}>

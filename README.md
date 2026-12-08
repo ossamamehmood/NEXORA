@@ -8,9 +8,14 @@
 A free, open-source PC cleaner, health check and reversible Game Mode for Windows 10 and 11.</p>
 
 <p align="center">
-  <a href="https://nexorabeta.vercel.app/download"><b>Download</b></a> ·
+  <a href="https://nexorabeta.vercel.app/download"><img alt="Download for Windows" src="https://img.shields.io/badge/Download%20for%20Windows-free-B04CFF?style=for-the-badge&logo=windows&logoColor=white" /></a>
+  &nbsp;
+  <a href="https://nexorabeta.vercel.app/#film"><img alt="Watch the film" src="https://img.shields.io/badge/%E2%96%B6%20Watch%20the%20film-1F1335?style=for-the-badge" /></a>
+</p>
+
+<p align="center">
   <a href="https://nexorabeta.vercel.app">Website</a> ·
-  <a href="https://nexorabeta.vercel.app/#film">Watch the film</a> ·
+  <a href="https://github.com/ossamamehmood/NEXORA/releases/latest">Releases</a> ·
   <a href="SECURITY.md">Safety model</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
@@ -24,13 +29,28 @@ A free, open-source PC cleaner, health check and reversible Game Mode for Window
 </p>
 
 <p align="center">
-  <a href="https://nexorabeta.vercel.app/#film"><img src="assets/nexora-promo-preview.gif" alt="NEXORA launch film preview. Click to watch the full film with voiceover." width="100%" /></a>
-  <br/><sub>▶ <a href="https://nexorabeta.vercel.app/#film">Watch the full film with voiceover</a> · <a href="website/media/nexora-promo.mp4">Download the MP4</a></sub>
+  <a href="https://nexorabeta.vercel.app/#film"><img src="assets/nexora-film-preview.webp" alt="NEXORA launch film: Smart Care, measured FPS, Deep Uninstall and weekly care. Click to watch the full film with sound." width="100%" /></a>
+  <br/><sub><b>▶ <a href="https://nexorabeta.vercel.app/#film">Watch the full one-minute film with sound</a></b> · <a href="website/media/nexora-promo.mp4">Download the MP4</a></sub>
 </p>
 
-<p align="center">
-  <img src="website/media/screens/care.webp" alt="NEXORA Smart Care results: cleanup, protection, performance, app updates and clutter tiles with a Run button" width="100%" />
-</p>
+## What's new in 2.4
+
+- **Measured FPS.** Record your game with Game Mode off, then on, and see the real difference in average FPS, 1% lows and hitches, measured with Microsoft's open-source PresentMon.
+- **Restart as administrator.** One click for the tools that need it: Windows repairs, drive optimizing, restore points, system-wide startup apps and the FPS meter. Windows asks first.
+- **Restore points** from Health, and **Weekly care**, an optional scan once a week at the time you pick.
+
+See the [changelog](CHANGELOG.md) for everything.
+
+<table>
+  <tr>
+    <td width="50%"><img src="website/media/screens/care.webp" alt="Smart Care results with cleanup, protection, performance, app updates and clutter" /><p align="center"><sub><b>Smart Care</b>: one scan, one button</sub></p></td>
+    <td width="50%"><img src="website/media/screens/fps.webp" alt="Measured FPS comparing Game Mode off and on" /><p align="center"><sub><b>Measured FPS</b>: Game Mode off vs on</sub></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="website/media/screens/deep-uninstall.webp" alt="Deep Uninstall listing leftover folders and registry keys to remove" /><p align="center"><sub><b>Deep Uninstall</b>: leftovers included</sub></p></td>
+    <td width="50%"><img src="website/media/screens/cleaner.webp" alt="Cleanup showing every category and file before anything moves" /><p align="center"><sub><b>Cleanup</b>: see every file first</sub></p></td>
+  </tr>
+</table>
 
 ---
 
@@ -43,6 +63,7 @@ Most PC cleaners ask you to trust one big button. NEXORA shows its work.
 - **Undo anything for 14 days.** Cleaned files go to a quarantine you can restore from, and a restore never overwrites a newer file.
 - **Game Mode that cleans up after itself.** Every tweak is journaled before it happens and undone when your game closes, when NEXORA closes, or on the next start after a crash.
 - **Light on older PCs.** A native Rust core, a Lite interface for PCs with 8 GB of RAM or less, and nothing running in the background.
+- **Proof, not promises.** The built-in FPS meter shows what Game Mode actually changes on your PC.
 - **No account, no telemetry, no registry cleaning.**
 
 ## Features
@@ -74,7 +95,7 @@ Most PC cleaners ask you to trust one big button. NEXORA shows its work.
 
 Never touched: Windows system processes, security software, anti-cheat (Vanguard, Easy Anti-Cheat, BattlEye, FACEIT and others), audio, voice chat, overlays and capture, mouse and RGB software, GPU tools and game launchers. NEXORA never stops services, never uses Realtime priority, never closes apps on its own and never reads or injects into games.
 
-FPS gains depend on the PC. They're largest on machines with many background apps, limited RAM or a power-saving plan.
+FPS gains depend on the PC. They're largest on machines with many background apps, limited RAM or a power-saving plan. Use **Measured FPS** to see your own numbers.
 
 ## Safety model
 
@@ -99,6 +120,7 @@ Requirements: Windows 10 (1809+) or Windows 11, 64-bit. WebView2 is installed au
 
 ```powershell
 npm ci
+npm run fetch:tools           # PresentMon, hash-checked
 npm run tauri dev                # run the desktop app
 cd src-tauri; cargo test --workspace   # engine and safety tests
 npm run tauri build              # MSI and setup.exe
@@ -111,6 +133,8 @@ src/                 React + TypeScript interface
 src-tauri/src/       Tauri commands (thin layer)
 src-tauri/core/      nexora-core: security, cleaner, gaming, platform, storage, system
 website/             Static website and product film
+tools/promo/         Launch film source: animation, score, narration and render script
+scripts/             Fetches bundled tools (PresentMon) by pinned SHA-256
 docs/                Architecture, build guide, competitive audit
 ```
 
@@ -124,7 +148,7 @@ Issues and pull requests are welcome. Please run `npm run typecheck`, `npm test`
 
 ## Credits
 
-Optional community cleaning rules come from [Winapp2](https://github.com/MoscaDotTo/Winapp2) (CC BY-SA 4.0). The Winapp2 handling was informed by [FluentCleaner](https://github.com/builtbybel/fluentcleaner) (MIT). The launch film's narration is voiced with the open [Kokoro](https://github.com/hexgrad/kokoro) model (Apache-2.0). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Optional community cleaning rules come from [Winapp2](https://github.com/MoscaDotTo/Winapp2) (CC BY-SA 4.0). The Winapp2 handling was informed by [FluentCleaner](https://github.com/builtbybel/fluentcleaner) (MIT). Measured FPS uses Microsoft's [PresentMon](https://github.com/GameTechDev/PresentMon) (MIT). The launch film's narration is voiced with the open [Kokoro](https://github.com/hexgrad/kokoro) model (Apache-2.0). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License
 

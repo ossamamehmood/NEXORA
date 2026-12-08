@@ -10,6 +10,7 @@
 
 ```powershell
 npm ci
+npm run fetch:tools   # downloads PresentMon for the FPS meter and checks its SHA-256
 npm run tauri dev      # desktop app with hot reload
 npm run dev            # interface only, in a browser, with preview data
 ```

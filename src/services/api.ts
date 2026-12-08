@@ -27,7 +27,7 @@ import type {
   ScanLog,
   ScanSummary,
   StartupEntry,
-  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan,
+  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section,
 } from '../types';
 import { mockInvoke } from './mock';
 
@@ -57,6 +57,9 @@ export const api = {
   version: () => call<string>('get_app_version'),
   checkUpdate: () => call<UpdateInfo | null>('check_for_update'),
   installUpdate: (info: UpdateInfo) => call<void>('install_update', { info }),
+  isElevated: () => call<boolean>('is_elevated'),
+  restartAsAdmin: (page: Section) => call<void>('restart_as_admin', { page }),
+  takeLaunchIntent: () => call<LaunchIntent | null>('take_launch_intent'),
 
   // Cleaner
   rules: () => call<CleanerRule[]>('get_cleaner_rules'),
@@ -119,7 +122,19 @@ export const api = {
   profiles: () => call<GameProfile[]>('get_custom_game_profiles'),
   addProfile: (profile: GameProfile) => call<GameProfile>('add_custom_game_profile', { profile }),
   removeProfile: (id: string) => call<void>('remove_custom_game_profile', { id }),
+  measureFps: (delay: number, seconds: number) => call<FpsMeasurement>('measure_fps', { delay, seconds }),
+  fpsMeasurements: () => call<FpsMeasurement[]>('list_fps_measurements'),
+  clearFps: () => call<void>('clear_fps_measurements'),
 };
+
+/** Weekly care started while NEXORA was already open. */
+export async function onLaunchIntent(fn: (i: LaunchIntent) => void): Promise<() => void> {
+  if (isDesktop) {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<LaunchIntent>('launch-intent', (e) => fn(e.payload));
+  }
+  return () => undefined;
+}
 
 /** Subscribes to live cleaning progress. Returns an unsubscribe function. */
 export async function onScanProgress(fn: (p: ScanProgress) => void): Promise<() => void> {

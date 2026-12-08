@@ -14,8 +14,9 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0b051
 .abs { position: absolute; will-change: transform, opacity; }
 .disp { font-family: Disp; font-weight: 700; letter-spacing: -0.04em; line-height: 1.0; }
 .grad { background: linear-gradient(100deg, #c2adff 0%, #ff7ad6 55%, #7df0ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-#s6,#s7,#s8,#s9,#s10 { z-index: 5; }
+#s6,#s7,#s8,#s9,#s10,#s11,#s12,#s13 { z-index: 5; }
 #scrimT,#scrimB { z-index: 4; }
+#fpspill,#regok,#lo1,#lo2,#lo3,#bin,#c1,#c2,#c3,#c4 { z-index: 6; }
 .w { display: inline-block; will-change: transform, opacity, filter; }
 .center { left: 0; right: 0; text-align: center; }
 /* Chips */
@@ -94,6 +95,9 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0b051
     <img id="i_results" src="shots/care-results.jpg" />
     <img id="i_cleaner" src="shots/cleaner.jpg" />
     <img id="i_game" src="shots/game.jpg" />
+    <img id="i_fps" src="shots/fps.jpg" />
+    <img id="i_deep" src="shots/deep.jpg" />
+    <img id="i_health" src="shots/health.jpg" />
     <div id="sweep"></div>
   </div>
   <div class="abs ring" id="runring"></div>
@@ -130,6 +134,27 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0b051
     <span class="w">When</span> <span class="w">it's</span> <span class="w">time</span> <span class="w">to</span> <span class="w grad">play.</span>
   </div>
 
+  <!-- S6b measured FPS, Deep Uninstall, ongoing care -->
+  <div class="abs center disp" id="s11" style="top:70px;font-size:84px;text-shadow:0 10px 50px rgba(10,0,30,.95)">
+    <span class="w">See</span> <span class="w">it</span> <span class="w">in</span> <span class="w grad">real</span> <span class="w grad">frames.</span>
+  </div>
+  <div class="abs pill ok" id="fpspill"><div class="ic"><img src="icons/Gauge.svg" /></div><span><span id="fpsnum">+0</span>% smoother 1% lows</span></div>
+  <div class="abs center disp" id="s12" style="top:70px;font-size:84px;text-shadow:0 10px 50px rgba(10,0,30,.95)">
+    <span class="w">Uninstall.</span> <span class="w grad">Leftovers</span> <span class="w grad">included.</span>
+  </div>
+  <div class="abs chip" id="lo1" style="height:66px;font-size:24px;background:rgba(90,50,170,.92)"><i style="background:#ffbf5a"></i>AppData\Roaming\Super Notes · 312 MB</div>
+  <div class="abs chip" id="lo2" style="height:66px;font-size:24px;background:rgba(90,50,170,.92)"><i style="background:#45e3f2"></i>AppData\Local\SuperNotes · 106 MB</div>
+  <div class="abs chip" id="lo3" style="height:66px;font-size:24px;background:rgba(90,50,170,.92)"><i style="background:#ff7ad6"></i>HKCU\Software\Acme\Super Notes</div>
+  <div class="abs gem" id="bin" style="width:180px"><img src="icons/clean.svg" style="width:150px;height:150px" /><span>Recycle Bin</span></div>
+  <div class="abs pill ok" id="regok"><div class="ic"><img src="icons/Check.svg" /></div>Registry backed up first</div>
+  <div class="abs center disp" id="s13" style="top:70px;font-size:84px;text-shadow:0 10px 50px rgba(10,0,30,.95)">
+    <span class="w">Care</span> <span class="w">that</span> <span class="w grad">keeps</span> <span class="w grad">going.</span>
+  </div>
+  <div class="abs pill" id="c1"><div class="ic"><img src="icons/Wrench.svg" /></div>Repairs Windows files</div>
+  <div class="abs pill" id="c2"><div class="ic"><img src="icons/Save.svg" /></div>Restore points, one click</div>
+  <div class="abs pill" id="c3"><div class="ic"><img src="icons/Download.svg" /></div>Updates itself, verified</div>
+  <div class="abs pill ok" id="c4"><div class="ic"><img src="icons/CalendarCheck.svg" /></div>Weekly care, your schedule</div>
+
   <!-- S7 badges -->
   <div class="abs badge" id="bd1" style="left:200px;top:350px;--g:rgba(255,96,150,.7);--bgc:linear-gradient(160deg,#ff9cc0,#d2205e)"><div class="ic"><img src="icons/UserX.svg" /></div><b>No account</b></div>
   <div class="abs badge" id="bd2" style="left:740px;top:350px;--g:rgba(84,150,255,.7);--bgc:linear-gradient(160deg,#93c2ff,#2f5be0)"><div class="ic"><img src="icons/EyeOff.svg" /></div><b>No tracking</b></div>
@@ -141,8 +166,7 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0b051
   <div class="abs center disp" id="fline" style="top:580px;font-size:104px">
     <span class="w">A</span> <span class="w">cleaner</span> <span class="w">PC.</span> <span class="w grad">Nothing</span> <span class="w grad">broken.</span>
   </div>
-  <div class="abs center" id="furl" style="top:770px"><span class="url">nexorabeta.vercel.app</span></div>
-  <div class="abs center" id="fsub" style="top:900px;font:500 30px Sans;color:#cbbff0;letter-spacing:.02em">Free for Windows 10 and 11</div>
+  <div class="abs center" id="furl" style="top:780px"><span class="url">Free for Windows 10 and 11</span></div>
 
   <div id="scrimT" style="position:absolute;left:0;right:0;top:0;height:300px;background:linear-gradient(#0b0518 10%,rgba(11,5,24,0));pointer-events:none"></div>
   <div id="scrimB" style="position:absolute;left:0;right:0;bottom:0;height:320px;background:linear-gradient(rgba(11,5,24,0),#0b0518 85%);pointer-events:none"></div>
@@ -182,7 +206,7 @@ function words(el, a, b, stagger = 0.11, out = 0.4) {
 }
 
 // ---------- Timeline (seconds). Voice lines land on these marks. ----------
-const DURATION = 50;
+const DURATION = 63;
 const S = {
   s1: words($('s1'), 0.8, 3.4, 0.16),
   s2: words($('s2'), 3.6, 6.7, [3.65, 4.45, 5.3], 0.3),
@@ -194,7 +218,10 @@ const S = {
   s8: words($('s8'), 25.5, 27.9, 0.13),
   s9: words($('s9'), 28.0, 30.6, [28.0, 28.15, 28.3, 29.0, 29.2]),
   s10: words($('s10'), 31.0, 36.7, 0.12),
-  fline: words($('fline'), 43.0, 60, [43.0, 43.2, 43.4, 44.0, 44.25], 0.01),
+  s11: words($('s11'), 37.5, 41.2, 0.12),
+  s12: words($('s12'), 41.6, 45.4, [41.6, 42.5, 42.75]),
+  s13: words($('s13'), 45.7, 49.4, 0.12),
+  fline: words($('fline'), 56.0, 70, [56.0, 56.2, 56.4, 57.0, 57.25], 0.01),
 };
 
 // Clutter chips.
@@ -227,7 +254,7 @@ function drawFx(t) {
     cx.beginPath(); cx.arc(p.x + Math.sin(t * .4 + p.ph) * 20, y, p.r, 0, 6.283); cx.fill();
   }
   // God rays behind the logo reveal and the finale.
-  const ray = Math.max(win(t, 14.3, 17.1, 0.3, 0.6) * 1, win(t, 41.8, 49.6, 1.2, 0.8) * 0.7);
+  const ray = Math.max(win(t, 14.3, 17.1, 0.3, 0.6) * 1, win(t, 54.8, 62.6, 1.2, 0.8) * 0.7);
   if (ray > 0.01) {
     const yC = t < 30 ? 400 : 280;
     cx.save(); cx.translate(960, yC); cx.rotate(t * 0.12);
@@ -258,7 +285,7 @@ function drawFx(t) {
 window.render = function (t) {
   // Aurora sky. Desaturates while the PC fills up, blooms at the reveal.
   const dull = win(t, 7, 13.8, 1.2, 0.5);
-  const bloom = Math.max(win(t, 14.2, 17.5, 0.2, 1.5), win(t, 36.8, 50, 1.5, 1));
+  const bloom = Math.max(win(t, 14.2, 17.5, 0.2, 1.5), win(t, 49.8, 63, 1.5, 1));
   set($('b1'), { width: '1500px', height: '1500px', left: `${-500 + Math.sin(t * .15) * 120}px`, top: `${-700 + Math.cos(t * .12) * 80}px`, background: `radial-gradient(circle, rgba(${lerp(214, 120, dull)}, ${lerp(79, 90, dull)}, ${lerp(240, 150, dull)}, ${0.55 + 0.25 * bloom}), transparent 62%)` });
   set($('b2'), { width: '1300px', height: '1300px', left: `${1150 + Math.cos(t * .11) * 140}px`, top: `${-200 + Math.sin(t * .17) * 120}px`, background: `radial-gradient(circle, rgba(69, 227, 242, ${0.22 * (1 - dull) + 0.15 * bloom}), transparent 62%)` });
   set($('b3'), { width: '1700px', height: '1700px', left: `${150 + Math.sin(t * .09) * 160}px`, top: `${500 + Math.cos(t * .13) * 100}px`, background: `radial-gradient(circle, rgba(${lerp(123, 80, dull)}, 60, ${lerp(255, 140, dull)}, ${0.45 + 0.2 * bloom}), transparent 62%)` });
@@ -293,7 +320,7 @@ window.render = function (t) {
   const ob = span(t, 13.5, 14.35);
   set($('orb'), { opacity: win(t, 13.5, 14.45, 0.3, 0.1), transform: `scale(${lerp(0.2, 1.15, ease(ob)) * (1 + 0.05 * Math.sin(t * 40) * ob)})` });
   const fl = Math.max(1 - span(t, 14.35, 15.1), 0) * (t > 14.3 ? 1 : 0);
-  set($('flash'), { opacity: Math.max(fl * 0.95, (t > 41.4 && t < 42.2 ? 0.35 * (1 - Math.abs(t - 41.7) / 0.5) : 0)) });
+  set($('flash'), { opacity: Math.max(fl * 0.95, (t > 54.4 && t < 55.2 ? 0.35 * (1 - Math.abs(t - 54.7) / 0.5) : 0)) });
   [['ring1', 14.35, 1.2], ['ring2', 14.55, 1.5]].forEach(([id, at, dur]) => {
     const p = span(t, at, at + dur);
     const r = lerp(60, 1300, ease(p));
@@ -307,7 +334,7 @@ window.render = function (t) {
 
   // Window: welcome, scan, results, then the cleaner and Game Mode.
   const wIn = ease5(span(t, 16.9, 18.2));
-  const wOut = ease(span(t, 36.4, 37.0));
+  const wOut = ease(span(t, 49.4, 50.0));
   let sc = lerp(0.6, 0.72, wIn), rx = lerp(35, 0, wIn), ry = 0, tx = 0, ty = lerp(560, 60, wIn), ox = 50, oy = 50;
   // Zoom toward the Run orb (837, 631 in a 1440 frame).
   const zr = inout(span(t, 23.0, 24.4)) * (1 - inout(span(t, 24.8, 25.5)));
@@ -318,13 +345,27 @@ window.render = function (t) {
   // Game Mode: slide left and angle.
   const zg = inout(span(t, 30.4, 31.4));
   if (zg > 0) { sc = lerp(sc, 0.68, zg); tx = lerp(tx, -360, zg); ry = lerp(0, 14, zg); ty = lerp(ty, 50, zg); }
+  // Measured FPS: back to the middle, push in on the off/on cards.
+  const zf = inout(span(t, 37.0, 37.9));
+  if (zf > 0) { sc = lerp(sc, 0.72, zf); tx = lerp(tx, 0, zf); ry = lerp(ry, 0, zf); ty = lerp(ty, 70, zf); }
+  const zf2 = inout(span(t, 38.0, 39.0)) * (1 - inout(span(t, 40.8, 41.6)));
+  if (zf2 > 0) { ox = lerp(ox, 840 / 14.4, zf2); oy = lerp(oy, 505 / 9, zf2); sc = lerp(sc, 1.2, zf2); }
+  // Deep Uninstall: push in on the dialog.
+  const zd = inout(span(t, 41.8, 42.8)) * (1 - inout(span(t, 44.9, 45.6)));
+  if (zd > 0) { ox = lerp(ox, 720 / 14.4, zd); oy = lerp(oy, 450 / 9, zd); sc = lerp(sc, 1.05, zd); }
+  // Ongoing care: slide left and angle, like Game Mode.
+  const zh = inout(span(t, 45.4, 46.4));
+  if (zh > 0) { sc = lerp(sc, 0.68, zh); tx = lerp(tx, -360, zh); ry = lerp(ry, 14, zh); ty = lerp(ty, 50, zh); }
   set($('win'), { opacity: clamp(span(t, 16.9, 17.3)) * (1 - wOut), transformOrigin: `${ox}% ${oy}%`, transform: `perspective(2400px) translate(${tx}px, ${ty}px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${sc * lerp(1, 0.9, wOut)})` });
   const show = (id, a, b, f = 0.35) => set($(id), { opacity: win(t, a, b, f, f) });
   show('i_welcome', 16, 19.0, 0.01);
   show('i_scanning', 18.8, 20.2);
   show('i_results', 20.0, 25.4);
   show('i_cleaner', 25.2, 30.8);
-  show('i_game', 30.6, 40, 0.3);
+  show('i_game', 30.6, 37.6, 0.3);
+  show('i_fps', 37.3, 41.8, 0.35);
+  show('i_deep', 41.5, 45.9, 0.35);
+  show('i_health', 45.6, 52, 0.35);
   const sw = span(t, 18.5, 19.9);
   set($('sweep'), { top: `${sw * 900}px`, opacity: win(t, 18.5, 19.9, 0.2, 0.3) });
   // Pulse ring on Run.
@@ -364,24 +405,48 @@ window.render = function (t) {
   });
   const p5 = back(span(t, 35.5, 36.1));
   set($('p5'), { opacity: win(t, 35.5, 37.0, 0.2, 0.4), transform: `translate(${lerp(1900, 1060, p5)}px, ${505}px)` });
-  set($('scrimT'), { opacity: Math.max(win(t, 17.3, 22.5, .4, .4), win(t, 25.3, 28.0, .3, .3), win(t, 30.9, 36.8, .4, .4)) * 0.95 });
-  set($('scrimB'), { opacity: Math.max(win(t, 22.5, 25.1, .3, .3), win(t, 27.9, 30.7, .3, .3)) * 0.95 });
+  set($('scrimT'), { opacity: Math.max(win(t, 17.3, 22.5, .4, .4), win(t, 25.3, 28.0, .3, .3), win(t, 30.9, 49.6, .4, .4)) * 0.95 });
+  set($('scrimB'), { opacity: Math.max(win(t, 22.5, 25.1, .3, .3), win(t, 27.9, 30.7, .3, .3), win(t, 39.0, 41.4, .3, .3) * 0.6) * 0.95 });
+
+  // Measured FPS: a counting pill.
+  const fp = back(span(t, 39.3, 39.9));
+  $('fpsnum').textContent = `+${(22.8 * ease(span(t, 39.4, 40.6))).toFixed(1)}`;
+  set($('fpspill'), { opacity: win(t, 39.3, 41.3, 0.2, 0.4), transform: `translate(${660}px, ${880}px) scale(${lerp(0.6, 1, fp)})` });
+
+  // Deep Uninstall: leftovers lift out of the dialog and drop into the Recycle Bin.
+  const binXY = [1660, 820];
+  [['lo1', 42.9, 560, 470], ['lo2', 43.25, 560, 560], ['lo3', 43.6, 560, 650]].forEach(([id, at, x0, y0]) => {
+    const up = back(span(t, at, at + 0.5));
+    const fly = inout(span(t, at + 0.6, at + 1.4));
+    const x = lerp(x0, binXY[0] - 120, fly), y = lerp(y0 - up * 30, binXY[1], fly) - Math.sin(Math.PI * fly) * 200;
+    set($(id), { opacity: clamp(span(t, at, at + 0.2)) * (1 - span(t, at + 1.25, at + 1.4)), transform: `translate(${x}px, ${y}px) scale(${lerp(lerp(0.8, 1, up), 0.3, fly)}) rotate(${Math.sin(Math.PI * fly) * 12}deg)` });
+  });
+  const bp = back(span(t, 42.6, 43.2));
+  const bgulp = 1 + [44.4, 44.75, 45.1].reduce((a, k) => a + 0.16 * Math.max(0, 1 - Math.abs(t - k) / 0.22), 0);
+  set($('bin'), { opacity: win(t, 42.6, 45.5, 0.3, 0.4), transform: `translate(${binXY[0] - 90}px, ${binXY[1] - 90}px) scale(${bp * bgulp})` });
+  const rk = back(span(t, 44.6, 45.1));
+  set($('regok'), { opacity: win(t, 44.6, 45.5, 0.15, 0.3), transform: `translate(${640}px, ${880}px) scale(${lerp(0.6, 1, rk)})` });
+
+  // Ongoing care pills.
+  [['c1', 46.4], ['c2', 46.95], ['c3', 47.5], ['c4', 48.05]].forEach(([id, at], i) => {
+    const p = back(span(t, at, at + 0.6));
+    set($(id), { opacity: clamp(span(t, at, at + 0.2)) * (1 - ease(span(t, 49.2, 49.7))), transform: `translate(${lerp(1900, 1080, p)}px, ${250 + i * 128 - ease(span(t, 49.2, 49.7)) * 40}px)` });
+  });
 
   // Badges.
-  [['bd1', 37.4], ['bd2', 38.3], ['bd3', 39.2]].forEach(([id, at], i) => {
+  [['bd1', 50.4], ['bd2', 51.3], ['bd3', 52.2]].forEach(([id, at], i) => {
     const p = back(span(t, at, at + 0.7));
-    const o = clamp(span(t, at, at + 0.25)) * (1 - ease(span(t, 41.1, 41.7)));
-    set($(id), { opacity: o, transform: `translateY(${lerp(140, 0, p) + Math.sin(t * 1.4 + i) * 8 - ease(span(t, 41.1, 41.7)) * 60}px) scale(${lerp(0.7, 1, p)})` });
+    const o = clamp(span(t, at, at + 0.25)) * (1 - ease(span(t, 54.1, 54.7)));
+    set($(id), { opacity: o, transform: `translateY(${lerp(140, 0, p) + Math.sin(t * 1.4 + i) * 8 - ease(span(t, 54.1, 54.7)) * 60}px) scale(${lerp(0.7, 1, p)})` });
   });
 
   // Finale.
-  const fL = back(span(t, 41.8, 42.8));
-  set($('flogo'), { opacity: clamp(span(t, 41.8, 42.1)), transform: `scale(${lerp(0.4, 1, fL) * (1 + 0.015 * Math.sin(t * 2.5))})`, filter: 'drop-shadow(0 30px 90px rgba(239, 86, 212, .85))' });
-  const fw = ease5(span(t, 42.3, 43.1));
+  const fL = back(span(t, 54.8, 55.8));
+  set($('flogo'), { opacity: clamp(span(t, 54.8, 55.1)), transform: `scale(${lerp(0.4, 1, fL) * (1 + 0.015 * Math.sin(t * 2.5))})`, filter: 'drop-shadow(0 30px 90px rgba(239, 86, 212, .85))' });
+  const fw = ease5(span(t, 55.3, 56.1));
   set($('fword'), { opacity: fw, letterSpacing: `${lerp(0.4, 0.08, fw)}em`, filter: `blur(${(1 - fw) * 14}px)` });
-  const fu = back(span(t, 45.0, 45.7));
-  set($('furl'), { opacity: clamp(span(t, 45, 45.3)), transform: `translateY(${lerp(40, 0, fu)}px) scale(${lerp(0.85, 1, fu)})` });
-  set($('fsub'), { opacity: ease(span(t, 45.5, 46.3)) });
+  const fu = back(span(t, 58.0, 58.7));
+  set($('furl'), { opacity: clamp(span(t, 58, 58.3)), transform: `translateY(${lerp(40, 0, fu)}px) scale(${lerp(0.85, 1, fu)})` });
 
   set($('fade'), { opacity: Math.max(1 - span(t, 0, 0.8), span(t, DURATION - 0.9, DURATION)) });
 };

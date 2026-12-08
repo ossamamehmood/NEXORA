@@ -16,7 +16,7 @@ A free, open-source PC cleaner, health check and reversible Game Mode for Window
 </p>
 
 <p align="center">
-  <img alt="version 2.3.0" src="https://img.shields.io/badge/version-2.3.0-B04CFF?style=flat-square" />
+  <img alt="version 2.4.0" src="https://img.shields.io/badge/version-2.4.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -53,11 +53,12 @@ Most PC cleaners ask you to trust one big button. NEXORA shows its work.
 | **Cleanup** | 27 built-in rules: Windows temp and update leftovers, thumbnail cache, crash dumps and error reports, every Chrome, Edge, Brave, Vivaldi and Firefox profile cache, Discord, Slack, Teams, VS Code, Steam and Epic web caches, GPU shader caches (opt-in) and developer caches (opt-in). Plus 4,000+ optional community rules from [Winapp2](https://github.com/MoscaDotTo/Winapp2), never ticked for you. |
 | **Protection** | Reads Microsoft Defender and any other antivirus from Windows Security, and runs Defender's own quick or full virus scan, with a time estimate from your last scan. Never changes security settings. |
 | **Performance** | Startup apps switched on or off the same way Task Manager does it, a power plan switcher, and live processes (protected Windows processes can't be ended). |
-| **Game Mode** | Balanced, Performance and Maximum presets. Pauses Game Bar background recording, makes sure Windows Game Mode is on, and NEXORA itself drops to low priority while you play. Picks up your game even if you start it later. Streaming mode raises OBS, Streamlabs and XSplit and keeps the game at Above normal so the encoder never starves. Auto start for 36 known games and anything in Steam, Epic, Xbox, GOG, Riot, EA, Ubisoft, Rockstar or Battle.net folders. |
+| **Game Mode** | Balanced, Performance and Maximum presets. Pauses Game Bar background recording, makes sure Windows Game Mode is on, and NEXORA itself drops to low priority while you play. Picks up your game even if you start it later. Streaming mode raises OBS, Streamlabs and XSplit and keeps the game at Above normal so the encoder never starves. Auto start for 36 known games and anything in Steam, Epic, Xbox, GOG, Riot, EA, Ubisoft, Rockstar or Battle.net folders. **Measured FPS** records your real average FPS, 1% lows and hitches with Microsoft's PresentMon, with Game Mode off and on, so you see the actual difference on your PC. |
 | **Applications** | App updates through Microsoft's `winget`, and **Deep Uninstall**: the app's own uninstaller, then the folders and registry keys it left behind, matched by exact name, with folders sent to the Recycle Bin and registry keys backed up to a `.reg` file first. |
 | **My Clutter** | Old installers in Downloads, largest files and file types in any folder, and a SHA-256 duplicate finder. Everything you tick goes to the Recycle Bin, and one copy of every file is always kept. |
-| **Health** | Measured checks with recommendations, plus fixes with a time estimate on each: flush DNS, empty Recycle Bin, clear clipboard, free idle memory, refresh icon cache, check for Windows updates, repair Windows system files (DISM + SFC), fix stuck Windows Update downloads, optimize drives (TRIM/defrag), ARP, component cleanup and Winsock (labelled when they need admin or a restart). |
+| **Health** | Measured checks with recommendations, plus fixes with a time estimate on each: flush DNS, empty Recycle Bin, clear clipboard, free idle memory, refresh icon cache, check for Windows updates, repair Windows system files (DISM + SFC), fix stuck Windows Update downloads, optimize drives (TRIM/defrag), create a restore point, ARP, component cleanup and Winsock (labelled when they need admin or a restart). Tools that need administrator rights offer a one-click **Restart as administrator**. |
 | **History** | Totals, quarantine with restore and delete, and a log of every clean-up. |
+| **Weekly care** | Optional and off by default. Windows Task Scheduler opens NEXORA once a week and starts a Smart scan; nothing is cleaned until you review it. No NEXORA process runs in between. |
 | **Updates** | Checks NEXORA's GitHub releases when it opens and shows an Update button in the title bar. The installer is downloaded from GitHub releases only and checked against the published SHA-256 before it runs. |
 
 ## Game Mode in detail

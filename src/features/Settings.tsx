@@ -4,7 +4,12 @@ import { api, openExternal } from '../services/api';
 import { useApp } from '../lib/app-state';
 import { cx } from '../lib/format';
 import { PageHeader, SectionTitle, Toggle } from '../components/ui';
-import type { CommunityInfo, Theme } from '../types';
+import type { CommunityInfo, Theme, WeekDay } from '../types';
+import { AdminButton } from '../components/AdminNotice';
+import { useElevated } from '../lib/admin';
+
+const DAYS: Array<[WeekDay, string]> = [['MON', 'Monday'], ['TUE', 'Tuesday'], ['WED', 'Wednesday'], ['THU', 'Thursday'], ['FRI', 'Friday'], ['SAT', 'Saturday'], ['SUN', 'Sunday']];
+const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? 'AM' : 'PM'}`;
 import { checkForUpdate, openUpdate, useUpdates } from '../lib/updates';
 
 function Row({ title, body, children }: { title: string; body: string; children: ReactNode }) {
@@ -25,6 +30,7 @@ export function SettingsView() {
   const [newEx, setNewEx] = useState('');
   const [version, setVersion] = useState('');
   const update = useUpdates();
+  const elevated = useElevated();
   const [community, setCommunity] = useState<CommunityInfo | null>(null);
   useEffect(() => {
     api.communityInfo().then(setCommunity).catch(() => undefined);
@@ -111,6 +117,31 @@ export function SettingsView() {
       </section>
 
       <section>
+        <SectionTitle>Weekly care</SectionTitle>
+        <div className="panel">
+          <Row title="Open NEXORA once a week for a Smart scan" body="Windows Task Scheduler opens NEXORA at the time you pick and starts a scan. Nothing is cleaned until you look at the results and click. No NEXORA process runs in between.">
+            <Toggle checked={settings.weekly_care} onChange={(v) => updateSettings({ weekly_care: v })} label="Weekly care" />
+          </Row>
+          {settings.weekly_care && (
+            <Row title="When" body="If your PC is off or asleep then, it simply waits for next week.">
+              <div className="flex gap-2">
+                <select className="field w-36" value={settings.weekly_care_day} onChange={(e) => updateSettings({ weekly_care_day: e.target.value as WeekDay })} aria-label="Day">
+                  {DAYS.map(([id, label]) => (
+                    <option key={id} value={id}>{label}</option>
+                  ))}
+                </select>
+                <select className="field w-32 num" value={settings.weekly_care_hour} onChange={(e) => updateSettings({ weekly_care_hour: Number(e.target.value) })} aria-label="Time">
+                  {Array.from({ length: 24 }, (_, h) => (
+                    <option key={h} value={h}>{hourLabel(h)}</option>
+                  ))}
+                </select>
+              </div>
+            </Row>
+          )}
+        </div>
+      </section>
+
+      <section>
         <SectionTitle>Game Mode</SectionTitle>
         <div className="panel">
           <Row title="Auto start" body="Turn Game Mode on when a known game launches, while NEXORA is open.">
@@ -135,6 +166,9 @@ export function SettingsView() {
               )}
               <Toggle checked={settings.update_check} onChange={(v) => updateSettings({ update_check: v })} label="Check for updates automatically" />
             </div>
+          </Row>
+          <Row title="Administrator rights" body={elevated ? 'NEXORA is running as administrator, so system repairs, drive optimizing and the FPS meter work. Close and reopen NEXORA normally to go back.' : 'NEXORA runs with normal rights. A few tools (system repairs, drive optimizing, the FPS meter, leftovers in Program Files) need administrator rights. Windows asks first.'}>
+            {elevated ? <span className="text-[13px] text-ok">On</span> : <AdminButton />}
           </Row>
           <Row title={`NEXORA ${version}`} body="Open source under the MIT license. No accounts, no telemetry, no background service. The only time it goes online is to check for updates and install app updates you choose.">
             <div className="flex gap-2">

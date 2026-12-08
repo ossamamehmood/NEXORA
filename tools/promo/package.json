@@ -1,0 +1,12 @@
+{
+  "name": "nexora-launch-film",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "proof": "node render.mjs proof out/proof 2 12 15 20 24 28 33 36 38 39.6 40.5 42.4 43.9 44.8 47 48.6 51 56 59",
+    "render": "node render.mjs full out/video.mp4"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.48.0"
+  }
+}

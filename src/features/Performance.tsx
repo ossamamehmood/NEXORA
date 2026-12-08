@@ -5,6 +5,8 @@ import { useAction, usePoll } from '../lib/app-state';
 import { bytes, cx } from '../lib/format';
 import { Chip, ConfirmButton, Empty, PageHeader, SkeletonRows, Tabs, Toggle } from '../components/ui';
 import type { PowerPlan, StartupEntry } from '../types';
+import { AdminButton } from '../components/AdminNotice';
+import { useElevated } from '../lib/admin';
 
 export function PerformanceView() {
   const [tab, setTab] = useState<'startup' | 'processes' | 'power'>('startup');
@@ -82,6 +84,7 @@ function Processes() {
 }
 
 function Startup() {
+  const elevated = useElevated();
   const [list, refresh] = usePoll(api.startup, 30_000);
   const { busy, run } = useAction();
   const [local, setLocal] = useState<Record<string, boolean>>({});
@@ -94,9 +97,13 @@ function Startup() {
   if (!list) return <div className="panel p-4"><SkeletonRows /></div>;
   if (!list.length) return <div className="panel"><Empty icon={<Rocket className="size-5" />} title="No startup apps" body="Nothing is set to start with Windows." /></div>;
   const on = list.filter((e) => local[e.id] ?? e.enabled).length;
+  const allUsers = list.filter((e) => e.requires_admin && !e.is_protected).length;
   return (
     <div className="panel">
-      <div className="px-4 py-3 border-b hairline text-[13px] text-ink-2"><span className="num text-ink">{on}</span> of <span className="num">{list.length}</span> apps start with Windows.</div>
+      <div className="px-4 py-3 border-b hairline text-[13px] text-ink-2 flex items-center gap-3">
+        <span className="flex-1"><span className="num text-ink">{on}</span> of <span className="num">{list.length}</span> apps start with Windows.{allUsers > 0 && !elevated && ` ${allUsers} start for all users and need administrator rights to change.`}</span>
+        {allUsers > 0 && <AdminButton />}
+      </div>
       <ul>
         {list.map((e) => {
           const enabled = local[e.id] ?? e.enabled;

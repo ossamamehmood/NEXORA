@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronRight, Clock, Loader2, RotateCcw, ShieldAlert } from 'lucide-react';
 import { api, onCleanProgress, onScanProgress } from '../services/api';
 import { useApp } from '../lib/app-state';
+import { onCare } from '../lib/care';
+import { useElevated } from '../lib/admin';
 import { bytes, count, cx } from '../lib/format';
 import { about, etaLeft, remainingFromFraction, remainingFromRate } from '../lib/eta';
 import { Emblem, MODULES, type Module } from '../components/Emblem';
@@ -54,6 +56,7 @@ function taskEstimate(t: TaskId, f: Found, cleanupFiles: number): number {
 
 export function SmartCareView() {
   const { go, toast, settings } = useApp();
+  const elevated = useElevated();
   const [mode, setMode] = useState<Mode>('smart');
   const [phase, setPhase] = useState<Phase>('idle');
   const [found, setFound] = useState<Found>({});
@@ -79,6 +82,20 @@ export function SmartCareView() {
   useEffect(() => {
     api.scanHistory().then((h) => (prevScanMs.current = h[0]?.duration_ms)).catch(() => undefined);
   }, []);
+
+  // Weekly care opened NEXORA: start a Smart scan straight away (results still wait for a click).
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const scanRef = useRef<() => void>(() => undefined);
+  useEffect(
+    () =>
+      onCare(() => {
+        if (phaseRef.current === 'idle' || phaseRef.current === 'done') {
+          window.setTimeout(() => scanRef.current(), 0);
+        }
+      }),
+    [],
+  );
 
   const quarantine = settings?.quarantine_enabled ?? true;
   const cleanupRules = (found.scan?.categories ?? []).filter((c) => c.enabled_by_default && c.file_count > 0);
@@ -262,6 +279,8 @@ export function SmartCareView() {
   if (phase === 'idle') return <Welcome mode={mode} setMode={setMode} onScan={scan} />;
 
   const showRunning = phase === 'running' || phase === 'done';
+  scanRef.current = scan;
+
   return (
     <div className="h-full flex flex-col">
       <div className="text-center mt-1 mb-6">
@@ -404,14 +423,14 @@ export function SmartCareView() {
                 title="Windows health"
                 wide
                 checked={checked.repair}
-                onCheck={(v) => setChecked((c) => ({ ...c, repair: v }))}
+                onCheck={(v) => (elevated || !v) && setChecked((c) => ({ ...c, repair: v }))}
                 loading={!found.checks}
                 value={found.checks ? (warnings.length ? `${count(warnings.length, 'thing')} to look at` : 'Healthy') : ''}
                 sub={
                   checked.repair
                     ? 'Will clean up old Windows components and repair damaged system files. Needs administrator, about 20 to 40 min. You can keep working.'
                     : found.checks
-                      ? `${found.checks.length - warnings.length} of ${found.checks.length} checks passed.${warnings[0] ? ` Needs a look: ${warnings[0].title}.` : ''} Tick to also repair Windows files (about 20 to 40 min, needs administrator).`
+                      ? `${found.checks.length - warnings.length} of ${found.checks.length} checks passed.${warnings[0] ? ` Needs a look: ${warnings[0].title}.` : ''}${elevated ? ' Tick to also repair Windows files (about 20 to 40 min).' : ' Repairing Windows files needs administrator rights (Settings > Restart as administrator).'}`
                       : ''
                 }
                 onReview={() => go('health')}

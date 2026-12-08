@@ -1,15 +1,16 @@
-"""Synthesised score and sound design for the NEXORA promo (50 s, 48 kHz stereo).
+"""Synthesised score and sound design for the NEXORA promo (63 s, 48 kHz stereo).
 
 Emotional arc: tender piano intro, a cold tightening middle as the PC fills up,
 a bloom at the logo reveal, a warm driving groove through the product, a lift
-for Game Mode, a breath before the finale, and a resolving chord.
+for Game Mode, a bright run through the newer tools, a breath before the
+finale, and a resolving chord.
 """
 import numpy as np
 from scipy.io import wavfile
 from scipy.signal import butter, sosfilt, fftconvolve
 
 SR = 48000
-DUR = 50.0
+DUR = 63.0
 N = int(SR * DUR)
 L = np.zeros(N)
 R = np.zeros(N)
@@ -174,14 +175,14 @@ add(sparkle(1.0), 14.4, pan=0.2)
 add(pad(PROG[0] + [69, 73], 4.4, bright=0.9), 14.3, gain=1.1)
 add(whoosh(0.9, False, 0.8), 14.3)
 
-# 4) Groove: product story (17 to 30.4) and Game Mode lift (31 to 36.6).
+# 4) Groove: product story (17 to 30.4), Game Mode lift (31 to 36.6), newer tools (37 to 49.5).
 start = 17.0
-for b in range(9):
+for b in range(14):
     t0 = start + b * BAR
-    if t0 > 41:
+    if t0 > 52:
         break
     gm = 30.8 <= t0 < 37.0
-    calm = t0 >= 36.9
+    calm = t0 >= 49.4
     ch = PROG[b % 4]
     add(pad(ch, BAR + 1.0, bright=0.6 + 0.3 * gm), t0, gain=0.55 if not calm else 0.4)
     # Bass.
@@ -226,19 +227,38 @@ for i, at in enumerate([31.6, 32.2, 32.8, 33.4]):
 for i in range(4):
     add(whoosh(0.45, False, 0.5), 34.3 + i * 0.25, pan=0.4 - 0.25 * i)
 add(sparkle(0.7), 35.5)
-for i, at in enumerate([37.4, 38.3, 39.2]):
+# Newer tools: measured FPS, Deep Uninstall, ongoing care.
+add(whoosh(0.9, True, 0.8), 36.9)
+add(whoosh(0.7, True, 0.6), 38.0, pan=0.3)
+add(pop(1.0, 1100), 39.3)
+for k in range(10):
+    add(pop(0.35, 1500 + 90 * k), 39.4 + k * 0.12, pan=0.2)
+add(sparkle(0.6), 40.6)
+add(whoosh(0.8, True, 0.7), 41.5, pan=-0.3)
+add(pop(0.9, 640), 42.6, pan=0.6)
+for i, at in enumerate([42.9, 43.25, 43.6]):
+    add(pop(0.7, 1000 + 120 * i), at, pan=-0.2)
+    add(whoosh(0.6, False, 0.45), at + 0.6, pan=0.5)
+for at in [44.4, 44.75, 45.1]:
+    add(pop(0.8, 480), at, pan=0.7)
+add(sparkle(0.6), 44.6)
+add(whoosh(1.0, True, 0.8), 45.4)
+for i, at in enumerate([46.4, 46.95, 47.5, 48.05]):
+    add(pop(0.9, 800 + 160 * i), at, pan=0.6)
+add(sparkle(0.6), 48.1)
+for i, at in enumerate([50.4, 51.3, 52.2]):
     add(pop(1.0, 600 + 200 * i), at, pan=-0.5 + 0.5 * i)
 
-# 5) Finale: breath, then the resolving swell (41.6 to 50).
-add(riser(1.6, 0.8), 40.1)
-add(boom(0.9), 41.75)
-add(sparkle(1.0), 41.8)
-add(pad(PROG[0] + [69, 73, 78], 8.2, bright=0.85), 41.7, gain=1.2)
+# 5) Finale: breath, then the resolving swell (54.6 to 63).
+add(riser(1.6, 0.8), 53.1)
+add(boom(0.9), 54.75)
+add(sparkle(1.0), 54.8)
+add(pad(PROG[0] + [69, 73, 78], 8.2, bright=0.85), 54.7, gain=1.2)
 for k, n in enumerate([74, 78, 81, 85, 86]):
-    add(piano(n, 1.0, 0.4), 42.3 + k * 0.32, pan=-0.4 + 0.2 * k)
-add(piano(62, 3, 0.5), 45.0)
-add(piano(74, 3, 0.4), 45.0)
-add(pop(0.8, 880), 45.0)
+    add(piano(n, 1.0, 0.4), 55.3 + k * 0.32, pan=-0.4 + 0.2 * k)
+add(piano(62, 3, 0.5), 58.0)
+add(piano(74, 3, 0.4), 58.0)
+add(pop(0.8, 880), 58.0)
 
 # ---------- Mix: reverb, glue, fades ----------
 ir_n = int(SR * 2.8)

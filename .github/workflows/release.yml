@@ -14,6 +14,15 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      # Optional Azure Trusted Signing. When these secrets are set, every exe and
+      # installer is signed, so SmartScreen stops warning. Without them, builds are unsigned.
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      SIGNING_ENDPOINT: ${{ secrets.SIGNING_ENDPOINT }}
+      SIGNING_ACCOUNT: ${{ secrets.SIGNING_ACCOUNT }}
+      SIGNING_PROFILE: ${{ secrets.SIGNING_PROFILE }}
     steps:
       - uses: actions/checkout@v4
 
@@ -30,6 +39,19 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Fetch bundled tools (hash-checked)
+        run: npm run fetch:tools
+
+      - name: Turn on code signing (only when signing secrets exist)
+        if: env.AZURE_CLIENT_ID != ''
+        shell: pwsh
+        run: |
+          cargo install trusted-signing-cli --locked --quiet
+          $conf = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $conf.bundle.windows | Add-Member -NotePropertyName signCommand -NotePropertyValue "trusted-signing-cli -e $env:SIGNING_ENDPOINT -a $env:SIGNING_ACCOUNT -c $env:SIGNING_PROFILE -d NEXORA %1" -Force
+          $conf | ConvertTo-Json -Depth 20 | Set-Content src-tauri/tauri.conf.json -Encoding utf8
+          Write-Host "Code signing is on."
 
       - name: Read version
         id: v
@@ -67,7 +89,7 @@ jobs:
           commitish: ${{ github.sha }}
           releaseName: NEXORA ${{ steps.v.outputs.version }}
           releaseBody: |
-            Smart Care in one scan, safe cleaning with a 14-day undo, Windows Security status, a clutter finder and a Game Mode that puts everything back. Free and open source for Windows 10 and 11 (64-bit).
+            Smart Care in one scan, safe cleaning with a 14-day undo, Deep Uninstall, Windows repairs, a Game Mode that puts everything back and shows your real FPS gain, and in-app updates. Free and open source for Windows 10 and 11 (64-bit).
 
             What's new: https://github.com/ossamamehmood/NEXORA/blob/main/CHANGELOG.md
 
@@ -89,6 +111,8 @@ jobs:
           $portable = Join-Path $out "NEXORA_${v}_Portable_x64"
           New-Item -ItemType Directory -Force $portable | Out-Null
           Copy-Item src-tauri/target/release/nexora.exe (Join-Path $portable "NEXORA.exe")
+          New-Item -ItemType Directory -Force (Join-Path $portable "tools") | Out-Null
+          Copy-Item tools/bin/PresentMon.exe (Join-Path $portable "tools/PresentMon.exe")
           Copy-Item LICENSE (Join-Path $portable "LICENSE.txt")
           Copy-Item THIRD-PARTY-NOTICES.md (Join-Path $portable "THIRD-PARTY-NOTICES.txt")
           Set-Content (Join-Path $portable "README.txt") "NEXORA $v portable. Run NEXORA.exe. Requires Microsoft Edge WebView2 (built into Windows 11). Settings live in %LOCALAPPDATA%\NEXORA."

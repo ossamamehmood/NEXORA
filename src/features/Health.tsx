@@ -5,6 +5,8 @@ import { useAction, useApp } from '../lib/app-state';
 import { cx } from '../lib/format';
 import { Chip, ConfirmButton, Dot, Ring, SectionTitle, SkeletonRows, Spinner } from '../components/ui';
 import { Emblem, type Module } from '../components/Emblem';
+import { AdminButton, AdminNotice } from '../components/AdminNotice';
+import { useElevated } from '../lib/admin';
 import type { DiagnosticCheckResult, MaintenanceTask, Section, SystemOverview } from '../types';
 
 /** Where each kind of warning gets fixed. */
@@ -23,6 +25,7 @@ export function HealthView() {
   const [tasks, setTasks] = useState<MaintenanceTask[]>([]);
   const [done, setDone] = useState<Record<string, string>>({});
   const { busy, run } = useAction();
+  const elevated = useElevated();
   const refresh = () => {
     setChecks(null);
     api.diagnostics().then(setChecks).catch(() => setChecks([]));
@@ -109,6 +112,11 @@ export function HealthView() {
 
       <section>
         <SectionTitle>Fixes and tidy-ups</SectionTitle>
+        {tasks.some((t) => t.requires_admin) && (
+          <div className="mb-3">
+            <AdminNotice>Repairs, drive optimizing, restore points and update fixes need administrator rights. Windows asks first, and NEXORA reopens right here.</AdminNotice>
+          </div>
+        )}
         <div className="panel">
           {tasks.map((t) => {
             const msg = done[t.id];
@@ -119,12 +127,13 @@ export function HealthView() {
                   <div className="flex items-center gap-2">
                     <span className="font-medium">{t.title}</span>
                     {t.estimate && <Chip>{t.estimate}</Chip>}
-                    {t.requires_admin && <Chip><ShieldAlert className="size-3" /> admin</Chip>}
+                    {t.requires_admin && !elevated && <Chip><ShieldAlert className="size-3" /> admin</Chip>}
                     {t.requires_restart && <Chip tone="warn"><RotateCcw className="size-3" /> restart</Chip>}
                     {!t.reversible && <Chip tone="bad">permanent</Chip>}
                   </div>
                   <p className="text-[13px] text-ink-2 mt-0.5">{t.description}</p>
                   {msg && <p className={cx('text-xs mt-1.5', msg.startsWith('⚠') ? 'text-warn' : 'text-ok')}>{msg.replace('⚠ ', '')}</p>}
+                  {msg?.startsWith('⚠') && msg.includes('administrator') && <AdminButton className="mt-2" />}
                 </div>
                 {t.reversible ? (
                   <button className="btn-ghost btn-sm w-24" disabled={!!busy} onClick={() => exec(t)}>

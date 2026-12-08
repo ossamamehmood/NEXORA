@@ -2,6 +2,20 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.4.0] - 2026-12-09
+
+### Added
+- **Measured FPS.** Game Mode can now record your real frame rate with Microsoft's open-source PresentMon (MIT), once with Game Mode off and once on, and shows average FPS, 1% lows and hitches side by side. PresentMon only reads Windows' own frame timing events, so nothing is injected into the game and it's safe with anti-cheat. The bundled copy is checked against a pinned SHA-256 before every run.
+- **Restart as administrator.** Tools that need administrator rights (Windows repairs, Optimize drives, restore points, fixing Windows Update downloads, system-wide startup apps, leftovers in Program Files and the FPS meter) now offer a one-click restart with those rights. Windows asks first, Game Mode is put back before the restart, and NEXORA reopens on the same page. The title bar shows when NEXORA has administrator rights.
+- **Create a restore point** in Health, which reports honestly when Windows skips it because one was made in the last 24 hours or System Protection is off.
+- **Weekly care** (off by default). Windows Task Scheduler opens NEXORA once a week at the day and time you pick and starts a Smart scan. Nothing is cleaned until you review the results. Uninstalling NEXORA removes the task.
+- **Ready for code signing.** Releases are signed automatically once signing credentials are added to the repository, so Windows SmartScreen stops warning.
+
+### Changed
+- Admin-only maintenance tasks now stop before running anything when NEXORA lacks the rights, instead of failing part-way.
+- Deep Uninstall warns before you start when an app is installed for all users, so you can restart as administrator and clear every leftover.
+- The launch film is longer and shows Measured FPS, Deep Uninstall and the ongoing care tools. Its full source (animation, score, narration and render script) is in `tools/promo`.
+
 ## [2.3.0] - 2026-12-09
 
 ### Added

@@ -10,17 +10,19 @@
 //! * By default files are moved to a restorable quarantine, not deleted.
 
 pub mod rules;
+pub mod winapp2;
 
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 use walkdir::WalkDir;
 
-pub use rules::{CleanerRule, RiskLevel};
+pub use rules::{CleanerRule, ExcludeSpec, RiskLevel, TargetSpec};
 
 use crate::fsutil::modified_ms;
 use crate::security::{FileFlags, SecurityValidator};
@@ -53,6 +55,8 @@ pub struct ScanCategoryResult {
     /// Up to 2,000 largest files for preview. `file_count` is the true total.
     pub files: Vec<CandidateFile>,
     pub skipped_protected: usize,
+    pub source: String,
+    pub warning: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -83,6 +87,19 @@ pub struct CleanResult {
     pub errors: Vec<String>,
     pub quarantine_id: Option<String>,
     pub quarantined_items: Vec<QuarantinedItemInfo>,
+    /// True when the user pressed Stop; work done before that point stands.
+    pub cancelled: bool,
+}
+
+/// Progress for one category during a clean.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanProgress {
+    pub rule_id: String,
+    pub files_done: usize,
+    pub bytes_done: u64,
+    pub total_files: usize,
+    pub total_bytes: u64,
+    pub finished: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -104,6 +121,8 @@ pub struct ScanSession {
 #[derive(Default)]
 pub struct CleanerService {
     session: Mutex<Option<ScanSession>>,
+    /// Set by the Stop button; cleared at the start of every clean.
+    pub cancel: AtomicBool,
 }
 
 pub struct CleanerEngine;
@@ -134,7 +153,15 @@ impl CleanerEngine {
             let mut size_sum = 0u64;
             let mut skipped_protected = 0usize;
 
-            for root in &rule.target_paths {
+            // Built-in rules walk whole folders with extension/prefix filters;
+            // community rules have precise targets with their own patterns.
+            let specs: Vec<(PathBuf, usize, Option<Vec<String>>)> = if rule.targets.is_empty() {
+                rule.target_paths.iter().map(|p| (p.clone(), MAX_DEPTH, None)).collect()
+            } else {
+                rule.targets.iter().map(|t| (t.root.clone(), if t.recurse { MAX_DEPTH } else { 1 }, Some(t.patterns.clone()))).collect()
+            };
+
+            for (root, depth, patterns) in &specs {
                 let root_meta = match fs::symlink_metadata(root) {
                     Ok(m) => m,
                     Err(_) => continue,
@@ -148,7 +175,7 @@ impl CleanerEngine {
                 }
 
                 let walker = WalkDir::new(root)
-                    .max_depth(MAX_DEPTH)
+                    .max_depth(*depth)
                     .follow_links(false)
                     .into_iter()
                     .filter_entry(|e| {
@@ -174,8 +201,16 @@ impl CleanerEngine {
                     if !meta.is_file() {
                         continue;
                     }
+                    let key = p.to_string_lossy().to_string();
+                    if session_files.contains_key(&key) {
+                        continue; // already claimed by an earlier rule
+                    }
                     let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                    if !rule.matches_file_name(&name) {
+                    let wanted = match patterns {
+                        Some(pats) => pats.iter().any(|pat| winapp2::glob(pat, &name)),
+                        None => rule.matches_file_name(&name),
+                    };
+                    if !wanted || rule.excludes.iter().any(|x| x.matches(p)) {
                         continue;
                     }
                     if !FileFlags::from_metadata(&meta).cleanable()
@@ -197,7 +232,6 @@ impl CleanerEngine {
                         }
                     }
                     let size = meta.len();
-                    let key = p.to_string_lossy().to_string();
                     size_sum += size;
                     session_files.insert(
                         key.clone(),
@@ -225,6 +259,8 @@ impl CleanerEngine {
                 total_size: size_sum,
                 files: all,
                 skipped_protected,
+                source: if rule.source.is_empty() { "builtin".into() } else { rule.source.clone() },
+                warning: rule.warning.clone(),
             });
         }
 
@@ -242,9 +278,23 @@ impl CleanerEngine {
     /// Cleans files that belong to the given session. `rule_ids` selects whole
     /// categories; `file_paths` selects individual files. Unknown paths are refused.
     pub fn clean(session: &ScanSession, rule_ids: &[String], file_paths: &[String], quarantine_root: Option<&Path>) -> CleanResult {
+        Self::clean_with_progress(session, rule_ids, file_paths, quarantine_root, &mut |_| {}, &AtomicBool::new(false))
+    }
+
+    /// Like [`clean`], reporting progress per category and stopping between
+    /// files when `cancel` is set. Files already handled stay handled.
+    pub fn clean_with_progress(
+        session: &ScanSession,
+        rule_ids: &[String],
+        file_paths: &[String],
+        quarantine_root: Option<&Path>,
+        progress: &mut dyn FnMut(&CleanProgress),
+        cancel: &AtomicBool,
+    ) -> CleanResult {
         let mut result = CleanResult::default();
 
         let mut selected: Vec<(&String, &Fingerprint)> = Vec::new();
+        // (sorted below for progress reporting)
         for (path, fp) in &session.files {
             if rule_ids.iter().any(|r| r == &fp.rule_id) {
                 selected.push((path, fp));
@@ -275,7 +325,39 @@ impl CleanerEngine {
 
         let mut canonical_roots: HashMap<PathBuf, Option<PathBuf>> = HashMap::new();
 
+        // Group by category, in the order the user chose them, so progress reads naturally.
+        let order = |id: &str| rule_ids.iter().position(|r| r == id).unwrap_or(usize::MAX);
+        selected.sort_by(|a, b| order(&a.1.rule_id).cmp(&order(&b.1.rule_id)).then_with(|| a.0.cmp(b.0)));
+        let mut per_rule: HashMap<&str, (usize, u64)> = HashMap::new();
+        for (_, fp) in &selected {
+            let e = per_rule.entry(fp.rule_id.as_str()).or_default();
+            e.0 += 1;
+            e.1 += fp.size;
+        }
+        let mut current: Option<String> = None;
+        let mut done = (0usize, 0u64);
+        let mut tick = 0usize;
+
         for (path_str, fp) in selected {
+            if cancel.load(Ordering::Relaxed) {
+                result.cancelled = true;
+                break;
+            }
+            if current.as_deref() != Some(fp.rule_id.as_str()) {
+                if let Some(prev) = current.take() {
+                    let (n, b) = per_rule.get(prev.as_str()).copied().unwrap_or_default();
+                    progress(&CleanProgress { rule_id: prev, files_done: done.0, bytes_done: done.1, total_files: n, total_bytes: b, finished: true });
+                }
+                current = Some(fp.rule_id.clone());
+                done = (0, 0);
+            }
+            done.0 += 1;
+            done.1 += fp.size;
+            tick += 1;
+            if tick.is_multiple_of(150) {
+                let (n, b) = per_rule.get(fp.rule_id.as_str()).copied().unwrap_or_default();
+                progress(&CleanProgress { rule_id: fp.rule_id.clone(), files_done: done.0, bytes_done: done.1, total_files: n, total_bytes: b, finished: false });
+            }
             let p = Path::new(path_str);
             match Self::verify_before_removal(p, fp, &mut canonical_roots) {
                 Verify::Ok => {}
@@ -315,6 +397,11 @@ impl CleanerEngine {
                     Err(_) => result.skipped_files += 1,
                 }
             }
+        }
+
+        if let Some(prev) = current.take() {
+            let (n, b) = per_rule.get(prev.as_str()).copied().unwrap_or_default();
+            progress(&CleanProgress { rule_id: prev, files_done: done.0, bytes_done: done.1, total_files: n, total_bytes: b, finished: !result.cancelled });
         }
 
         if let Some(dir) = &batch_dir {
@@ -412,16 +499,11 @@ mod tests {
         CleanerRule {
             id: "test_rule".into(),
             name: "Test".into(),
-            description: String::new(),
             category: "Test".into(),
-            risk_level: RiskLevel::Low,
             target_paths: vec![root.to_path_buf()],
             extensions: ext.iter().map(|s| s.to_string()).collect(),
-            name_prefixes: vec![],
-            min_age_hours: 0,
             enabled_by_default: true,
-            requires_admin: false,
-            after_effect: String::new(),
+            ..Default::default()
         }
     }
 
@@ -520,6 +602,50 @@ mod tests {
         // Make modified time match is unlikely; either way it must not delete outside.
         let _ = CleanerEngine::clean(&session, &["test_rule".into()], &[], None);
         assert!(outside.path().join("x.tmp").exists());
+    }
+
+    #[test]
+    fn community_style_targets_respect_patterns_depth_and_excludes() {
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("a.log"), b"1");
+        write(&root.path().join("keep.log"), b"1");
+        write(&root.path().join("b.txt"), b"1");
+        write(&root.path().join("sub/c.log"), b"1");
+        let rule = CleanerRule {
+            id: "w2:test".into(),
+            targets: vec![TargetSpec { root: root.path().to_path_buf(), patterns: vec!["*.log".into()], recurse: false }],
+            excludes: vec![ExcludeSpec { root: root.path().to_path_buf(), pattern: Some("keep.*".into()), whole_tree: false }],
+            ..Default::default()
+        };
+        let (s, _) = CleanerEngine::scan(std::slice::from_ref(&rule), &[]);
+        assert_eq!(s.total_files, 1, "only a.log: not recursive, keep.log excluded, b.txt unmatched");
+        let mut deep = rule;
+        deep.targets[0].recurse = true;
+        let (s, _) = CleanerEngine::scan(&[deep], &[]);
+        assert_eq!(s.total_files, 2);
+    }
+
+    #[test]
+    fn progress_is_reported_and_stop_is_honoured() {
+        let root = tempfile::tempdir().unwrap();
+        for i in 0..20 {
+            write(&root.path().join(format!("f{i}.tmp")), b"x");
+        }
+        let (_, session) = CleanerEngine::scan(&[test_rule(root.path(), &[])], &[]);
+        let mut events = Vec::new();
+        let res = CleanerEngine::clean_with_progress(&session, &["test_rule".into()], &[], None, &mut |p| events.push(p.clone()), &AtomicBool::new(false));
+        assert_eq!(res.cleaned_files, 20);
+        assert!(events.last().unwrap().finished);
+        assert_eq!(events.last().unwrap().total_files, 20);
+
+        for i in 0..5 {
+            write(&root.path().join(format!("g{i}.tmp")), b"x");
+        }
+        let (_, session) = CleanerEngine::scan(&[test_rule(root.path(), &[])], &[]);
+        let stop = AtomicBool::new(true);
+        let res = CleanerEngine::clean_with_progress(&session, &["test_rule".into()], &[], None, &mut |_| {}, &stop);
+        assert!(res.cancelled);
+        assert_eq!(res.cleaned_files, 0);
     }
 
     #[test]

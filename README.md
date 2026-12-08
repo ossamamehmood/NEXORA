@@ -4,19 +4,19 @@
 
 <h1 align="center">NEXORA</h1>
 
-<p align="center"><b>Your PC, fast again. Nothing broken.</b><br/>
-A free, open-source PC cleaner and reversible Game Mode for Windows 10 and 11.</p>
+<p align="center"><b>A cleaner PC. Nothing broken.</b><br/>
+A free, open-source PC cleaner, health check and reversible Game Mode for Windows 10 and 11.</p>
 
 <p align="center">
   <a href="https://nexorabeta.vercel.app/download"><b>Download</b></a> ·
   <a href="https://nexorabeta.vercel.app">Website</a> ·
-  <a href="https://nexorabeta.vercel.app/#film">Watch the tour</a> ·
+  <a href="https://nexorabeta.vercel.app/#film">Watch the film</a> ·
   <a href="SECURITY.md">Safety model</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 <p align="center">
-  <img alt="version 2.0.0" src="https://img.shields.io/badge/version-2.0.0-5A5CFF?style=flat-square" />
+  <img alt="version 2.1.0" src="https://img.shields.io/badge/version-2.1.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -24,7 +24,12 @@ A free, open-source PC cleaner and reversible Game Mode for Windows 10 and 11.</
 </p>
 
 <p align="center">
-  <img src="website/media/screens/home.webp" alt="NEXORA Home screen with health checks, live processor load, storage and Game Mode" width="100%" />
+  <a href="https://nexorabeta.vercel.app/#film"><img src="assets/nexora-promo-preview.gif" alt="NEXORA launch film preview. Click to watch the full film with sound." width="100%" /></a>
+  <br/><sub>▶ <a href="https://nexorabeta.vercel.app/#film">Watch the full film with sound</a> · <a href="website/media/nexora-promo.mp4">Download the MP4</a></sub>
+</p>
+
+<p align="center">
+  <img src="website/media/screens/care.webp" alt="NEXORA Smart Care results: cleanup, protection, performance, app updates and clutter tiles with a Run button" width="100%" />
 </p>
 
 ---
@@ -33,6 +38,7 @@ A free, open-source PC cleaner and reversible Game Mode for Windows 10 and 11.</
 
 Most PC cleaners ask you to trust one big button. NEXORA shows its work.
 
+- **One scan, one button.** Smart Care checks junk, Windows Security, memory, app updates and old installers together. Nothing changes until you press Run, and you can stop at any time.
 - **See every file before anything moves.** Scans are read-only. You review each category, its files and what happens after cleaning.
 - **Undo anything for 14 days.** Cleaned files go to a quarantine you can restore from, and a restore never overwrites a newer file.
 - **Game Mode that cleans up after itself.** Every tweak is journaled before it happens and undone when your game closes, when NEXORA closes, or on the next start after a crash.
@@ -43,13 +49,15 @@ Most PC cleaners ask you to trust one big button. NEXORA shows its work.
 
 | | |
 |---|---|
-| **Cleaner** | 27 built-in rules: Windows temp and update leftovers, thumbnail cache, crash dumps and error reports, every Chrome, Edge, Brave, Vivaldi and Firefox profile cache, Discord, Slack, Teams, VS Code, Steam and Epic web caches, GPU shader caches (opt-in) and developer caches (opt-in). |
-| **Game Mode** | Balanced, Performance and Maximum presets. Auto start for 36 known games and anything in Steam, Epic, Xbox, GOG, Riot, EA, Ubisoft, Rockstar or Battle.net folders. |
-| **Apps** | App updates through Microsoft's `winget`, and the app's own uninstaller one click away. |
-| **Storage** | Largest files and file types in any folder, and a SHA-256 duplicate finder that sends extra copies to the Recycle Bin and always keeps one. |
+| **Smart Care** | One read-only scan across Cleanup, Protection, Performance, Applications and My Clutter. Tick what to run, watch live progress, stop whenever you like. |
+| **Cleanup** | 27 built-in rules: Windows temp and update leftovers, thumbnail cache, crash dumps and error reports, every Chrome, Edge, Brave, Vivaldi and Firefox profile cache, Discord, Slack, Teams, VS Code, Steam and Epic web caches, GPU shader caches (opt-in) and developer caches (opt-in). Plus 4,000+ optional community rules from [Winapp2](https://github.com/MoscaDotTo/Winapp2), never ticked for you. |
+| **Protection** | Reads Microsoft Defender and any other antivirus from Windows Security, and starts Defender's own quick scan. Never changes security settings. |
 | **Performance** | Live processes (protected Windows processes can't be ended) and startup apps from every location, switched off the same way Task Manager does it. |
-| **Maintenance** | Measured health checks plus fixes: flush DNS, empty Recycle Bin, clear clipboard, free idle memory, refresh icon cache, ARP, DISM and Winsock (labelled when they need admin or a restart). |
-| **History** | Quarantine with restore and delete, plus a log of every clean-up. |
+| **Game Mode** | Balanced, Performance and Maximum presets. Auto start for 36 known games and anything in Steam, Epic, Xbox, GOG, Riot, EA, Ubisoft, Rockstar or Battle.net folders. |
+| **Applications** | App updates through Microsoft's `winget`, and the app's own uninstaller one click away. |
+| **My Clutter** | Old installers in Downloads, largest files and file types in any folder, and a SHA-256 duplicate finder. Everything you tick goes to the Recycle Bin, and one copy of every file is always kept. |
+| **Health** | Measured checks with recommendations, plus fixes: flush DNS, empty Recycle Bin, clear clipboard, free idle memory, refresh icon cache, ARP, DISM and Winsock (labelled when they need admin or a restart). |
+| **History** | Totals, quarantine with restore and delete, and a log of every clean-up. |
 
 ## Game Mode in detail
 
@@ -75,6 +83,7 @@ The full rules are in [SECURITY.md](SECURITY.md). In short:
 3. System, program and personal locations are worked out from Windows itself, on any drive.
 4. Symlinks, junctions and OneDrive cloud-only files are never followed or downloaded.
 5. Browser logins, cookies, password vaults, mail archives, keys and virtual disks are blocked everywhere.
+6. Community rules are off by default, never pre-selected, can't target personal folders or whole drives, and ignore registry entries.
 
 These rules are covered by Rust tests that run on Windows for every change, including real junction, locked-file and `%SystemRoot%` tests.
 
@@ -110,6 +119,10 @@ We studied CCleaner, Microsoft PC Manager, Razer Cortex and open-source projects
 ## Contributing
 
 Issues and pull requests are welcome. Please run `npm run typecheck`, `npm test` and `cargo clippy --workspace --all-targets -- -D warnings` before opening a PR, and add a test for any change to cleaning or Game Mode rules. Security reports go through the [private advisory form](https://github.com/ossamamehmood/NEXORA/security/advisories/new).
+
+## Credits
+
+Optional community cleaning rules come from [Winapp2](https://github.com/MoscaDotTo/Winapp2) (CC BY-SA 4.0). The Winapp2 handling was informed by [FluentCleaner](https://github.com/builtbybel/fluentcleaner) (MIT). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License
 

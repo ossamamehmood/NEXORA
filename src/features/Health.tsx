@@ -1,12 +1,24 @@
 import { useEffect, useState } from 'react';
-import { Check, RefreshCcw, RotateCcw, ShieldAlert, TriangleAlert, Wrench } from 'lucide-react';
+import { ArrowRight, Check, RefreshCcw, RotateCcw, ShieldAlert, TriangleAlert, Wrench } from 'lucide-react';
 import { api } from '../services/api';
-import { useAction } from '../lib/app-state';
+import { useAction, useApp } from '../lib/app-state';
 import { cx } from '../lib/format';
-import { Chip, ConfirmButton, Dot, PageHeader, SectionTitle, SkeletonRows, Spinner } from '../components/ui';
-import type { DiagnosticCheckResult, MaintenanceTask } from '../types';
+import { Chip, ConfirmButton, Dot, Ring, SectionTitle, SkeletonRows, Spinner } from '../components/ui';
+import { Emblem, type Module } from '../components/Emblem';
+import type { DiagnosticCheckResult, MaintenanceTask, Section, SystemOverview } from '../types';
 
-export function MaintenanceView() {
+/** Where each kind of warning gets fixed. */
+const FIX: Record<string, { section: Section; module: Module; label: string }> = {
+  Storage: { section: 'cleaner', module: 'clean', label: 'Free up space' },
+  Performance: { section: 'performance', module: 'perf', label: 'Review startup apps' },
+  Memory: { section: 'performance', module: 'perf', label: 'See what uses memory' },
+  Updates: { section: 'apps', module: 'apps', label: 'Check updates' },
+  System: { section: 'health', module: 'health', label: 'Restart when convenient' },
+};
+
+export function HealthView() {
+  const { go } = useApp();
+  const [overview, setOverview] = useState<SystemOverview | null>(null);
   const [checks, setChecks] = useState<DiagnosticCheckResult[] | null>(null);
   const [tasks, setTasks] = useState<MaintenanceTask[]>([]);
   const [done, setDone] = useState<Record<string, string>>({});
@@ -18,19 +30,60 @@ export function MaintenanceView() {
   useEffect(() => {
     refresh();
     api.tasks().then(setTasks).catch(() => undefined);
+    api.overview().then(setOverview).catch(() => undefined);
   }, []);
   const exec = async (t: MaintenanceTask) => {
     const r = await run(t.id, () => api.runTask(t.id));
     if (r) setDone((d) => ({ ...d, [t.id]: r.message }));
     if (r && !r.success) setDone((d) => ({ ...d, [t.id]: `⚠ ${r.message}` }));
   };
+  const warnings = checks?.filter((c) => c.status === 'Warning') ?? [];
+  const score = checks && checks.length ? ((checks.length - warnings.length) / checks.length) * 100 : 0;
   return (
     <div className="animate-fade-up space-y-6">
-      <PageHeader eyebrow="Maintenance" title="Health checks and quick fixes" description="Every check is measured on this PC. Every fix runs the official Windows tool, and says up front if it needs administrator rights or can't be undone.">
-        <button className="btn-ghost" onClick={refresh}>
+      <section className="panel !rounded-3xl relative overflow-hidden p-7 flex items-center gap-8">
+        <div className="absolute -left-20 -top-24 size-80 rounded-full blur-3xl opacity-40" style={{ background: 'radial-gradient(circle, #3be6f7, transparent 65%)' }} aria-hidden />
+        <div className="relative">
+          <Ring value={score} size={156} stroke={10} tone={warnings.length ? 'warn' : 'mint'}>
+            <Emblem module="health" size={64} />
+          </Ring>
+        </div>
+        <div className="relative flex-1 min-w-0">
+          <div className="eyebrow mb-2">{overview ? `${overview.computer_name} · ${overview.os_name} ${overview.os_version}` : 'Reading your PC'}</div>
+          <h1 className="font-display text-[32px] leading-[1.08] tracking-[-0.02em] font-semibold">
+            {!checks ? 'Checking your PC…' : warnings.length === 0 ? 'Your PC is in good shape.' : warnings.length === 1 ? '1 thing could use a look.' : `${warnings.length} things could use a look.`}
+          </h1>
+          <p className="text-ink-2 mt-2">{checks ? `${checks.length - warnings.length} of ${checks.length} checks passed. Every check is measured on this PC, not guessed.` : 'This takes a second.'}</p>
+        </div>
+        <button className="btn-ghost relative self-start" onClick={refresh}>
           <RefreshCcw className="size-4" /> Recheck
         </button>
-      </PageHeader>
+      </section>
+
+      {warnings.length > 0 && (
+        <section>
+          <SectionTitle>Recommendations</SectionTitle>
+          <div className="grid grid-cols-2 gap-4">
+            {warnings.map((w) => {
+              const f = FIX[w.category] ?? FIX.System;
+              return (
+                <div key={w.id} className="panel !rounded-2xl p-5 flex gap-4 items-start">
+                  <Emblem module={f.module} size={44} />
+                  <div className="flex-1 min-w-0">
+                    <div className="font-medium">{w.title}</div>
+                    <p className="text-[13px] text-ink-2 mt-1">{w.details}</p>
+                    {f.section !== 'health' && (
+                      <button className="btn-ghost btn-sm mt-3" onClick={() => go(f.section)}>
+                        {f.label} <ArrowRight className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <section>
         <SectionTitle>Health checks</SectionTitle>

@@ -30,7 +30,7 @@ export function AppsView() {
 
   return (
     <div className="animate-fade-up">
-      <PageHeader eyebrow="Apps" title="Keep apps current, remove what you don't use" description="Updates come from winget, Microsoft's official package manager. Uninstalling opens the app's own uninstaller.">
+      <PageHeader module="apps" eyebrow="Applications" title="Keep apps current, remove what you don't use" description="Updates come from winget, Microsoft's official package manager. Uninstalling opens the app's own uninstaller.">
         <Tabs value={tab} onChange={setTab} items={[{ id: 'updates', label: 'Updates', count: updates?.length }, { id: 'installed', label: 'Installed' }]} />
       </PageHeader>
       {tab === 'updates' ? <Updates updates={updates} checking={checking} err={err} onCheck={check} onDone={(id) => setUpdates((u) => u?.filter((x) => x.id !== id) ?? null)} /> : <Installed />}

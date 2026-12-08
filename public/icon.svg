@@ -1,52 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <!-- Background Gradient -->
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#08090D"/>
-      <stop offset="100%" stop-color="#11131A"/>
+    <linearGradient id="nx-base" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#170834"/>
+      <stop offset="0.55" stop-color="#3B158F"/>
+      <stop offset="1" stop-color="#6A26E0"/>
     </linearGradient>
-    
-    <!-- Accent Brand Gradient -->
-    <linearGradient id="brandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#02FEDC"/>
-      <stop offset="50%" stop-color="#5A5CFF"/>
-      <stop offset="100%" stop-color="#F502FD"/>
+    <radialGradient id="nx-pink" cx="0.18" cy="0.12" r="0.75">
+      <stop offset="0" stop-color="#FF5FC6" stop-opacity="0.95"/>
+      <stop offset="0.6" stop-color="#FF5FC6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nx-cyan" cx="0.92" cy="0.95" r="0.7">
+      <stop offset="0" stop-color="#3BE6F7" stop-opacity="0.9"/>
+      <stop offset="0.65" stop-color="#3BE6F7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="nx-gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
-    
-    <!-- Core Glow Filter -->
-    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="12" result="blur" />
-      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    <linearGradient id="nx-glyph" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E6DBFF"/>
+    </linearGradient>
+    <filter id="nx-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="10" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
-
-    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#171A23"/>
-      <stop offset="100%" stop-color="#0D0F15"/>
-    </linearGradient>
+    <clipPath id="nx-clip"><rect x="16" y="16" width="480" height="480" rx="118"/></clipPath>
   </defs>
-
-  <!-- Base App Icon Rounded Container -->
-  <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
-  <rect width="504" height="504" x="4" y="4" rx="108" fill="none" stroke="#1E2230" stroke-width="3"/>
-
-  <!-- Futuristic Geometric Shield / Hexagon -->
-  <path d="M 256,68 L 406,144 L 406,306 C 406,380 342,434 256,456 C 170,434 106,380 106,306 L 106,144 Z" 
-        fill="url(#shieldGrad)" 
-        stroke="url(#brandGrad)" 
-        stroke-width="5"
-        filter="url(#glow)"/>
-
-  <!-- Stylized "N" Core Energy Symbol -->
-  <!-- Left Pillar -->
-  <path d="M 184,176 L 220,176 L 220,336 L 184,336 Z" fill="#02FEDC" />
-  
-  <!-- Right Pillar -->
-  <path d="M 292,176 L 328,176 L 328,336 L 292,336 Z" fill="#F502FD" />
-
-  <!-- Dynamic Diagonal Connector with Electric Mint to Magenta Transition -->
-  <path d="M 184,176 L 230,176 L 328,336 L 282,336 Z" fill="url(#brandGrad)" />
-
-  <!-- Center Core Orbit Ring / Pulse -->
-  <circle cx="256" cy="256" r="28" fill="none" stroke="#FFFFFF" stroke-width="4" opacity="0.9" filter="url(#glow)"/>
-  <circle cx="256" cy="256" r="10" fill="#02FEDC"/>
+  <g clip-path="url(#nx-clip)">
+    <rect x="16" y="16" width="480" height="480" fill="url(#nx-base)"/>
+    <rect x="16" y="16" width="480" height="480" fill="url(#nx-pink)"/>
+    <rect x="16" y="16" width="480" height="480" fill="url(#nx-cyan)"/>
+    <ellipse cx="256" cy="66" rx="300" ry="150" fill="url(#nx-gloss)"/>
+  </g>
+  <rect x="17.5" y="17.5" width="477" height="477" rx="116.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="3"/>
+  <path d="M168 352V172L344 352V172" fill="none" stroke="url(#nx-glyph)" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" filter="url(#nx-glow)"/>
+  <path d="M398 104 L408 132 L436 142 L408 152 L398 180 L388 152 L360 142 L388 132 Z" fill="#FFFFFF" filter="url(#nx-glow)"/>
 </svg>

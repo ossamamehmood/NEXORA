@@ -2,6 +2,35 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.1.0] - 2026-12-08
+
+A new look and one-button care, with every safety rule from 2.0 kept.
+
+### Added
+- **Smart Care.** One read-only scan across Cleanup, Protection, Performance, Applications and My Clutter. Results come back as tiles you can tick, a Run button does the rest, and a Stop button halts it at any point.
+- **Live cleaning progress** per category, with Stop. Anything not yet cleaned is left untouched.
+- **Protection.** Reads Microsoft Defender and other antivirus status from Windows Security, and starts Defender's own quick scan.
+- **My Clutter.** Old installers and archives in Downloads (over 5 MB, older than two weeks) next to large files and duplicates. Ticked files go to the Recycle Bin.
+- **Health.** A device health ring, recommendations that link to the right fix, and the maintenance tasks in one place.
+- **Community cleaning rules** from Winapp2 (4,068 entries, CC BY-SA 4.0). Off by default, never pre-selected, warnings shown, personal folders and broad roots filtered out, registry entries ignored.
+- **First-run welcome** with the three safety promises, theme choice, Lite interface and community rules opt-in.
+- History totals: space freed, files cleaned, clean-ups and what can still be restored.
+- New website with light and dark themes, scroll animation and a launch film.
+
+### Changed
+- New brand: aurora logo, Bricolage Grotesque and Onest type, glass surfaces and a glowing icon per module.
+- Custom Windows title bar.
+- Themes are now Aurora and Midnight. Midnight and the Lite interface drop blur for older PCs.
+- Navigation renamed: Home is Smart Care, Cleaner is Cleanup, Storage is My Clutter, Maintenance is Health.
+
+### Fixed
+- Duplicates: a copy only counts as the one kept if it is still on disk, so deleting the kept copy outside NEXORA can no longer leave a group with none.
+- My Clutter: a file is only recycled if its size and modified time match the scan, repeated paths are ignored, and one request is capped at 5,000 files.
+- Smart Care now says when cleaning will be permanent because restorable copies are off.
+
+### Removed
+- Light and System themes, replaced by Aurora and Midnight.
+
 ## [2.0.0] - 2026-12-08
 
 A ground-up rebuild focused on safety, gaming performance and low-end PCs.

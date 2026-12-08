@@ -27,12 +27,16 @@ pub struct AppSettings {
     /// Game Mode preset remembered between sessions.
     pub game_preset: String,
     pub reduce_motion: bool,
+    /// First-run welcome has been completed.
+    pub onboarded: bool,
+    /// Show community (Winapp2) rules in the Cleaner. Each rule is still off until ticked.
+    pub community_rules: bool,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            theme: "dark".into(),
+            theme: "aurora".into(),
             quarantine_enabled: true,
             keep_quarantine_days: 14,
             auto_check_updates: false,
@@ -41,6 +45,8 @@ impl Default for AppSettings {
             auto_game_mode: false,
             game_preset: "Performance".into(),
             reduce_motion: false,
+            onboarded: false,
+            community_rules: false,
         }
     }
 }
@@ -48,8 +54,9 @@ impl Default for AppSettings {
 impl AppSettings {
     /// Clamps values coming from the UI to safe ranges.
     pub fn sanitized(mut self) -> Self {
-        if !["dark", "light", "system"].contains(&self.theme.as_str()) {
-            self.theme = "dark".into();
+        // 2.1 themes. Older values map to Aurora.
+        if !["aurora", "midnight"].contains(&self.theme.as_str()) {
+            self.theme = "aurora".into();
         }
         self.keep_quarantine_days = self.keep_quarantine_days.clamp(1, 90);
         self.telemetry_enabled = false;
@@ -439,7 +446,7 @@ mod tests {
         let s = reopened.get_settings();
         assert_eq!(s.keep_quarantine_days, 90);
         assert!(!s.telemetry_enabled);
-        assert_eq!(s.theme, "dark");
+        assert_eq!(s.theme, "aurora");
     }
 
     #[test]
@@ -448,7 +455,8 @@ mod tests {
         let p = d.path().join("store.json");
         fs::write(&p, r#"{"settings":{"theme":"light","quarantine_enabled":true,"keep_quarantine_days":14,"auto_check_updates":false,"telemetry_enabled":false},"scan_history":[],"clean_history":[],"quarantine_records":[],"exclusions":["C:\\x"]}"#).unwrap();
         let db = AppDatabase::open(&p, &d.path().join("Q"));
-        assert_eq!(db.get_settings().theme, "light");
+        assert_eq!(db.get_settings().theme, "aurora", "1.x/2.0 themes map to Aurora");
+        assert!(!db.get_settings().onboarded);
         assert_eq!(db.get_exclusions().len(), 1);
     }
 }

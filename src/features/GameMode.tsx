@@ -48,6 +48,7 @@ export function GameModeView() {
   return (
     <div className="animate-fade-up space-y-5">
       <PageHeader
+        module="game"
         eyebrow="Game Mode"
         title="More frames, nothing broken"
         description="Every change is written to a recovery journal first and undone automatically when your game closes, when NEXORA closes, or on the next start after a crash."

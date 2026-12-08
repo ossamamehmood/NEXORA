@@ -33,6 +33,27 @@ run on Windows for every change.
   archives, keys, VPN profiles, virtual disks, `.ssh` and `.git` are blocked.
 - UNC paths, device paths, alternate data streams and `..` are refused.
 - Files are quarantined by default; restore never overwrites an existing file.
+- Cleaning can be stopped at any time. Files not yet processed are left untouched.
+
+### Community rules (Winapp2)
+
+- Off by default. When on, every community rule starts unticked and shows its
+  source and any warning from the Winapp2 database.
+- Only file entries are used. Registry entries are ignored.
+- Paths are expanded from a fixed list of variables. Unknown variables,
+  `%Documents%`, `%Pictures%` and similar, personal-folder segments outside
+  AppData, and broad roots (a drive, the profile, AppData, Program Files,
+  Windows) are dropped before a rule is built.
+- Every file a community rule finds still passes the same validator,
+  scan-session allowlist and pre-removal checks as built-in rules.
+
+### Protection and clutter
+
+- Protection only reads Windows Security status and starts `MpCmdRun.exe -Scan -ScanType 1`.
+  It never turns protection off or edits security settings.
+- Old installers are only listed from your Downloads folder and only move to the
+  Recycle Bin after you tick them. Each file is re-checked (same file, same size)
+  before it moves.
 
 ### Game Mode
 

@@ -3,31 +3,34 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>NEXORA: Safe PC Cleaner and Game Mode for Windows 10 and 11</title>
-<meta name="description" content="Free, open-source PC cleaner and Game Mode for Windows. See every file before it's removed, restore anything for 14 days, and boost games with changes that undo themselves. No account, no telemetry." />
+<title>NEXORA: Free PC Cleaner, Smart Care and Game Mode for Windows 10 and 11</title>
+<meta name="description" content="Free, open-source PC cleaner for Windows 10 and 11. One Smart Care scan for junk, protection, memory, app updates and clutter. See every file first, restore anything for 14 days, and boost games with a Game Mode that undoes itself." />
 <link rel="canonical" href="https://nexorabeta.vercel.app/" />
-<meta name="theme-color" content="#05060a" />
+<meta name="theme-color" content="#140a2a" />
 <link rel="icon" href="/icon.svg" type="image/svg+xml" />
 <meta property="og:type" content="website" />
-<meta property="og:title" content="NEXORA: your PC, fast again. Nothing broken." />
-<meta property="og:description" content="Safe junk cleaning with a restore button, and a Game Mode that undoes itself. Free and open source for Windows 10 and 11." />
-<meta property="og:image" content="https://nexorabeta.vercel.app/media/nexora-film-poster.jpg" />
+<meta property="og:title" content="NEXORA: a cleaner PC, nothing broken." />
+<meta property="og:description" content="One scan for junk, protection, performance, updates and clutter. Free and open source for Windows 10 and 11." />
+<meta property="og:image" content="https://nexorabeta.vercel.app/media/nexora-promo-poster.jpg" />
 <meta property="og:url" content="https://nexorabeta.vercel.app/" />
 <meta name="twitter:card" content="summary_large_image" />
-<link rel="preload" href="/fonts/unbounded-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-<link rel="preload" href="/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+<script src="/theme.js"></script>
 <link rel="stylesheet" href="/site.css" />
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"NEXORA","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","softwareVersion":"2.0.0","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","downloadUrl":"https://nexorabeta.vercel.app/download","url":"https://nexorabeta.vercel.app/","author":{"@type":"Person","name":"Ossama Mehmood","url":"https://ossamamehmood.com"},"description":"Free, open-source PC cleaner, storage tools and reversible Game Mode for Windows."}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"NEXORA","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","softwareVersion":"2.1.0","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","downloadUrl":"https://nexorabeta.vercel.app/download","url":"https://nexorabeta.vercel.app/","author":{"@type":"Person","name":"Ossama Mehmood","url":"https://ossamamehmood.com"},"description":"Free, open-source PC cleaner with Smart Care, Windows Security status, clutter finder and a reversible Game Mode for Windows."}
 </script>
 </head>
 <body>
 <!--NAV--><a class="skip" href="#main">Skip to content</a>
+<div class="progress" aria-hidden="true"></div><div class="sky" aria-hidden="true"><i></i><i></i><i></i></div><div class="grain" aria-hidden="true"></div>
 <header class="nav" id="nav"><div class="wrap">
-  <a class="logo" href="/" aria-label="NEXORA home"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#02FEDC"/><stop offset=".52" stop-color="#5A5CFF"/><stop offset="1" stop-color="#F502FD"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="8" fill="#0f1119" stroke="url(#lg)" stroke-width="1.5"/><path d="M10 22V10l12 12V10" fill="none" stroke="url(#lg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>NEXORA</a>
+  <a class="logo" href="/" aria-label="NEXORA home"><img src="/icon.svg" width="28" height="28" alt="" />NEXORA</a>
   <nav class="nav-links" aria-label="Main">
-    <a href="/#features">Features</a><a href="/#game-mode">Game Mode</a><a href="/#safety">Safety</a><a href="/#faq">FAQ</a><a href="https://github.com/ossamamehmood/NEXORA" rel="noopener">GitHub</a>
+    <a href="/#how">Smart Care</a><a href="/#features">Features</a><a href="/#game-mode">Game Mode</a><a href="/#safety">Safety</a><a href="/#faq">FAQ</a><a href="https://github.com/ossamamehmood/NEXORA" rel="noopener">GitHub</a>
   </nav>
+  <button class="theme-btn" id="theme" type="button" aria-label="Switch theme"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
   <a class="btn btn-brand" href="/download">Download free</a>
   <button class="menu-btn" id="menu" aria-label="Open menu" aria-expanded="false">☰</button>
 </div></header><!--/NAV-->
@@ -36,75 +39,88 @@
   <section class="hero">
     <div class="wrap">
       <div>
-        <div class="eyebrow rise" style="animation-delay:.05s">NEXORA 2.0 · free for Windows 10 and 11</div>
-        <h1 class="display rise" style="margin-top:22px;animation-delay:.12s">Your PC, fast again. <span class="brand-text">Nothing broken.</span></h1>
-        <p class="lead rise" style="animation-delay:.24s">NEXORA clears junk from caches and temp folders, shows you every file before anything moves, and keeps a copy you can restore for 14 days. Game Mode tunes Windows while you play and puts everything back when you stop.</p>
-        <div class="ctas rise" style="animation-delay:.34s">
+        <img class="hero-mark rise" src="/icon.svg" width="104" height="104" alt="" />
+        <div class="eyebrow rise" style="animation-delay:.1s">Free for Windows 10 and 11</div>
+        <h1 class="display" data-split style="margin-top:22px"><span>A cleaner PC.</span> <span class="brand-text">Nothing broken.</span></h1>
+        <p class="lead rise" style="animation-delay:.55s">One Smart Care scan checks junk, Windows Security, memory, app updates and old installers. You see every file before anything moves, and everything cleaned can be restored for 14 days.</p>
+        <div class="ctas rise" style="animation-delay:.7s">
           <a class="btn btn-brand" href="/download"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg>Download for Windows</a>
-          <a class="btn btn-ghost" href="#film">Watch the 29-second tour</a>
+          <a class="btn btn-ghost" href="#film">Watch the film</a>
         </div>
-        <div class="assure rise" style="animation-delay:.44s"><span>No account</span><span>No telemetry</span><span>No background service</span><span>MIT open source</span></div>
+        <div class="assure rise" style="animation-delay:.85s"><span>No account</span><span>No telemetry</span><span>No background service</span><span>MIT open source</span></div>
       </div>
-      <div class="stage rise" style="animation-delay:.3s">
+      <div class="stage rise" style="animation-delay:.5s">
         <div class="aura" aria-hidden="true"></div>
         <div class="window">
-          <img src="/media/screens/home.webp" width="1600" height="1000" alt="NEXORA Home screen showing 6 of 7 health checks passing, live processor load, storage per drive and Game Mode status" fetchpriority="high" />
+          <img src="/media/screens/care.webp" width="1600" height="1000" alt="NEXORA Smart Care results: 8 GB of junk, protected by Microsoft Defender, 2 performance tasks, 3 app updates and 3.9 GB of old installers, with a Run button" fetchpriority="high" />
           <div class="scan" aria-hidden="true"></div>
+        </div>
+        <div class="orbit" aria-hidden="true">
+          <img src="/media/gems/clean.svg" alt="" style="left:-3%;top:18%;--d:260;--del:-1s" />
+          <img src="/media/gems/protect.svg" alt="" style="right:-3%;top:10%;--d:180;--del:-3s" />
+          <img src="/media/gems/game.svg" alt="" style="right:-2%;top:62%;--d:340;--del:-2s" />
+          <img src="/media/gems/clutter.svg" alt="" style="left:-2%;top:70%;--d:220;--del:-4s" />
         </div>
       </div>
     </div>
   </section>
 
+  <div class="marquee" aria-label="Highlights"><div class="track"><span class="pill"><img src="/media/gems/care.svg" width="30" height="30" alt="" />One scan for everything</span><span class="pill"><img src="/media/gems/clean.svg" width="30" height="30" alt="" />Every file shown first</span><span class="pill"><img src="/media/gems/history.svg" width="30" height="30" alt="" />14-day restore</span><span class="pill"><img src="/media/gems/protect.svg" width="30" height="30" alt="" />Windows Security status</span><span class="pill"><img src="/media/gems/game.svg" width="30" height="30" alt="" />Game Mode that undoes itself</span><span class="pill"><img src="/media/gems/clutter.svg" width="30" height="30" alt="" />Old installers and duplicates</span><span class="pill"><img src="/media/gems/apps.svg" width="30" height="30" alt="" />App updates with winget</span><span class="pill"><img src="/media/gems/health.svg" width="30" height="30" alt="" />Measured health checks</span><span class="pill"><img src="/media/gems/perf.svg" width="30" height="30" alt="" />Startup apps, switched off safely</span><span class="pill"><img src="/media/gems/care.svg" width="30" height="30" alt="" />One scan for everything</span><span class="pill"><img src="/media/gems/clean.svg" width="30" height="30" alt="" />Every file shown first</span><span class="pill"><img src="/media/gems/history.svg" width="30" height="30" alt="" />14-day restore</span><span class="pill"><img src="/media/gems/protect.svg" width="30" height="30" alt="" />Windows Security status</span><span class="pill"><img src="/media/gems/game.svg" width="30" height="30" alt="" />Game Mode that undoes itself</span><span class="pill"><img src="/media/gems/clutter.svg" width="30" height="30" alt="" />Old installers and duplicates</span><span class="pill"><img src="/media/gems/apps.svg" width="30" height="30" alt="" />App updates with winget</span><span class="pill"><img src="/media/gems/health.svg" width="30" height="30" alt="" />Measured health checks</span><span class="pill"><img src="/media/gems/perf.svg" width="30" height="30" alt="" />Startup apps, switched off safely</span></div></div>
+
   <section class="film" id="film">
-    <div class="wrap reveal">
-      <div class="film-card">
-        <video muted loop playsinline preload="metadata" poster="/media/nexora-film-poster.jpg" aria-label="NEXORA product tour: scanning junk, reviewing files, restoring from quarantine and turning on Game Mode">
-          <source src="/media/nexora-film.webm" type="video/webm" />
-          <source src="/media/nexora-film.mp4" type="video/mp4" />
-        </video>
+    <div class="wrap">
+      <div class="head center reveal" style="margin-bottom:36px">
+        <div class="eyebrow">The film</div>
+        <h2 class="display"><span class="line-mask"><span>See it in motion.</span></span><span class="line-mask"><span class="brand-text">Turn the sound on.</span></span></h2>
       </div>
-      <div class="film-bar">
-        <span>The tour, filmed from the real app. 0:29, no sound.</span>
-        <button class="film-toggle" id="film-toggle" type="button">▶ Play</button>
+      <div class="film-card reveal">
+        <video playsinline preload="metadata" poster="/media/nexora-promo-poster.jpg" aria-label="NEXORA launch film with voiceover">
+          <source src="/media/nexora-promo.webm" type="video/webm" />
+          <source src="/media/nexora-promo.mp4" type="video/mp4" />
+        </video>
+        <button class="play" type="button" aria-label="Play video"><svg class="i-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><svg class="i-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg></button>
       </div>
     </div>
   </section>
 
   <section class="facts" aria-label="Product facts">
-    <div class="wrap reveal">
-      <div class="fact"><b><span data-count="27">27</span></b><span>cleaning rules for Windows, browsers, games and dev tools</span></div>
-      <div class="fact"><b><span data-count="36">36</span></b><span>games recognised by name, plus anything in Steam, Epic, Xbox, GOG, Riot, EA and Ubisoft folders</span></div>
-      <div class="fact"><b><span data-count="14">14</span> days</b><span>to restore any file you cleaned, by default</span></div>
-      <div class="fact"><b>0</b><span>network calls, accounts or background services</span></div>
+    <div class="wrap" data-stagger>
+      <div class="fact reveal"><b><span data-count="27">27</span></b><span>built-in cleaning rules for Windows, browsers, games and dev tools</span></div>
+      <div class="fact reveal"><b><span data-count="4000">4,000</span>+</b><span>optional community rules, never ticked for you</span></div>
+      <div class="fact reveal"><b><span data-count="14">14</span> days</b><span>to restore anything you cleaned, by default</span></div>
+      <div class="fact reveal"><b>0</b><span>accounts, trackers or background services</span></div>
     </div>
   </section>
 
   <section class="block" id="how">
     <div class="wrap">
       <div class="head reveal">
-        <div class="eyebrow">How cleaning works</div>
-        <h2 class="display">Look first. Clean second. <span class="brand-text">Undo anytime.</span></h2>
-        <p>Most cleaners ask you to trust a single button. NEXORA shows its work at every step.</p>
+        <div class="eyebrow">How Smart Care works</div>
+        <h2 class="display"><span class="line-mask"><span>Scan. Review.</span></span><span class="line-mask"><span class="brand-text">Run, or stop.</span></span></h2>
+        <p>Most cleaners ask you to trust a single button. NEXORA gives you one, and shows its work behind it.</p>
       </div>
-      <div class="steps">
-        <div class="step reveal">
-          <div class="n">01 · SCAN</div>
-          <h3>Read-only scan</h3>
-          <p>NEXORA reads sizes and dates in known cache and temp folders. Nothing changes while it looks.</p>
-          <div class="shot" style="--w:150%;--x:-16%;--y:-14%"><img src="/media/screens/cleaner.webp" loading="lazy" alt="Cleaner results grouped into System, Browsers, Applications and Gaming with sizes" /></div>
+      <div class="story">
+        <div class="story-steps">
+          <div class="story-step"><div class="n">01 · SCAN</div><h3>One read-only look at everything.</h3><p>Junk, protection, memory, updates and clutter are checked together. Nothing changes while it looks.</p></div>
+          <div class="story-step"><div class="n">02 · REVIEW</div><h3>Tick what runs.</h3><p>Each tile says what it found and what will happen. App updates stay off by default, and clutter is always yours to review.</p></div>
+          <div class="story-step"><div class="n">03 · RUN</div><h3>Watch it work. Stop it anytime.</h3><p>Progress shows for every category. Press Stop and the rest stays untouched.</p></div>
+          <div class="story-step"><div class="n">04 · RESTORE</div><h3>Changed your mind? Bring it back.</h3><p>Cleaned files wait in quarantine. Restore puts one back exactly where it was, and never overwrites a newer file.</p></div>
         </div>
-        <div class="step reveal">
-          <div class="n">02 · REVIEW</div>
-          <h3>Every file, in plain words</h3>
-          <p>Open any category to see the exact files and what happens after cleaning. Risky caches stay unticked.</p>
-          <div class="shot" style="--w:230%;--x:-17%;--y:-22%"><img src="/media/screens/cleaner.webp" loading="lazy" alt="Expanded category showing file paths and an After cleaning explanation" /></div>
+        <div class="story-screen" aria-hidden="true">
+          <div class="frame">
+            <img src="/media/screens/welcome.webp" alt="" loading="lazy" />
+            <img src="/media/screens/care.webp" alt="" loading="lazy" />
+            <img src="/media/screens/care-running.webp" alt="" loading="lazy" />
+            <img src="/media/screens/history.webp" alt="" loading="lazy" />
+          </div>
+          <div class="dots"><i></i><i></i><i></i><i></i></div>
         </div>
-        <div class="step reveal">
-          <div class="n">03 · RESTORE</div>
-          <h3>A safety net that works</h3>
-          <p>Cleaned files wait in quarantine. Restore puts one back exactly where it was, and never overwrites a newer file.</p>
-          <div class="shot" style="--w:160%;--x:-16%;--y:-12%"><img src="/media/screens/history.webp" loading="lazy" alt="Quarantine list with Restore and Delete buttons" /></div>
-        </div>
+      </div>
+      <div class="story-mobile">
+        <div class="step"><div class="n">01 · SCAN</div><h3>One read-only look.</h3><p>Junk, protection, memory, updates and clutter, checked together.</p><img src="/media/screens/welcome.webp" alt="Smart Care welcome screen with a Scan button" loading="lazy" /></div>
+        <div class="step"><div class="n">02 · REVIEW</div><h3>Tick what runs.</h3><p>Each tile says what it found and what will happen.</p><img src="/media/screens/care.webp" alt="Smart Care result tiles" loading="lazy" /></div>
+        <div class="step"><div class="n">03 · RUN</div><h3>Stop it anytime.</h3><p>Progress for every category, and a Stop button.</p><img src="/media/screens/care-running.webp" alt="Smart Care running with a Stop button" loading="lazy" /></div>
+        <div class="step"><div class="n">04 · RESTORE</div><h3>Bring it back.</h3><p>Cleaned files wait in quarantine for 14 days.</p><img src="/media/screens/history.webp" alt="Quarantine with Restore buttons" loading="lazy" /></div>
       </div>
     </div>
   </section>
@@ -113,36 +129,49 @@
     <div class="wrap">
       <div class="head reveal">
         <div class="eyebrow">Everything in one place</div>
-        <h2 class="display">The tools you'd install five apps for.</h2>
+        <h2 class="display"><span class="line-mask"><span>The tools you'd install</span></span><span class="line-mask"><span class="brand-text">five apps for.</span></span></h2>
       </div>
-      <div class="bento">
-        <article class="cell wide game reveal" id="game-mode-cell">
+      <div class="bento" data-stagger>
+        <article class="cell wide reveal" style="--gem-glow:rgba(52,216,160,.5)">
+          <span class="chip ok tag">restorable</span>
+          <img class="gem" src="/media/gems/clean.svg" width="52" height="52" alt="" />
+          <h3>Cleanup</h3>
+          <p>27 built-in rules for Windows, every browser profile, chat apps, game launchers and dev tools. Turn on 4,000+ community rules from Winapp2 when you want more, never ticked for you.</p>
+          <div class="crop" style="--w:125%;--x:-17%;--y:-18%"><img src="/media/screens/cleaner.webp" loading="lazy" alt="Cleanup categories with file lists and an After cleaning explanation" /></div>
+        </article>
+        <article class="cell reveal" style="--gem-glow:rgba(255,96,150,.5)">
+          <img class="gem" src="/media/gems/protect.svg" width="52" height="52" alt="" />
+          <h3>Protection</h3>
+          <p>Reads Microsoft Defender and your antivirus from Windows Security, and starts Defender's own quick scan. It never changes security settings.</p>
+          <div class="crop" style="--w:190%;--x:-17%;--y:-6%"><img src="/media/screens/protection.webp" loading="lazy" alt="Protection screen showing real-time protection, definitions and last scan" /></div>
+        </article>
+        <article class="cell wide game reveal" id="game-mode-cell" style="--gem-glow:rgba(255,80,190,.55)">
           <span class="chip game tag">reversible</span>
+          <img class="gem" src="/media/gems/game.svg" width="52" height="52" alt="" />
           <h3>Game Mode</h3>
           <p>Picks the fastest power plan you already have, raises your game's priority, puts background apps in Windows Efficiency mode, and silences pop-ups. All of it is undone when your game closes.</p>
-          <div class="crop" style="--w:125%;--x:-16%;--y:-18%"><img src="/media/screens/game.webp" loading="lazy" alt="Game Mode active for Counter-Strike 2 with Maximum preset and six applied changes" /></div>
+          <div class="crop" style="--w:125%;--x:-17%;--y:-18%"><img src="/media/screens/game.webp" loading="lazy" alt="Game Mode active for Counter-Strike 2 with Maximum preset and six applied changes" /></div>
         </article>
-        <article class="cell reveal">
-          <span class="chip tag">winget</span>
-          <h3>App updates</h3>
-          <p>See which apps are out of date and update them one by one or all at once, through Microsoft's own package manager.</p>
-          <div class="crop" style="--w:200%;--x:-17%;--y:-17%"><img src="/media/screens/apps.webp" loading="lazy" alt="Updates list with current and available versions" /></div>
+        <article class="cell reveal" style="--gem-glow:rgba(48,205,220,.5)">
+          <img class="gem" src="/media/gems/clutter.svg" width="52" height="52" alt="" />
+          <h3>My Clutter</h3>
+          <p>Old installers in Downloads, the biggest files in any folder, and byte-for-byte duplicates. Only what you tick goes to the Recycle Bin.</p>
+          <div class="crop" style="--w:190%;--x:-17%;--y:-14%"><img src="/media/screens/clutter.webp" loading="lazy" alt="Old installers list with sizes and ages" /></div>
         </article>
-        <article class="cell reveal">
-          <span class="chip ok tag">sha-256</span>
-          <h3>Duplicate finder</h3>
-          <p>Byte-for-byte matching. Extra copies go to the Recycle Bin, and one copy of every file always stays.</p>
-          <div class="crop" style="--w:200%;--x:-17%;--y:-31%"><img src="/media/screens/duplicates.webp" loading="lazy" alt="Duplicate groups with a keep badge on the first copy" /></div>
+        <article class="cell reveal" style="--gem-glow:rgba(255,170,64,.5)">
+          <img class="gem" src="/media/gems/perf.svg" width="52" height="52" alt="" />
+          <h3>Performance</h3>
+          <p>Live processes and every startup app, switched off the same way Task Manager does it. Protected Windows processes can't be ended.</p>
         </article>
-        <article class="cell reveal">
-          <h3>Startup apps</h3>
-          <p>Switch off what slows your sign-in. Uses the same switch as Task Manager, so nothing is deleted.</p>
-          <div class="crop" style="--w:200%;--x:-17%;--y:-17%"><img src="/media/screens/startup.webp" loading="lazy" alt="Startup apps with on and off switches" /></div>
+        <article class="cell reveal" style="--gem-glow:rgba(84,150,255,.5)">
+          <img class="gem" src="/media/gems/apps.svg" width="52" height="52" alt="" />
+          <h3>Applications</h3>
+          <p>Update apps one by one or all at once through winget, Microsoft's own package manager, or open an app's official uninstaller.</p>
         </article>
-        <article class="cell reveal">
-          <h3>Honest health checks</h3>
-          <p>Disk space per drive, memory, pending restarts, startup load, Recycle Bin size. Measured, never invented.</p>
-          <div class="crop" style="--w:200%;--x:-17%;--y:-19%"><img src="/media/screens/maintenance.webp" loading="lazy" alt="Health checks and maintenance tasks with admin and permanent labels" /></div>
+        <article class="cell reveal" style="--gem-glow:rgba(155,124,255,.5)">
+          <img class="gem" src="/media/gems/health.svg" width="52" height="52" alt="" />
+          <h3>Health</h3>
+          <p>Disk space, memory, pending restarts and startup load, measured on your PC, with a recommendation that takes you to the fix.</p>
         </article>
       </div>
     </div>
@@ -152,10 +181,10 @@
     <div class="wrap">
       <div class="head reveal">
         <div class="eyebrow">Game Mode</div>
-        <h2 class="display">More frames. <span class="brand-text">No leftovers.</span></h2>
+        <h2 class="display"><span class="line-mask"><span>More frames.</span></span><span class="line-mask"><span class="brand-text">No leftovers.</span></span></h2>
         <p>Every change is written to a recovery journal before it happens. If your PC crashes mid-game, NEXORA puts everything back the next time it starts, and only for the exact same process, so a reused process ID can never be touched.</p>
       </div>
-      <div class="reveal" style="overflow-x:auto">
+      <div class="reveal compare-card" style="overflow-x:auto">
         <table class="presets">
           <thead><tr><th>What changes</th><th>Balanced</th><th>Performance</th><th>Maximum</th></tr></thead>
           <tbody>
@@ -168,10 +197,10 @@
           </tbody>
         </table>
       </div>
-      <ul class="never reveal">
-        <li><b>Never touched</b>Anti-cheat (Vanguard, Easy Anti-Cheat, BattlEye, FACEIT). NEXORA never reads, injects into or changes a game.</li>
-        <li><b>Never touched</b>Audio, voice chat, overlays, capture tools, mouse and RGB software, GPU drivers.</li>
-        <li><b>Never done</b>Stopping services, Realtime priority, closing apps on its own, or editing power plans.</li>
+      <ul class="never" data-stagger>
+        <li class="reveal"><b>Never touched</b>Anti-cheat (Vanguard, Easy Anti-Cheat, BattlEye, FACEIT). NEXORA never reads, injects into or changes a game.</li>
+        <li class="reveal"><b>Never touched</b>Audio, voice chat, overlays, capture tools, mouse and RGB software, GPU drivers.</li>
+        <li class="reveal"><b>Never done</b>Stopping services, Realtime priority, closing apps on its own, or editing power plans.</li>
       </ul>
     </div>
   </section>
@@ -180,17 +209,19 @@
     <div class="wrap split">
       <div class="reveal">
         <div class="eyebrow">Safety, built in</div>
-        <h2 class="display" style="font-size:clamp(32px,4.4vw,54px);margin-top:18px">Designed so it can't delete the wrong thing.</h2>
+        <h2 class="display" style="font-size:clamp(34px,4.6vw,58px);margin-top:18px"><span class="line-mask"><span>Designed so it can't</span></span><span class="line-mask"><span class="brand-text">delete the wrong thing.</span></span></h2>
         <p class="muted" style="margin-top:18px;font-size:19px">These rules live in NEXORA's Rust core and run on real Windows machines with every change to the code.</p>
         <ul class="guarantees" style="margin-top:32px">
           <li><span class="k">01</span><div><b>Only files from your scan</b><span>Cleaning refuses any path the scan didn't find, and skips files that changed since.</span></div></li>
           <li><span class="k">02</span><div><b>Windows decides what's protected</b><span>System, program and personal folders come from Windows itself, on whichever drive they live.</span></div></li>
           <li><span class="k">03</span><div><b>Links are never followed</b><span>Junctions, symlinks and OneDrive cloud-only files are skipped, so a cleaner can't be tricked into another folder.</span></div></li>
           <li><span class="k">04</span><div><b>Secrets stay put</b><span>Browser logins, cookies, password vaults, email archives, keys and virtual disks are blocked everywhere.</span></div></li>
-          <li><span class="k">05</span><div><b>No registry cleaning</b><span>The gains can't be measured and the risks are real, so NEXORA doesn't do it.</span></div></li>
+          <li><span class="k">05</span><div><b>No registry cleaning</b><span>The gains can't be measured and the risks are real, so NEXORA doesn't do it. Community rules have their registry parts ignored.</span></div></li>
+          <li><span class="k">06</span><div><b>Community rules, filtered</b><span>Winapp2 rules are off by default, never pre-ticked, and anything pointing at personal folders or a whole drive is dropped.</span></div></li>
         </ul>
       </div>
       <div class="reveal">
+        <div class="compare-card">
         <table class="compare">
           <thead><tr><th></th><th>NEXORA</th><th>Typical one-click cleaner</th></tr></thead>
           <tbody>
@@ -202,7 +233,8 @@
             <tr><td>Price</td><td>Free, MIT licensed</td><td>Best features often paid</td></tr>
           </tbody>
         </table>
-        <p class="muted" style="font-size:14px;margin-top:14px">Read the full rules on the <a class="link" href="/security" style="color:var(--mint)">Security page</a>, or audit the code on GitHub.</p>
+        </div>
+        <p class="muted" style="font-size:14px;margin-top:14px">Read the full rules on the <a class="link" href="/security" style="color:var(--magenta)">Security page</a>, or audit the code on GitHub.</p>
       </div>
     </div>
   </section>
@@ -216,7 +248,7 @@
           <p class="muted" style="margin-top:16px">NEXORA is a native Rust app with a small web interface, not a heavy runtime. It notices a lighter PC and adjusts itself.</p>
         </div>
         <ul>
-          <li><b>Lite interface</b> turns off blur, shadows and animation on PCs with 8 GB of RAM or 4 threads or fewer.</li>
+          <li><b>Lite interface and the Midnight theme</b> turn off blur, glow and animation. Lite switches on by itself on PCs with 8 GB of RAM or 4 threads or fewer.</li>
           <li><b>Maximum preset</b> is recommended automatically on the same PCs.</li>
           <li><b>Nothing in the background.</b> Close the window and NEXORA uses nothing.</li>
           <li><b>One instance only.</b> Opening it twice just brings the window forward.</li>
@@ -227,14 +259,15 @@
 
   <section class="block" id="faq" style="padding-top:20px">
     <div class="wrap">
-      <div class="head reveal"><div class="eyebrow">Questions</div><h2 class="display">Before you download.</h2></div>
+      <div class="head center reveal"><div class="eyebrow">Questions</div><h2 class="display"><span class="line-mask"><span>Before you download.</span></span></h2></div>
       <div class="faq reveal">
         <details><summary>Will NEXORA get me banned in online games?</summary><p>Game Mode never touches anti-cheat software and never injects into, reads or modifies a game. It only uses standard Windows settings: process priority, Efficiency mode, the power plan and notifications. These are the same switches Task Manager and Windows Settings offer.</p></details>
         <details><summary>How much FPS will I gain?</summary><p>It depends on your PC. The biggest gains come on systems with lots of background apps, limited RAM or a power-saving plan. On a clean, powerful PC the difference can be small. We don't publish a number because any single number would be misleading.</p></details>
         <details><summary>Can cleaning break Windows or my apps?</summary><p>NEXORA only cleans known cache, temp and log folders. Temp files touched in the last day (two days for Windows folders, ten for update downloads) are kept so running installers are never disturbed, and system, program and personal locations are blocked. Cleaned files go to quarantine by default, so you can put anything back for 14 days.</p></details>
         <details><summary>Why does Windows SmartScreen warn me?</summary><p>New downloads from smaller publishers can show a SmartScreen notice until they build reputation. The installer is built in public on GitHub Actions from the source code you can read. Choose “More info”, then “Run anyway” if you trust the source.</p></details>
         <details><summary>Does it need administrator rights?</summary><p>No. It runs as you. A few optional tasks, like cleaning the Windows Update cache or DISM clean-up, need administrator rights, and NEXORA labels those clearly. Files Windows protects are skipped, never forced.</p></details>
-        <details><summary>Does NEXORA collect any data?</summary><p>No. There's no account, no analytics and no network calls. Settings, history and quarantine stay in your own AppData folder.</p></details>
+        <details><summary>What are community rules?</summary><p>Winapp2 is a long-running community database of where apps keep their caches. NEXORA ships it unmodified (CC BY-SA 4.0) and keeps it off until you turn it on in Settings. Even then, each rule starts unticked, warnings are shown, registry entries are ignored, and any rule that points at personal folders or a whole drive is dropped.</p></details>
+        <details><summary>Does NEXORA collect any data?</summary><p>No. There's no account and no analytics. NEXORA only goes online when you ask it to update apps through winget. Settings, history and quarantine stay in your own AppData folder.</p></details>
         <details><summary>How do I uninstall it?</summary><p>From Windows Settings › Apps, like any other app. Game Mode restores your settings when NEXORA closes, so nothing is left changed.</p></details>
       </div>
     </div>
@@ -242,9 +275,10 @@
 
   <section class="final">
     <div class="aura" aria-hidden="true"></div>
-    <div class="wrap reveal" style="position:relative">
-      <div class="eyebrow">NEXORA 2.0</div>
-      <h2 class="display" style="margin-top:18px">Take back your PC <span class="brand-text">in a minute.</span></h2>
+    <div class="wrap reveal" style="position:relative;text-align:center">
+      <a class="orb" href="/download" aria-label="Download NEXORA">Get it</a>
+      <div class="eyebrow">Free forever</div>
+            <h2 class="display" style="margin-top:18px">Take back your PC <span class="brand-text">in a minute.</span></h2>
       <p>Free for Windows 10 and 11 (64-bit). No account, no telemetry, and an undo for everything it does.</p>
       <div class="ctas"><a class="btn btn-brand" href="/download">Download free</a><a class="btn btn-ghost" href="https://github.com/ossamamehmood/NEXORA" rel="noopener">View the source</a></div>
     </div>
@@ -252,8 +286,8 @@
 </main>
 
 <!--FOOT--><footer><div class="wrap">
-  <div><a class="logo" href="/"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#02FEDC"/><stop offset=".52" stop-color="#5A5CFF"/><stop offset="1" stop-color="#F502FD"/></linearGradient></defs><rect x="1" y="1" width="30" height="30" rx="8" fill="#0f1119" stroke="url(#lg)" stroke-width="1.5"/><path d="M10 22V10l12 12V10" fill="none" stroke="url(#lg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>NEXORA</a><p style="margin-top:14px;max-width:36ch">Safe PC cleaning and reversible Game Mode for Windows 10 and 11. Free and open source under the MIT license.</p></div>
-  <div><h4>Product</h4><a href="/download">Download</a><a href="/#features">Features</a><a href="/#game-mode">Game Mode</a><a href="https://github.com/ossamamehmood/NEXORA/releases" rel="noopener">Release notes</a></div>
+  <div><a class="logo" href="/"><img src="/icon.svg" width="28" height="28" alt="" />NEXORA</a><p style="margin-top:14px;max-width:36ch">Smart Care, safe cleaning and a reversible Game Mode for Windows 10 and 11. Free and open source under the MIT license.</p></div>
+  <div><h4>Product</h4><a href="/download">Download</a><a href="/#how">Smart Care</a><a href="/#features">Features</a><a href="/#game-mode">Game Mode</a><a href="https://github.com/ossamamehmood/NEXORA/releases" rel="noopener">Release notes</a></div>
   <div><h4>Trust</h4><a href="/security">Security</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
   <div><h4>Project</h4><a href="https://github.com/ossamamehmood/NEXORA" rel="noopener">Source code</a><a href="https://github.com/ossamamehmood/NEXORA/issues" rel="noopener">Report a problem</a><a href="https://ossamamehmood.com" rel="noopener">Made by Ossama Mehmood</a></div>
 </div></footer>

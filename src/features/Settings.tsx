@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ExternalLink, Monitor, Moon, Plus, Sun, X } from 'lucide-react';
+import { ExternalLink, Moon, Plus, RotateCcw, Sparkles, X } from 'lucide-react';
 import { api, openExternal } from '../services/api';
 import { useApp } from '../lib/app-state';
 import { cx } from '../lib/format';
 import { PageHeader, SectionTitle, Toggle } from '../components/ui';
-import type { Theme } from '../types';
+import type { CommunityInfo, Theme } from '../types';
 
 function Row({ title, body, children }: { title: string; body: string; children: ReactNode }) {
   return (
@@ -23,7 +23,9 @@ export function SettingsView() {
   const [exclusions, setExclusions] = useState<string[]>([]);
   const [newEx, setNewEx] = useState('');
   const [version, setVersion] = useState('');
+  const [community, setCommunity] = useState<CommunityInfo | null>(null);
   useEffect(() => {
+    api.communityInfo().then(setCommunity).catch(() => undefined);
     api.exclusions().then(setExclusions).catch(() => undefined);
     api.version().then(setVersion).catch(() => undefined);
   }, []);
@@ -41,15 +43,15 @@ export function SettingsView() {
 
   return (
     <div className="animate-fade-up space-y-6 max-w-[880px]">
-      <PageHeader eyebrow="Settings" title="Make NEXORA yours" />
+      <PageHeader module="settings" eyebrow="Settings" title="Make NEXORA yours" />
 
       <section>
         <SectionTitle>Appearance</SectionTitle>
         <div className="panel">
-          <Row title="Theme" body="Dark is easiest on the eyes for long gaming sessions.">
-            <div className="inline-flex p-1 rounded-lg bg-sunken border hairline gap-1">
-              {([['dark', Moon, 'Dark'], ['light', Sun, 'Light'], ['system', Monitor, 'System']] as const).map(([id, Icon, label]) => (
-                <button key={id} onClick={() => updateSettings({ theme: id as Theme })} className={cx('h-7 px-3 rounded text-[13px] flex items-center gap-1.5', settings.theme === id ? 'bg-raised text-ink border hairline' : 'text-ink-2')}>
+          <Row title="Theme" body="Aurora has glass and glow. Midnight is flat, calm and lighter on older PCs.">
+            <div className="inline-flex p-1 rounded-full bg-black/25 border border-white/10 gap-1">
+              {([['aurora', Sparkles, 'Aurora'], ['midnight', Moon, 'Midnight']] as const).map(([id, Icon, label]) => (
+                <button key={id} onClick={() => updateSettings({ theme: id as Theme })} className={cx('h-8 px-4 rounded-full text-[13px] flex items-center gap-1.5', settings.theme === id ? 'bg-white/15 text-white' : 'text-ink-2 hover:text-white')}>
                   <Icon className="size-3.5" /> {label}
                 </button>
               ))}
@@ -77,6 +79,12 @@ export function SettingsView() {
               ))}
             </select>
           </Row>
+          <Row
+            title="Community cleaning rules"
+            body={`Adds ${community ? community.bundled_entries.toLocaleString() : '4,000+'} app rules from the Winapp2 project (${community?.license ?? 'CC BY-SA 4.0'}). They are never ticked for you, can't reach personal folders, and rules with a warning are marked.`}
+          >
+            <Toggle checked={settings.community_rules} onChange={(v) => updateSettings({ community_rules: v })} label="Community cleaning rules" />
+          </Row>
           <div className="px-5 py-4 border-t hairline">
             <div className="font-medium">Never clean these folders</div>
             <p className="text-[13px] text-ink-2 mt-0.5">Anything inside is skipped by every scan.</p>
@@ -87,7 +95,7 @@ export function SettingsView() {
             {exclusions.length > 0 && (
               <ul className="mt-3 space-y-1">
                 {exclusions.map((e) => (
-                  <li key={e} className="flex items-center justify-between rounded bg-sunken px-3 py-1.5 text-xs">
+                  <li key={e} className="flex items-center justify-between rounded-xl bg-black/20 px-3 py-1.5 text-xs">
                     <span className="num truncate" data-selectable>{e}</span>
                     <button aria-label={`Remove ${e}`} className="text-ink-3 hover:text-bad" onClick={async () => { await api.removeExclusion(e); setExclusions(await api.exclusions()); }}>
                       <X className="size-3.5" />
@@ -116,6 +124,9 @@ export function SettingsView() {
             <div className="flex gap-2">
               <button className="btn-ghost btn-sm" onClick={() => openExternal('https://github.com/ossamamehmood/NEXORA')}>
                 Source <ExternalLink className="size-3" />
+              </button>
+              <button className="btn-ghost btn-sm" onClick={() => updateSettings({ onboarded: false })}>
+                <RotateCcw className="size-3" /> Show welcome
               </button>
               <button className="btn-ghost btn-sm" onClick={() => openExternal('https://github.com/ossamamehmood/NEXORA/issues/new/choose')}>
                 Report a problem <ExternalLink className="size-3" />

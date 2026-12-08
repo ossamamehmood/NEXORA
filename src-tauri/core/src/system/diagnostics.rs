@@ -83,7 +83,7 @@ impl DiagnosticsEngine {
         let startup = super::StartupManager::get_startup_entries();
         let enabled = startup.iter().filter(|e| e.enabled).count();
         out.push(if enabled > 12 {
-            check("startup_load", "Startup apps", "Performance", "Warning", format!("{} apps start with Windows. Turning some off in Startup speeds up sign-in.", enabled), true)
+            check("startup_load", "Startup apps", "Performance", "Warning", format!("{} apps start with Windows. Turning some off in Performance speeds up sign-in.", enabled), true)
         } else {
             check("startup_load", "Startup apps", "Performance", "Optimal", format!("{} apps start with Windows.", enabled), false)
         });
@@ -92,7 +92,7 @@ impl DiagnosticsEngine {
         if let Some((bytes, items)) = crate::platform::shell::recycle_bin_info() {
             let gb = bytes as f64 / 1024f64.powi(3);
             out.push(if gb >= 1.0 {
-                check("recycle_bin", "Recycle Bin", "Storage", "Good", format!("{} items use {:.1} GB. You can empty it from Maintenance.", items, gb), true)
+                check("recycle_bin", "Recycle Bin", "Storage", "Good", format!("{} items use {:.1} GB. You can empty it from Health.", items, gb), true)
             } else {
                 check("recycle_bin", "Recycle Bin", "Storage", "Optimal", format!("{} items ({:.0} MB).", items, bytes as f64 / 1024f64.powi(2)), false)
             });

@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Archive, CheckCircle2, ChevronDown, ChevronRight, RotateCcw, ShieldAlert, Sparkles } from 'lucide-react';
-import { api } from '../services/api';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Archive, CheckCircle2, ChevronDown, ChevronRight, RotateCcw, ShieldAlert, Sparkles, Square, TriangleAlert, Users } from 'lucide-react';
+import { api, onCleanProgress } from '../services/api';
 import { useApp } from '../lib/app-state';
 import { bytes, count, cx, shortPath } from '../lib/format';
-import { Chip, Empty, PageHeader, Spinner, Toggle } from '../components/ui';
-import type { CleanResult, ScanCategoryResult, ScanSummary } from '../types';
+import { Chip, Empty, Meter, PageHeader, Spinner, Toggle } from '../components/ui';
+import { Orb } from '../components/Orb';
+import type { CleanProgress, CleanResult, ScanCategoryResult, ScanSummary } from '../types';
 
 let autoScanRequested = false;
-/** Lets Home start a scan as soon as the Cleaner opens. */
+/** Lets another screen start a scan as soon as Cleanup opens. */
 export function requestAutoScan() {
   autoScanRequested = true;
 }
@@ -15,6 +16,7 @@ export function requestAutoScan() {
 type Phase = 'idle' | 'scanning' | 'results' | 'cleaning' | 'done';
 
 const CATEGORY_ORDER = ['System', 'Browsers', 'Applications', 'Gaming', 'Diagnostics', 'Developer'];
+const orderOf = (g: string) => (g.startsWith('Community') ? 100 : CATEGORY_ORDER.indexOf(g) < 0 ? 50 : CATEGORY_ORDER.indexOf(g));
 
 export function CleanerView() {
   const { settings, go, toast } = useApp();
@@ -24,6 +26,10 @@ export function CleanerView() {
   const [open, setOpen] = useState<string | null>(null);
   const [useQuarantine, setUseQuarantine] = useState(true);
   const [result, setResult] = useState<CleanResult | null>(null);
+  const [progress, setProgress] = useState<Record<string, CleanProgress>>({});
+  const [stopping, setStopping] = useState(false);
+  const unlisten = useRef<(() => void) | null>(null);
+  useEffect(() => () => unlisten.current?.(), []);
 
   useEffect(() => {
     if (settings) setUseQuarantine(settings.quarantine_enabled);
@@ -57,7 +63,7 @@ export function CleanerView() {
       if (!m.has(c.category)) m.set(c.category, []);
       m.get(c.category)!.push(c);
     }
-    return [...m.entries()].sort((a, b) => CATEGORY_ORDER.indexOf(a[0]) - CATEGORY_ORDER.indexOf(b[0]));
+    return [...m.entries()].sort((a, b) => orderOf(a[0]) - orderOf(b[0]) || a[0].localeCompare(b[0]));
   }, [scan]);
 
   const chosen = (scan?.categories ?? []).filter((c) => selected.has(c.rule_id));
@@ -67,14 +73,27 @@ export function CleanerView() {
   const clean = async () => {
     if (!scan) return;
     setPhase('cleaning');
+    setProgress({});
+    setStopping(false);
+    unlisten.current = await onCleanProgress((p) => setProgress((x) => ({ ...x, [p.rule_id]: p })));
     try {
-      const r = await api.clean(scan.scan_id, [...selected], useQuarantine);
+      // Send ids in display order so progress walks down the list.
+      const ids = scan.categories.filter((c) => selected.has(c.rule_id)).map((c) => c.rule_id);
+      const r = await api.clean(scan.scan_id, ids, useQuarantine);
       setResult(r);
       setPhase('done');
     } catch (e) {
       toast((e as Error).message, 'error');
       setPhase('results');
+    } finally {
+      unlisten.current?.();
+      unlisten.current = null;
     }
+  };
+
+  const stop = () => {
+    setStopping(true);
+    api.cancelClean().catch(() => undefined);
   };
 
   const toggle = (id: string) =>
@@ -88,8 +107,9 @@ export function CleanerView() {
   return (
     <div className="animate-fade-up">
       <PageHeader
-        eyebrow="Cleaner"
-        title={phase === 'done' ? 'Clean-up finished' : 'Clear junk without touching your files'}
+        module="clean"
+        eyebrow="Cleanup"
+        title={phase === 'done' ? (result?.cancelled ? 'Cleaning stopped' : 'Clean-up finished') : 'Clear junk without touching your files'}
         description="NEXORA only looks in known cache and temp locations. Documents, passwords and browser logins are never touched, and temp files in use are left alone."
       >
         {(phase === 'idle' || phase === 'results' || phase === 'done') && (
@@ -116,17 +136,15 @@ export function CleanerView() {
 
       {phase === 'scanning' && (
         <div className="panel p-10 flex flex-col items-center text-center">
-          <div className="relative size-20 mb-5">
-            <div className="absolute inset-0 rounded-full border-2 hairline" />
-            <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-mint animate-sweep" />
-            <Sparkles className="absolute inset-0 m-auto size-6 text-mint" />
-          </div>
+          <div className="mb-4"><Orb label="Scanning" busy disabled size={92} /></div>
           <div className="font-medium">Scanning caches, temp folders and logs</div>
           <p className="text-ink-2 mt-1">Read-only. Usually under a minute.</p>
         </div>
       )}
 
-      {(phase === 'results' || phase === 'cleaning') && scan && (
+      {phase === 'cleaning' && scan && <Cleaning scan={scan} selected={selected} progress={progress} onStop={stop} stopping={stopping} />}
+
+      {phase === 'results' && scan && (
         <div className="grid grid-cols-[1fr_300px] gap-5 items-start">
           <div className="space-y-5">
             {scan.total_files === 0 && (
@@ -163,10 +181,15 @@ export function CleanerView() {
                 <span className="block text-ink-3 text-xs mt-0.5">Files move to quarantine for {settings?.keep_quarantine_days ?? 14} days. Turn off to free space immediately.</span>
               </span>
             </label>
-            <button className="btn-primary w-full h-10" disabled={!chosen.length || phase === 'cleaning'} onClick={clean}>
-              {phase === 'cleaning' ? <Spinner /> : <Sparkles className="size-4" />}
-              {phase === 'cleaning' ? 'Cleaning…' : useQuarantine ? 'Clean and keep copy' : 'Clean now'}
+            <button className="btn-primary w-full h-10" disabled={!chosen.length} onClick={clean}>
+              <Sparkles className="size-4" />
+              {useQuarantine ? 'Clean and keep copy' : 'Clean now'}
             </button>
+            {chosen.some((c) => c.warning) && (
+              <p className="text-xs text-warn flex gap-2">
+                <TriangleAlert className="size-3.5 shrink-0 mt-0.5" /> Some selected rules come with a warning. Open them to read it first.
+              </p>
+            )}
             {chosen.some((c) => c.requires_admin) && (
               <p className="text-xs text-ink-3 flex gap-2">
                 <ShieldAlert className="size-3.5 shrink-0 mt-0.5" /> Some system locations need NEXORA to run as administrator. Files Windows protects are skipped, never forced.
@@ -186,6 +209,7 @@ export function CleanerView() {
               <div className="num text-[34px] leading-none font-medium">{bytes(result.cleaned_bytes)} freed</div>
               <p className="text-ink-2 mt-2">
                 {count(result.cleaned_files, 'file')} cleaned.
+                {result.cancelled && ' You stopped it early. Everything not yet cleaned is untouched.'}
                 {result.skipped_files > 0 && ` ${count(result.skipped_files, 'file')} were in use or protected by Windows and were left alone.`}
                 {result.changed_since_scan > 0 && ` ${count(result.changed_since_scan, 'file')} changed after the scan, so NEXORA skipped them.`}
               </p>
@@ -198,8 +222,8 @@ export function CleanerView() {
                     <Archive className="size-4" /> View quarantine
                   </button>
                 )}
-                <button className="btn-ghost" onClick={() => go('home')}>
-                  Back to Home
+                <button className="btn-ghost" onClick={() => go('care')}>
+                  Back to Smart Care
                 </button>
               </div>
               {result.errors.length > 0 && (
@@ -224,13 +248,14 @@ function CategoryRow({ c, checked, onToggle, open, onOpen }: { c: ScanCategoryRe
   return (
     <div>
       <div className="flex items-center gap-4 px-4 py-3.5">
-        <input type="checkbox" checked={checked} onChange={onToggle} className="size-4 accent-[rgb(var(--indigo))]" aria-label={`Include ${c.name}`} />
+        <input type="checkbox" checked={checked} onChange={onToggle} className="size-4" aria-label={`Include ${c.name}`} />
         <button className="flex-1 min-w-0 flex items-center gap-2 text-left" onClick={onOpen} aria-expanded={open}>
           {open ? <ChevronDown className="size-4 text-ink-3" /> : <ChevronRight className="size-4 text-ink-3" />}
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="font-medium">{c.name}</span>
               {c.risk_level !== 'Low' && <Chip tone="warn">review</Chip>}
+              {c.source === 'winapp2' && <Chip><Users className="size-3" /> community</Chip>}
               {c.requires_admin && <Chip>admin</Chip>}
             </div>
             <div className="text-ink-3 text-xs mt-0.5 truncate">{c.description}</div>
@@ -243,11 +268,16 @@ function CategoryRow({ c, checked, onToggle, open, onOpen }: { c: ScanCategoryRe
       </div>
       {open && (
         <div className="px-4 pb-4 pl-[52px] animate-fade-up">
+          {c.warning && (
+            <p className="text-[13px] text-warn mb-3 flex gap-2">
+              <TriangleAlert className="size-4 shrink-0 mt-0.5" /> {c.warning}
+            </p>
+          )}
           <p className="text-[13px] text-ink-2 mb-3">
             <span className="text-ink font-medium">After cleaning: </span>
             {c.after_effect}
           </p>
-          <ul className={cx('rounded border hairline bg-sunken divide-y hairline [&>*]:hairline max-h-56 overflow-y-auto')} data-selectable>
+          <ul className={cx('rounded-xl border hairline bg-black/20 divide-y hairline [&>*]:hairline max-h-56 overflow-y-auto')} data-selectable>
             {c.files.map((f) => (
               <li key={f.path} className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs">
                 <span className="num text-ink-2 truncate" title={f.path}>
@@ -261,6 +291,41 @@ function CategoryRow({ c, checked, onToggle, open, onOpen }: { c: ScanCategoryRe
           {c.skipped_protected > 0 && <div className="text-2xs text-ink-3 mt-1">{c.skipped_protected.toLocaleString()} protected or excluded files were skipped.</div>}
         </div>
       )}
+    </div>
+  );
+}
+
+function Cleaning({ scan, selected, progress, onStop, stopping }: { scan: ScanSummary; selected: Set<string>; progress: Record<string, CleanProgress>; onStop: () => void; stopping: boolean }) {
+  const cats = scan.categories.filter((c) => selected.has(c.rule_id));
+  const total = cats.reduce((a, c) => a + c.total_size, 0);
+  const done = Object.values(progress).reduce((a, p) => a + p.bytes_done, 0);
+  const ratio = total ? Math.min(1, done / total) : 0;
+  return (
+    <div className="panel !rounded-3xl p-8 grid grid-cols-[auto_1fr] gap-10 items-center animate-fade-up">
+      <div className="flex flex-col items-center gap-3">
+        <Orb label={stopping ? 'Stopping' : 'Stop'} onClick={onStop} disabled={stopping} progress={ratio} size={120} />
+        <div className="num text-ink-2 text-[13px]">{bytes(done)} of {bytes(total)}</div>
+      </div>
+      <div className="min-w-0">
+        <div className="font-display text-[26px] font-semibold tracking-[-0.02em]">Cleaning junk…</div>
+        <p className="text-ink-2 text-[13px] mt-1">Each file is checked again right before it moves. Stop at any time: what&apos;s done stays done and restorable.</p>
+        <ul className="mt-5 space-y-2.5 max-h-[300px] overflow-y-auto pr-2">
+          {cats.map((c) => {
+            const p = progress[c.rule_id];
+            const state = !p ? 'wait' : p.finished ? 'done' : 'run';
+            return (
+              <li key={c.rule_id} className="flex items-center gap-3 text-[14px]">
+                <span className="size-5 grid place-items-center">
+                  {state === 'done' ? <CheckCircle2 className="size-4 text-ok" /> : state === 'run' ? <Spinner className="size-4" /> : <Square className="size-3 text-ink-3" />}
+                </span>
+                <span className={cx('flex-1 truncate', state === 'wait' && 'text-ink-3')}>{c.name}</span>
+                {state === 'run' && p && <Meter className="w-28" tone="magenta" value={(p.files_done / Math.max(1, p.total_files)) * 100} />}
+                <span className="num text-ink-2 w-20 text-right">{bytes(c.total_size)}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </div>
   );
 }

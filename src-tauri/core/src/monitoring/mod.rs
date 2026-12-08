@@ -61,6 +61,7 @@ fn get_win_system_times() -> Option<(u64, u64, u64)> {
 
 struct TelemetryState {
     sys: System,
+    #[cfg_attr(not(windows), allow(dead_code))]
     last_win_times: Option<(u64, u64, u64)>,
     last_sample_instant: Instant,
     cached_cpu_pct: f32,
@@ -204,7 +205,7 @@ impl TelemetryEngine {
             })
             .collect();
 
-        list.sort_by(|a, b| b.memory_bytes.cmp(&a.memory_bytes));
+        list.sort_by_key(|p| std::cmp::Reverse(p.memory_bytes));
         list
     }
 
@@ -236,49 +237,107 @@ impl ProcessMonitor {
         TelemetryEngine::get_metrics()
     }
 
-    pub fn terminate_process(pid: u32) -> Result<bool, String> {
+    /// Ends a process the user picked. `expected_name` guards against PID reuse:
+    /// if the PID now belongs to a different program, nothing is terminated.
+    pub fn terminate_process(pid: u32, expected_name: Option<&str>) -> Result<bool, String> {
         let mut state = match get_telemetry_state().lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
 
         state.sys.refresh_processes();
+        let own = std::process::id();
+        let parent = state.sys.process(Pid::from_u32(own)).and_then(|p| p.parent()).map(|p| p.as_u32());
+        if pid == own || Some(pid) == parent || pid <= 4 {
+            return Err("NEXORA will not end itself or core system processes.".into());
+        }
         let sys_pid = Pid::from_u32(pid);
-        if let Some(proc) = state.sys.process(sys_pid) {
-            let name = proc.name().to_string();
-            if Self::is_critical_process(&name) {
-                return Err(format!("Process '{}' (PID {}) is a protected Windows system component and cannot be terminated.", name, pid));
+        let proc_ = state.sys.process(sys_pid).ok_or_else(|| format!("Process {} has already exited", pid))?;
+        let name = proc_.name().to_string();
+        if let Some(expected) = expected_name {
+            if !expected.eq_ignore_ascii_case(&name) {
+                return Err(format!("PID {} now belongs to '{}', not '{}'. Nothing was closed.", pid, name, expected));
             }
-            if proc.kill() {
-                Ok(true)
-            } else {
-                Err(format!("Access denied when terminating process '{}' (PID {})", name, pid))
-            }
+        }
+        if Self::is_critical_process(&name) {
+            return Err(format!("'{}' is a protected Windows component and cannot be ended.", name));
+        }
+        if proc_.kill() {
+            Ok(true)
         } else {
-            Err(format!("Process with PID {} was not found", pid))
+            Err(format!("Windows denied ending '{}'. It may need administrator rights.", name))
         }
     }
 
+    /// Processes that must never be ended or throttled by NEXORA.
     pub fn is_critical_process(name: &str) -> bool {
-        let lower = name.to_lowercase();
-        let critical_names = [
-            "system",
-            "registry",
-            "smss.exe",
-            "csrss.exe",
-            "wininit.exe",
-            "services.exe",
-            "lsass.exe",
-            "svchost.exe",
-            "fontdrvhost.exe",
-            "dwm.exe",
-            "explorer.exe",
-            "msmpeng.exe",
-            "securityhealthservice.exe",
-            "nexora.exe",
+        let lower = name.to_ascii_lowercase();
+        const CRITICAL: &[&str] = &[
+            "system", "system idle process", "registry", "memory compression", "secure system",
+            "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "services.exe", "lsass.exe",
+            "lsaiso.exe", "svchost.exe", "fontdrvhost.exe", "dwm.exe", "explorer.exe", "sihost.exe",
+            "ctfmon.exe", "taskhostw.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe",
+            "searchhost.exe", "runtimebroker.exe", "audiodg.exe", "spoolsv.exe", "wudfhost.exe",
+            "dllhost.exe", "conhost.exe", "msmpeng.exe", "nissrv.exe", "mpdefendercoreservice.exe",
+            "securityhealthservice.exe", "securityhealthsystray.exe", "smartscreen.exe",
+            "textinputhost.exe", "lockapp.exe", "logonui.exe", "userinit.exe", "wlanext.exe",
+            "nexora.exe", "msedgewebview2.exe",
         ];
+        CRITICAL.contains(&lower.as_str())
+    }
+}
 
-        critical_names.iter().any(|&c| lower == c || lower.starts_with(c))
+/// Rich process facts used by Game Mode decisions.
+#[derive(Debug, Clone)]
+pub struct ProcessFacts {
+    pub pid: u32,
+    pub parent: Option<u32>,
+    pub name: String,
+    pub exe: String,
+    pub start_time: u64,
+    pub cpu_usage: f32,
+    pub memory_bytes: u64,
+    /// Runs under the same Windows account as NEXORA.
+    pub same_user: bool,
+}
+
+impl TelemetryEngine {
+    pub fn process_facts() -> Vec<ProcessFacts> {
+        let mut state = match get_telemetry_state().lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        state.sys.refresh_processes();
+        let own_user = state.sys.process(Pid::from_u32(std::process::id())).and_then(|p| p.user_id().cloned());
+        state
+            .sys
+            .processes()
+            .iter()
+            .map(|(pid, p)| ProcessFacts {
+                pid: pid.as_u32(),
+                parent: p.parent().map(|x| x.as_u32()),
+                name: p.name().to_string(),
+                exe: p.exe().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(),
+                start_time: p.start_time(),
+                cpu_usage: p.cpu_usage(),
+                memory_bytes: p.memory(),
+                same_user: match (&own_user, p.user_id()) {
+                    (Some(a), Some(b)) => a == b,
+                    _ => false,
+                },
+            })
+            .collect()
+    }
+
+    /// Start time of a live process, used to confirm a PID still means the same program.
+    pub fn process_identity(pid: u32) -> Option<(String, u64)> {
+        let mut state = match get_telemetry_state().lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let p = Pid::from_u32(pid);
+        state.sys.refresh_process(p);
+        state.sys.process(p).map(|x| (x.name().to_string(), x.start_time()))
     }
 }
 
@@ -289,7 +348,7 @@ mod tests {
     #[test]
     fn test_telemetry_metrics_are_realistic() {
         let cpu1 = TelemetryEngine::get_cpu_usage();
-        assert!(cpu1 >= 0.0 && cpu1 <= 100.0, "CPU usage must be between 0% and 100%");
+        assert!((0.0..=100.0).contains(&cpu1), "CPU usage must be between 0% and 100%");
 
         let metrics = TelemetryEngine::get_metrics();
         assert!(metrics.total_memory_bytes > 0, "Total memory must be > 0");

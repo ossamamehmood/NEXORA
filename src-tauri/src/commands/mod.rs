@@ -1,14 +1,50 @@
-use tauri::State;
+//! Tauri command layer. Commands only validate input and forward to
+//! `nexora-core`; slow work runs on a blocking thread so the window never freezes.
+
 use std::path::Path;
-use crate::cleaner::{CleanerEngine, CleanerRule, CleanResult, ScanSummary};
-use crate::gaming::{BackgroundAppCandidate, DetectedGame, GameProfile, GamingEngine, GamingModeState};
-use crate::monitoring::{ProcessItem, ProcessMonitor, RealtimeMetrics};
-use crate::storage::{AppDatabase, AppSettings, BetaFeedbackRecord, CleanLog, DiskAnalysisResult, DuplicateScanResult, DuplicateFinder, QuarantineRecord, SanitizedDiagnosticBundle, ScanLog, StorageAnalyzer};
-use crate::system::{ApplicationManager, DiagnosticCheckResult, DiagnosticsEngine, InstalledApp, MaintenanceExecutionResult, MaintenanceRoutines, StartupEntry, StartupManager, SystemInfoProvider, SystemOverview};
+use std::sync::Arc;
+
+use nexora_core::cleaner::{CleanResult, CleanerEngine, CleanerRule, CleanerService, ScanSummary};
+use nexora_core::gaming::{BackgroundAppCandidate, DetectedGame, GameProfile, GamingEngine, GamingModeState};
+use nexora_core::monitoring::{ProcessItem, ProcessMonitor, RealtimeMetrics};
+use nexora_core::storage::{
+    AppDatabase, AppSettings, BetaFeedbackRecord, CleanLog, DiskAnalysisResult, DuplicateFinder, DuplicateScanResult,
+    QuarantineRecord, SanitizedDiagnosticBundle, ScanLog, StorageAnalyzer,
+};
+use nexora_core::system::{
+    updates, AppUpdate, ApplicationManager, DiagnosticCheckResult, DiagnosticsEngine, InstalledApp, MaintenanceExecutionResult,
+    MaintenanceRoutines, MaintenanceTask, StartupEntry, StartupManager, SystemInfoProvider, SystemOverview,
+};
+use serde::Serialize;
+use tauri::State;
+
+pub type Db = Arc<AppDatabase>;
+pub type Cleaner = Arc<CleanerService>;
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| format!("Background task failed: {}", e))
+}
+
+fn now() -> String {
+    chrono::Local::now().to_rfc3339()
+}
+
+fn require_local_dir(p: &str) -> Result<(), String> {
+    let path = Path::new(p);
+    if p.trim().is_empty() || !path.is_absolute() {
+        return Err("Choose a full folder path, for example C:\\Users\\you\\Videos".into());
+    }
+    if !path.is_dir() {
+        return Err("That folder doesn't exist".into());
+    }
+    Ok(())
+}
+
+// ---------------- System ----------------
 
 #[tauri::command]
-pub fn get_system_overview() -> SystemOverview {
-    SystemInfoProvider::get_system_overview()
+pub async fn get_system_overview() -> Result<SystemOverview, String> {
+    blocking(SystemInfoProvider::get_system_overview).await
 }
 
 #[tauri::command]
@@ -17,68 +53,145 @@ pub fn get_realtime_metrics() -> RealtimeMetrics {
 }
 
 #[tauri::command]
-pub fn get_processes() -> Vec<ProcessItem> {
-    ProcessMonitor::get_processes()
+pub async fn get_processes() -> Result<Vec<ProcessItem>, String> {
+    blocking(ProcessMonitor::get_processes).await
 }
 
 #[tauri::command]
-pub fn terminate_process(pid: u32) -> Result<bool, String> {
-    ProcessMonitor::terminate_process(pid)
+pub fn terminate_process(pid: u32, name: Option<String>) -> Result<bool, String> {
+    ProcessMonitor::terminate_process(pid, name.as_deref())
 }
 
 #[tauri::command]
-pub fn get_cleaner_rules() -> Vec<CleanerRule> {
-    CleanerRule::get_default_rules()
+pub async fn run_system_diagnostics() -> Result<Vec<DiagnosticCheckResult>, String> {
+    blocking(DiagnosticsEngine::run_diagnostics).await
+}
+
+#[derive(Serialize)]
+pub struct RecycleBinInfo {
+    pub bytes: u64,
+    pub items: u64,
 }
 
 #[tauri::command]
-pub fn scan_cleaner(rules: Option<Vec<CleanerRule>>, db: State<'_, AppDatabase>) -> ScanSummary {
-    let rules_to_use = rules.unwrap_or_else(CleanerRule::get_default_rules);
-    let summary = CleanerEngine::scan(&rules_to_use);
-
-    // Record scan in history
-    db.add_scan_log(ScanLog {
-        id: uuid::Uuid::new_v4().to_string(),
-        timestamp: chrono::Local::now().to_rfc3339(),
-        total_files: summary.total_files,
-        total_bytes: summary.total_bytes,
-        duration_ms: summary.scan_duration_ms,
-    });
-
-    summary
+pub fn get_recycle_bin_info() -> Option<RecycleBinInfo> {
+    nexora_core::platform::shell::recycle_bin_info().map(|(bytes, items)| RecycleBinInfo { bytes, items })
 }
 
 #[tauri::command]
-pub fn execute_cleaner(file_paths: Vec<String>, use_quarantine: bool, db: State<'_, AppDatabase>) -> CleanResult {
-    let result = CleanerEngine::clean_files(&file_paths, use_quarantine);
+pub fn get_app_version() -> String {
+    nexora_core::APP_VERSION.to_string()
+}
 
-    // Record cleanup in history
-    db.add_clean_log(CleanLog {
-        id: uuid::Uuid::new_v4().to_string(),
-        timestamp: chrono::Local::now().to_rfc3339(),
-        cleaned_files: result.cleaned_files,
-        cleaned_bytes: result.cleaned_bytes,
-        skipped_files: result.skipped_files,
-        quarantine_id: result.quarantine_id.clone(),
-    });
+// ---------------- Cleaner ----------------
 
-    // Record quarantine items in database state
-    for item in &result.quarantined_items {
-        db.add_quarantine_record(QuarantineRecord {
-            id: item.id.clone(),
-            original_path: item.original_path.clone(),
-            quarantined_path: item.quarantined_path.clone(),
-            file_size: item.file_size,
-            timestamp: chrono::Local::now().to_rfc3339(),
+#[tauri::command]
+pub async fn get_cleaner_rules() -> Result<Vec<CleanerRule>, String> {
+    blocking(CleanerRule::get_default_rules).await
+}
+
+/// Scans built-in rules. `rule_ids = None` scans every rule.
+#[tauri::command]
+pub async fn scan_cleaner(rule_ids: Option<Vec<String>>, db: State<'_, Db>, cleaner: State<'_, Cleaner>) -> Result<ScanSummary, String> {
+    let db = db.inner().clone();
+    let cleaner = cleaner.inner().clone();
+    blocking(move || {
+        let mut rules = CleanerRule::get_default_rules();
+        if let Some(ids) = rule_ids {
+            rules.retain(|r| ids.contains(&r.id));
+        }
+        let (summary, session) = CleanerEngine::scan(&rules, &db.get_exclusions());
+        cleaner.store(session);
+        db.add_scan_log(ScanLog {
+            id: summary.scan_id.clone(),
+            timestamp: now(),
+            total_files: summary.total_files,
+            total_bytes: summary.total_bytes,
+            duration_ms: summary.scan_duration_ms,
         });
-    }
-
-    result
+        summary
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn get_startup_entries() -> Vec<StartupEntry> {
-    StartupManager::get_startup_entries()
+pub async fn execute_cleaner(
+    scan_id: String,
+    rule_ids: Vec<String>,
+    file_paths: Option<Vec<String>>,
+    use_quarantine: bool,
+    db: State<'_, Db>,
+    cleaner: State<'_, Cleaner>,
+) -> Result<CleanResult, String> {
+    let db = db.inner().clone();
+    let cleaner = cleaner.inner().clone();
+    blocking(move || {
+        let qroot = db.quarantine_root().to_path_buf();
+        let result = cleaner.with_session(&scan_id, |s| {
+            CleanerEngine::clean(s, &rule_ids, &file_paths.unwrap_or_default(), if use_quarantine { Some(qroot.as_path()) } else { None })
+        })?;
+        cleaner.clear();
+        db.add_clean_log(CleanLog {
+            id: uuid::Uuid::new_v4().to_string(),
+            timestamp: now(),
+            cleaned_files: result.cleaned_files,
+            cleaned_bytes: result.cleaned_bytes,
+            skipped_files: result.skipped_files,
+            quarantine_id: result.quarantine_id.clone(),
+        });
+        let ts = now();
+        db.add_quarantine_records(
+            result
+                .quarantined_items
+                .iter()
+                .map(|i| QuarantineRecord {
+                    id: i.id.clone(),
+                    original_path: i.original_path.clone(),
+                    quarantined_path: i.quarantined_path.clone(),
+                    file_size: i.file_size,
+                    timestamp: ts.clone(),
+                })
+                .collect(),
+        );
+        Ok(result)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub fn get_quarantine_records(db: State<'_, Db>) -> Vec<QuarantineRecord> {
+    db.get_quarantine_records()
+}
+
+#[tauri::command]
+pub fn restore_quarantine_record(record_id: String, db: State<'_, Db>) -> Result<String, String> {
+    db.restore_quarantine_record(&record_id)
+}
+
+#[tauri::command]
+pub fn delete_quarantine_record(record_id: String, db: State<'_, Db>) -> Result<(), String> {
+    db.delete_quarantine_record(&record_id)
+}
+
+// ---------------- Storage ----------------
+
+#[tauri::command]
+pub async fn analyze_directory(target_path: String) -> Result<DiskAnalysisResult, String> {
+    require_local_dir(&target_path)?;
+    blocking(move || StorageAnalyzer::analyze(Path::new(&target_path))).await?
+}
+
+#[tauri::command]
+pub async fn find_duplicates(target_path: String) -> Result<DuplicateScanResult, String> {
+    require_local_dir(&target_path)?;
+    blocking(move || DuplicateFinder::find_duplicates(Path::new(&target_path))).await?
+}
+
+// ---------------- Startup, apps, updates, maintenance ----------------
+
+#[tauri::command]
+pub async fn get_startup_entries() -> Result<Vec<StartupEntry>, String> {
+    blocking(StartupManager::get_startup_entries).await
 }
 
 #[tauri::command]
@@ -87,88 +200,96 @@ pub fn toggle_startup_entry(entry_id: String, enable: bool) -> Result<(), String
 }
 
 #[tauri::command]
-pub fn get_installed_applications() -> Vec<InstalledApp> {
-    ApplicationManager::get_installed_applications()
+pub async fn get_installed_applications() -> Result<Vec<InstalledApp>, String> {
+    blocking(ApplicationManager::get_installed_applications).await
 }
 
 #[tauri::command]
-pub fn run_system_diagnostics() -> Vec<DiagnosticCheckResult> {
-    DiagnosticsEngine::run_diagnostics()
+pub fn uninstall_application(app_id: String) -> Result<String, String> {
+    ApplicationManager::launch_uninstaller(&app_id)
 }
 
 #[tauri::command]
-pub fn execute_maintenance_task(task_id: String) -> MaintenanceExecutionResult {
-    MaintenanceRoutines::execute_task(&task_id)
+pub async fn list_app_updates() -> Result<Vec<AppUpdate>, String> {
+    blocking(updates::list_updates).await?
 }
 
 #[tauri::command]
-pub fn restore_quarantine_record(record_id: String, db: State<'_, AppDatabase>) -> Result<String, String> {
-    db.restore_quarantine_record(&record_id)
+pub async fn upgrade_app(package_id: String) -> Result<String, String> {
+    blocking(move || updates::upgrade(&package_id)).await?
 }
 
 #[tauri::command]
-pub fn analyze_directory(target_path: String) -> Result<DiskAnalysisResult, String> {
-    StorageAnalyzer::analyze(Path::new(&target_path))
+pub fn list_maintenance_tasks() -> Vec<MaintenanceTask> {
+    MaintenanceRoutines::list_tasks()
 }
 
 #[tauri::command]
-pub fn find_duplicates(target_path: String) -> Result<DuplicateScanResult, String> {
-    DuplicateFinder::find_duplicates(Path::new(&target_path))
+pub async fn execute_maintenance_task(task_id: String) -> Result<MaintenanceExecutionResult, String> {
+    blocking(move || MaintenanceRoutines::execute_task(&task_id)).await
 }
 
+// ---------------- Settings & history ----------------
+
 #[tauri::command]
-pub fn get_app_settings(db: State<'_, AppDatabase>) -> AppSettings {
+pub fn get_app_settings(db: State<'_, Db>) -> AppSettings {
     db.get_settings()
 }
 
 #[tauri::command]
-pub fn save_app_settings(settings: AppSettings, db: State<'_, AppDatabase>) -> Result<(), String> {
+pub fn save_app_settings(settings: AppSettings, db: State<'_, Db>, gaming: State<'_, GamingEngine>) -> Result<AppSettings, String> {
     db.update_settings(settings);
-    Ok(())
+    let saved = db.get_settings();
+    gaming.set_auto_mode(saved.auto_game_mode);
+    Ok(saved)
 }
 
 #[tauri::command]
-pub fn get_scan_history(db: State<'_, AppDatabase>) -> Vec<ScanLog> {
+pub fn get_scan_history(db: State<'_, Db>) -> Vec<ScanLog> {
     db.get_scan_history()
 }
 
 #[tauri::command]
-pub fn get_clean_history(db: State<'_, AppDatabase>) -> Vec<CleanLog> {
+pub fn get_clean_history(db: State<'_, Db>) -> Vec<CleanLog> {
     db.get_clean_history()
 }
 
 #[tauri::command]
-pub fn get_quarantine_records(db: State<'_, AppDatabase>) -> Vec<QuarantineRecord> {
-    db.get_quarantine_records()
+pub fn add_exclusion(path: String, db: State<'_, Db>) -> Result<(), String> {
+    db.add_exclusion(path)
 }
 
 #[tauri::command]
-pub fn add_exclusion(path: String, db: State<'_, AppDatabase>) -> Result<(), String> {
-    db.add_exclusion(path);
-    Ok(())
+pub fn remove_exclusion(path: String, db: State<'_, Db>) {
+    db.remove_exclusion(&path)
 }
 
 #[tauri::command]
-pub fn get_exclusions(db: State<'_, AppDatabase>) -> Vec<String> {
+pub fn get_exclusions(db: State<'_, Db>) -> Vec<String> {
     db.get_exclusions()
 }
 
 #[tauri::command]
-pub fn submit_beta_feedback(feedback: BetaFeedbackRecord, db: State<'_, AppDatabase>) -> Result<String, String> {
+pub fn submit_beta_feedback(feedback: BetaFeedbackRecord, db: State<'_, Db>) -> Result<String, String> {
+    if feedback.summary.len() > 300 || feedback.description.len() > 10_000 {
+        return Err("Feedback is too long".into());
+    }
     let id = feedback.id.clone();
     db.add_beta_feedback(feedback);
     Ok(id)
 }
 
 #[tauri::command]
-pub fn get_beta_feedbacks(db: State<'_, AppDatabase>) -> Vec<BetaFeedbackRecord> {
+pub fn get_beta_feedbacks(db: State<'_, Db>) -> Vec<BetaFeedbackRecord> {
     db.get_beta_feedbacks()
 }
 
 #[tauri::command]
-pub fn get_sanitized_diagnostic_bundle(db: State<'_, AppDatabase>) -> SanitizedDiagnosticBundle {
+pub fn get_sanitized_diagnostic_bundle(db: State<'_, Db>) -> SanitizedDiagnosticBundle {
     db.generate_sanitized_diagnostics()
 }
+
+// ---------------- Game Mode ----------------
 
 #[tauri::command]
 pub fn get_gaming_mode_state(engine: State<'_, GamingEngine>) -> GamingModeState {
@@ -176,23 +297,31 @@ pub fn get_gaming_mode_state(engine: State<'_, GamingEngine>) -> GamingModeState
 }
 
 #[tauri::command]
-pub fn toggle_gaming_mode(enable: bool, preset: String, engine: State<'_, GamingEngine>) -> Result<GamingModeState, String> {
-    engine.toggle_gaming_mode(enable, preset)
+pub async fn toggle_gaming_mode(enable: bool, preset: String, engine: State<'_, GamingEngine>, db: State<'_, Db>) -> Result<GamingModeState, String> {
+    let engine = engine.inner().clone();
+    if enable {
+        let mut s = db.get_settings();
+        s.game_preset = preset.clone();
+        db.update_settings(s);
+    }
+    blocking(move || engine.toggle_gaming_mode(enable, preset)).await?
 }
 
 #[tauri::command]
-pub fn detect_active_game(engine: State<'_, GamingEngine>) -> Option<DetectedGame> {
-    engine.detect_active_game()
+pub async fn detect_active_game(engine: State<'_, GamingEngine>) -> Result<Option<DetectedGame>, String> {
+    let engine = engine.inner().clone();
+    blocking(move || engine.detect_active_game()).await
 }
 
 #[tauri::command]
-pub fn get_background_process_candidates(engine: State<'_, GamingEngine>) -> Vec<BackgroundAppCandidate> {
-    engine.get_background_process_candidates()
+pub async fn get_background_process_candidates(engine: State<'_, GamingEngine>) -> Result<Vec<BackgroundAppCandidate>, String> {
+    let engine = engine.inner().clone();
+    blocking(move || engine.get_background_process_candidates()).await
 }
 
 #[tauri::command]
-pub fn close_background_process(pid: u32, engine: State<'_, GamingEngine>) -> Result<bool, String> {
-    engine.close_background_process(pid)
+pub fn close_background_process(pid: u32, name: Option<String>, engine: State<'_, GamingEngine>) -> Result<bool, String> {
+    engine.close_background_process(pid, name.as_deref())
 }
 
 #[tauri::command]
@@ -201,8 +330,11 @@ pub fn get_custom_game_profiles(engine: State<'_, GamingEngine>) -> Vec<GameProf
 }
 
 #[tauri::command]
-pub fn add_custom_game_profile(profile: GameProfile, engine: State<'_, GamingEngine>) -> Result<(), String> {
-    engine.add_custom_profile(profile);
-    Ok(())
+pub fn add_custom_game_profile(profile: GameProfile, engine: State<'_, GamingEngine>) -> Result<GameProfile, String> {
+    engine.add_custom_profile(profile)
 }
 
+#[tauri::command]
+pub fn remove_custom_game_profile(id: String, engine: State<'_, GamingEngine>) -> Result<(), String> {
+    engine.remove_custom_profile(&id)
+}

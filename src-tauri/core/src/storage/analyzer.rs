@@ -66,7 +66,7 @@ impl StorageAnalyzer {
             }
         }
 
-        all_files.sort_by(|a, b| b.size.cmp(&a.size));
+        all_files.sort_by_key(|f| std::cmp::Reverse(f.size));
         all_files.truncate(50); // Keep top 50 largest files
 
         Ok(DiskAnalysisResult {

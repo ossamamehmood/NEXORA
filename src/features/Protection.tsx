@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, ExternalLink, RefreshCcw, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import { api } from '../services/api';
 import { useAction } from '../lib/app-state';
+import { about, etaLeft, useClock } from '../lib/eta';
 import { cx } from '../lib/format';
 import { Emblem } from '../components/Emblem';
 import { Orb } from '../components/Orb';
@@ -17,7 +18,7 @@ function days(n: number | null, never = 'never') {
 function Fact({ label, value, ok }: { label: string; value: string; ok: boolean | null }) {
   return (
     <div className="flex items-center gap-3 px-5 py-3.5 border-t hairline first:border-t-0">
-      <span className={cx('size-6 rounded-full grid place-items-center', ok === null ? 'bg-white/10 text-ink-3' : ok ? 'bg-ok/15 text-ok' : 'bg-warn/15 text-warn')}>
+      <span className={cx('size-6 rounded-full grid place-items-center', ok === null ? 'bg-fg/10 text-ink-3' : ok ? 'bg-ok/15 text-ok' : 'bg-warn/15 text-warn')}>
         {ok === null ? <span className="text-xs">?</span> : ok ? <Check className="size-3.5" /> : <TriangleAlert className="size-3.5" />}
       </span>
       <span className="flex-1">{label}</span>
@@ -36,20 +37,26 @@ export function ProtectionView() {
   };
   useEffect(load, []);
 
-  const scan = async () => {
-    const r = await run('scan', () => api.quickScan());
+  const [scanStart, setScanStart] = useState(0);
+  const now = useClock(busy === 'scan' || busy === 'full');
+  const quickSec = (status?.last_quick_scan_minutes ?? 5) * 60;
+  const scan = async (full = false) => {
+    setScanStart(Date.now());
+    const r = await run(full ? 'full' : 'scan', () => (full ? api.fullVirusScan() : api.quickScan()));
     if (r) {
       setScanMsg(r);
       load();
     }
   };
+  // Quick scans use the last scan's real duration; full scans depend on how much is on the disks.
+  const scanEta = busy === 'scan' ? etaLeft(Math.max(5, quickSec - (now - scanStart) / 1000)) : busy === 'full' ? 'A full scan can take an hour or more. You can keep using your PC.' : '';
 
   const tone = status?.verdict === 'protected' ? 'Protected' : status?.verdict === 'attention' ? 'Needs a look' : 'Unknown';
 
   return (
     <div className="animate-fade-up space-y-6">
       <section className="panel !rounded-3xl relative overflow-hidden p-8 grid grid-cols-[1fr_auto] gap-8 items-center">
-        <div className="absolute -right-24 -top-24 size-96 rounded-full blur-3xl opacity-40" style={{ background: 'radial-gradient(circle, #3be6f7, #2a6bff 45%, transparent 70%)' }} aria-hidden />
+        <div className="absolute -right-24 -top-24 size-96 rounded-full opacity-40 pointer-events-none" style={{ background: 'radial-gradient(circle, #3be6f7, #2a6bff 45%, transparent 70%)' }} aria-hidden />
         <div className="relative flex items-center gap-6">
           <Emblem module="protect" size={88} glow />
           <div className="min-w-0">
@@ -59,21 +66,28 @@ export function ProtectionView() {
           </div>
         </div>
         <div className="relative flex flex-col items-center gap-3">
-          <Orb label={busy === 'scan' ? 'Scanning' : 'Scan'} onClick={scan} busy={busy === 'scan'} disabled={!status?.defender_available || !!busy} size={112} tone="cyan" />
-          <span className="text-2xs text-ink-3">{status && !status.defender_available ? 'Needs Microsoft Defender' : 'Defender quick scan'}</span>
+          <Orb label={busy ? 'Scanning' : 'Scan'} onClick={() => scan(false)} busy={!!busy} disabled={!status?.defender_available || !!busy} size={112} tone="cyan" />
+          <span className="text-2xs text-ink-3 text-center max-w-[22ch]" aria-live="polite">
+            {status && !status.defender_available ? 'Needs Microsoft Defender' : busy ? scanEta : `Quick virus scan, ${about(quickSec)}`}
+          </span>
+          {status?.defender_available && !busy && (
+            <button className="btn-ghost btn-sm" onClick={() => scan(true)}>
+              Full scan
+            </button>
+          )}
         </div>
       </section>
 
       {scanMsg && (
         <div className="panel !rounded-2xl px-5 py-3 text-[13px] flex items-center gap-2">
           <ShieldCheck className="size-4 text-ok" /> {scanMsg}
-          <button className="ml-auto text-ink-3 hover:text-white" onClick={() => setScanMsg('')} aria-label="Dismiss"><X className="size-3.5" /></button>
+          <button className="ml-auto text-ink-3 hover:text-ink" onClick={() => setScanMsg('')} aria-label="Dismiss"><X className="size-3.5" /></button>
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-5 items-start">
         <section>
-          <SectionTitle action={<button className="text-xs text-ink-2 hover:text-white flex items-center gap-1" onClick={load}><RefreshCcw className="size-3" /> Refresh</button>}>Microsoft Defender</SectionTitle>
+          <SectionTitle action={<button className="text-xs text-ink-2 hover:text-ink flex items-center gap-1" onClick={load}><RefreshCcw className="size-3" /> Refresh</button>}>Microsoft Defender</SectionTitle>
           {!status ? (
             <SkeletonRows rows={4} />
           ) : !status.defender_available ? (

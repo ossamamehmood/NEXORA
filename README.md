@@ -16,7 +16,7 @@ A free, open-source PC cleaner, health check and reversible Game Mode for Window
 </p>
 
 <p align="center">
-  <img alt="version 2.1.0" src="https://img.shields.io/badge/version-2.1.0-B04CFF?style=flat-square" />
+  <img alt="version 2.2.0" src="https://img.shields.io/badge/version-2.2.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -24,8 +24,8 @@ A free, open-source PC cleaner, health check and reversible Game Mode for Window
 </p>
 
 <p align="center">
-  <a href="https://nexorabeta.vercel.app/#film"><img src="assets/nexora-promo-preview.gif" alt="NEXORA launch film preview. Click to watch the full film with sound." width="100%" /></a>
-  <br/><sub>▶ <a href="https://nexorabeta.vercel.app/#film">Watch the full film with sound</a> · <a href="website/media/nexora-promo.mp4">Download the MP4</a></sub>
+  <a href="https://nexorabeta.vercel.app/#film"><img src="assets/nexora-promo-preview.gif" alt="NEXORA launch film preview. Click to watch the full film with voiceover." width="100%" /></a>
+  <br/><sub>▶ <a href="https://nexorabeta.vercel.app/#film">Watch the full film with voiceover</a> · <a href="website/media/nexora-promo.mp4">Download the MP4</a></sub>
 </p>
 
 <p align="center">
@@ -49,14 +49,14 @@ Most PC cleaners ask you to trust one big button. NEXORA shows its work.
 
 | | |
 |---|---|
-| **Smart Care** | One read-only scan across Cleanup, Protection, Performance, Applications and My Clutter. Tick what to run, watch live progress, stop whenever you like. |
+| **Smart Care** | Smart scan (about 30 s) or Full scan, which adds a Defender virus scan, Windows health checks, the Recycle Bin, startup apps and optional Windows repair. Tick what to run, see how long it will take, watch live progress, stop whenever you like. |
 | **Cleanup** | 27 built-in rules: Windows temp and update leftovers, thumbnail cache, crash dumps and error reports, every Chrome, Edge, Brave, Vivaldi and Firefox profile cache, Discord, Slack, Teams, VS Code, Steam and Epic web caches, GPU shader caches (opt-in) and developer caches (opt-in). Plus 4,000+ optional community rules from [Winapp2](https://github.com/MoscaDotTo/Winapp2), never ticked for you. |
-| **Protection** | Reads Microsoft Defender and any other antivirus from Windows Security, and starts Defender's own quick scan. Never changes security settings. |
+| **Protection** | Reads Microsoft Defender and any other antivirus from Windows Security, and runs Defender's own quick or full virus scan, with a time estimate from your last scan. Never changes security settings. |
 | **Performance** | Live processes (protected Windows processes can't be ended) and startup apps from every location, switched off the same way Task Manager does it. |
-| **Game Mode** | Balanced, Performance and Maximum presets. Auto start for 36 known games and anything in Steam, Epic, Xbox, GOG, Riot, EA, Ubisoft, Rockstar or Battle.net folders. |
+| **Game Mode** | Balanced, Performance and Maximum presets. Pauses Game Bar background recording, makes sure Windows Game Mode is on, and NEXORA itself drops to low priority while you play. Picks up your game even if you start it later. Auto start for 36 known games and anything in Steam, Epic, Xbox, GOG, Riot, EA, Ubisoft, Rockstar or Battle.net folders. |
 | **Applications** | App updates through Microsoft's `winget`, and the app's own uninstaller one click away. |
 | **My Clutter** | Old installers in Downloads, largest files and file types in any folder, and a SHA-256 duplicate finder. Everything you tick goes to the Recycle Bin, and one copy of every file is always kept. |
-| **Health** | Measured checks with recommendations, plus fixes: flush DNS, empty Recycle Bin, clear clipboard, free idle memory, refresh icon cache, ARP, DISM and Winsock (labelled when they need admin or a restart). |
+| **Health** | Measured checks with recommendations, plus fixes with a time estimate on each: flush DNS, empty Recycle Bin, clear clipboard, free idle memory, refresh icon cache, check for Windows updates, repair Windows system files (DISM + SFC), fix stuck Windows Update downloads, ARP, component cleanup and Winsock (labelled when they need admin or a restart). |
 | **History** | Totals, quarantine with restore and delete, and a log of every clean-up. |
 
 ## Game Mode in detail
@@ -122,7 +122,7 @@ Issues and pull requests are welcome. Please run `npm run typecheck`, `npm test`
 
 ## Credits
 
-Optional community cleaning rules come from [Winapp2](https://github.com/MoscaDotTo/Winapp2) (CC BY-SA 4.0). The Winapp2 handling was informed by [FluentCleaner](https://github.com/builtbybel/fluentcleaner) (MIT). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Optional community cleaning rules come from [Winapp2](https://github.com/MoscaDotTo/Winapp2) (CC BY-SA 4.0). The Winapp2 handling was informed by [FluentCleaner](https://github.com/builtbybel/fluentcleaner) (MIT). The launch film's narration is voiced with the open [Kokoro](https://github.com/hexgrad/kokoro) model (Apache-2.0). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License
 

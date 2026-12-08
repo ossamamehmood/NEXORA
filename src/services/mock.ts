@@ -33,6 +33,12 @@ export function subscribeMockProgress(fn: ProgressFn) {
   progressListeners.add(fn);
   return () => progressListeners.delete(fn);
 }
+type ScanFn = (p: import('../types').ScanProgress) => void;
+const scanListeners = new Set<ScanFn>();
+export function subscribeMockScan(fn: ScanFn) {
+  scanListeners.add(fn);
+  return () => scanListeners.delete(fn);
+}
 let mockCancel = false;
 let exclusions: string[] = [];
 let lastScan: ScanSummary | null = null;
@@ -116,7 +122,7 @@ const detected = { name: 'Counter-Strike 2', executable: 'cs2.exe', pid: 18244, 
 let tick = 0;
 
 export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
-  await wait(cmd === 'scan_cleaner' ? 1400 : cmd === 'execute_cleaner' ? 100 : 120);
+  await wait(cmd === 'execute_cleaner' ? 100 : 120);
   const r = (v: unknown) => v as T;
   switch (cmd) {
     case 'get_system_overview':
@@ -180,12 +186,23 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.1.0');
+      return r('2.2.0');
     case 'get_cleaner_rules':
       return r([]);
-    case 'scan_cleaner':
-      lastScan = scanResult();
+    case 'scan_cleaner': {
+      const result = scanResult();
+      const total = result.categories.length;
+      let files = 0;
+      let bytesFound = 0;
+      for (let i = 0; i < total; i++) {
+        await wait(1400 / total);
+        files += result.categories[i].file_count;
+        bytesFound += result.categories[i].total_size;
+        scanListeners.forEach((f) => f({ rules_done: i + 1, rules_total: total, files_found: files, bytes_found: bytesFound, current: result.categories[i].name, elapsed_ms: ((i + 1) * 1400) / total }));
+      }
+      lastScan = result;
       return r(lastScan);
+    }
     case 'cancel_clean':
       mockCancel = true;
       return r(undefined);
@@ -193,10 +210,13 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       return r({ bundled_entries: 4068, source: 'https://github.com/MoscaDotTo/Winapp2', license: 'CC BY-SA 4.0' });
     case 'get_protection_status':
       await wait(500);
-      return r({ defender_available: true, realtime_protection: true, signature_age_days: 0, quick_scan_age_days: 3, tamper_protection: true, products: [{ name: 'Microsoft Defender Antivirus', enabled: true, up_to_date: true }], verdict: 'protected', summary: 'Microsoft Defender Antivirus is on and up to date.' });
+      return r({ defender_available: true, realtime_protection: true, signature_age_days: 0, quick_scan_age_days: 3, last_quick_scan_minutes: 4, tamper_protection: true, products: [{ name: 'Microsoft Defender Antivirus', enabled: true, up_to_date: true }], verdict: 'protected', summary: 'Microsoft Defender Antivirus is on and up to date.' });
     case 'run_quick_scan':
       await wait(2500);
       return r('Quick scan finished. No threats found.');
+    case 'run_full_scan':
+      await wait(4000);
+      return r('Full scan finished. No threats found.');
     case 'open_windows_security':
       return r(undefined);
     case 'find_clutter':
@@ -332,14 +352,17 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       return r('Successfully installed');
     case 'list_maintenance_tasks':
       return r([
-        { id: 'flush_dns', title: 'Flush DNS cache', description: "Fixes sites that won't load after a network or DNS change. Windows rebuilds the cache automatically.", requires_admin: false, requires_restart: false, reversible: true },
-        { id: 'empty_recycle_bin', title: 'Empty Recycle Bin', description: "Permanently removes files you already deleted. This can't be undone.", requires_admin: false, requires_restart: false, reversible: false },
-        { id: 'clear_clipboard', title: 'Clear clipboard', description: 'Removes whatever you last copied, such as a password or address.', requires_admin: false, requires_restart: false, reversible: false },
-        { id: 'trim_ram', title: 'Free idle memory', description: 'Asks idle background apps to release unused memory. Nothing is closed; apps get memory back on demand.', requires_admin: false, requires_restart: false, reversible: true },
-        { id: 'rebuild_icon_cache', title: 'Refresh icon cache', description: 'Fixes blank or wrong icons. Explorer rebuilds the cache.', requires_admin: false, requires_restart: false, reversible: true },
-        { id: 'flush_arp', title: 'Reset ARP cache', description: 'Clears stale local network address mappings.', requires_admin: true, requires_restart: false, reversible: true },
-        { id: 'clean_component_store', title: 'Clean up Windows components', description: 'Uses DISM to remove superseded update components. Can take 10+ minutes.', requires_admin: true, requires_restart: false, reversible: false },
-        { id: 'reset_winsock', title: 'Reset network stack (Winsock)', description: 'Last-resort fix for broken internet after malware or VPN removal. Needs a restart.', requires_admin: true, requires_restart: true, reversible: false },
+        { id: 'flush_dns', title: 'Flush DNS cache', description: "Fixes sites that won't load after a network or DNS change. Windows rebuilds the cache automatically.", requires_admin: false, requires_restart: false, reversible: true, estimate: 'seconds' },
+        { id: 'empty_recycle_bin', title: 'Empty Recycle Bin', description: "Permanently removes files you already deleted. This can't be undone.", requires_admin: false, requires_restart: false, reversible: false, estimate: 'a few seconds' },
+        { id: 'clear_clipboard', title: 'Clear clipboard', description: 'Removes whatever you last copied, such as a password or address.', requires_admin: false, requires_restart: false, reversible: false, estimate: 'seconds' },
+        { id: 'trim_ram', title: 'Free idle memory', description: 'Asks idle background apps to release unused memory. Nothing is closed; apps get memory back on demand.', requires_admin: false, requires_restart: false, reversible: true, estimate: 'a few seconds' },
+        { id: 'rebuild_icon_cache', title: 'Refresh icon cache', description: 'Fixes blank or wrong icons. Explorer rebuilds the cache.', requires_admin: false, requires_restart: false, reversible: true, estimate: 'a few seconds' },
+        { id: 'flush_arp', title: 'Reset ARP cache', description: 'Clears stale local network address mappings.', requires_admin: true, requires_restart: false, reversible: true, estimate: 'seconds' },
+        { id: 'clean_component_store', title: 'Clean up Windows components', description: 'Uses DISM to remove superseded update components. Can take 10+ minutes.', requires_admin: true, requires_restart: false, reversible: false, estimate: '5 to 20 min' },
+        { id: 'reset_winsock', title: 'Reset network stack (Winsock)', description: 'Last-resort fix for broken internet after malware or VPN removal. Needs a restart.', requires_admin: true, requires_restart: true, reversible: false, estimate: 'seconds' },
+        { id: 'check_windows_update', title: 'Check for Windows updates', description: 'Asks Windows Update to look for updates now and opens its page in Settings.', requires_admin: false, requires_restart: false, reversible: true, estimate: 'a few seconds' },
+        { id: 'repair_system_files', title: 'Repair Windows system files', description: "Runs DISM RestoreHealth, then System File Checker, the two tools Microsoft uses to find and replace damaged Windows files. Your files and apps aren't touched.", requires_admin: true, requires_restart: false, reversible: true, estimate: '15 to 40 min' },
+        { id: 'reset_update_downloads', title: 'Fix stuck Windows Update downloads', description: 'Stops Windows Update, clears its download folder and starts it again, so stuck or corrupt downloads are fetched fresh. Skipped while an update is installing or waiting for a restart.', requires_admin: true, requires_restart: false, reversible: true, estimate: 'about 1 min' },
       ]);
     case 'execute_maintenance_task':
       return r({ task_id: args.taskId, success: true, message: 'Done.' });
@@ -390,6 +413,8 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
                   { id: 'memory', label: 'Free memory', detail: 'Released unused memory from 22 idle apps', applied: true },
                 ]
               : []),
+            ...(preset !== 'Balanced' ? [{ id: 'capture', label: 'Background recording', detail: 'Game Bar\'s "record what happened" paused', applied: true }] : []),
+            { id: 'nexora_quiet', label: 'NEXORA steps back', detail: 'NEXORA runs at low priority in Efficiency mode while you play', applied: true },
           ],
           activity_logs: [{ timestamp: now(), event_type: 'Session', message: `Game Mode on (${preset} preset)` }, ...game.activity_logs],
         };

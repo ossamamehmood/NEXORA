@@ -158,6 +158,8 @@ export interface MaintenanceTask {
   requires_admin: boolean;
   requires_restart: boolean;
   reversible: boolean;
+  /** Typical duration, e.g. "15 to 40 min". */
+  estimate: string;
 }
 
 export interface MaintenanceExecutionResult {
@@ -205,7 +207,7 @@ export interface KnownFolder {
   path: string;
 }
 
-export type Theme = 'aurora' | 'midnight';
+export type Theme = 'aurora' | 'midnight' | 'daylight';
 export type GamePreset = 'Balanced' | 'Performance' | 'Maximum';
 
 export interface AppSettings {
@@ -303,6 +305,15 @@ export interface GamingModeState {
   recovered_from_crash: boolean;
 }
 
+export interface ScanProgress {
+  rules_done: number;
+  rules_total: number;
+  files_found: number;
+  bytes_found: number;
+  current: string;
+  elapsed_ms: number;
+}
+
 export interface RecycleBinInfo {
   bytes: number;
   items: number;
@@ -325,6 +336,7 @@ export interface ProtectionStatus {
   realtime_protection: boolean | null;
   signature_age_days: number | null;
   quick_scan_age_days: number | null;
+  last_quick_scan_minutes?: number | null;
   tamper_protection: boolean | null;
   products: Array<{ name: string; enabled: boolean; up_to_date: boolean }>;
   verdict: 'protected' | 'attention' | 'unknown';

@@ -54,10 +54,12 @@ impl Default for AppSettings {
 impl AppSettings {
     /// Clamps values coming from the UI to safe ranges.
     pub fn sanitized(mut self) -> Self {
-        // 2.1 themes. Older values map to Aurora.
-        if !["aurora", "midnight"].contains(&self.theme.as_str()) {
-            self.theme = "aurora".into();
-        }
+        // 2.1 themes. The old light theme becomes Daylight; anything else maps to Aurora.
+        self.theme = match self.theme.as_str() {
+            "aurora" | "midnight" | "daylight" => self.theme,
+            "light" => "daylight".into(),
+            _ => "aurora".into(),
+        };
         self.keep_quarantine_days = self.keep_quarantine_days.clamp(1, 90);
         self.telemetry_enabled = false;
         if !["Balanced", "Performance", "Maximum"].contains(&self.game_preset.as_str()) {
@@ -455,7 +457,7 @@ mod tests {
         let p = d.path().join("store.json");
         fs::write(&p, r#"{"settings":{"theme":"light","quarantine_enabled":true,"keep_quarantine_days":14,"auto_check_updates":false,"telemetry_enabled":false},"scan_history":[],"clean_history":[],"quarantine_records":[],"exclusions":["C:\\x"]}"#).unwrap();
         let db = AppDatabase::open(&p, &d.path().join("Q"));
-        assert_eq!(db.get_settings().theme, "aurora", "1.x/2.0 themes map to Aurora");
+        assert_eq!(db.get_settings().theme, "daylight", "the 1.x/2.0 light theme maps to Daylight");
         assert!(!db.get_settings().onboarded);
         assert_eq!(db.get_exclusions().len(), 1);
     }

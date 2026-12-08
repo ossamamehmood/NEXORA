@@ -50,6 +50,7 @@ pub fn run() {
             commands::get_community_info,
             commands::get_protection_status,
             commands::run_quick_scan,
+            commands::run_full_scan,
             commands::open_windows_security,
             commands::find_clutter,
             commands::recycle_clutter,

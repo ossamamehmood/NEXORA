@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Eye, FolderLock, RotateCcw } from 'lucide-react';
-import { useApp } from '../lib/app-state';
+import { applyTheme, useApp } from '../lib/app-state';
 import { cx } from '../lib/format';
 import { BrandMark } from '../components/Brand';
 import { Emblem } from '../components/Emblem';
@@ -29,7 +29,7 @@ export function Onboarding() {
         {step === 0 && (
           <div className="text-center flex flex-col items-center">
             <div className="relative mb-8">
-              <div className="absolute -inset-14 rounded-full blur-3xl opacity-60 animate-drift" style={{ background: 'radial-gradient(circle, #ff5fc6 0%, #7b3cff 45%, transparent 70%)' }} aria-hidden />
+              <div className="absolute -inset-14 rounded-full opacity-60 animate-drift pointer-events-none" style={{ background: 'radial-gradient(circle, #ff5fc6 0%, #7b3cff 45%, transparent 70%)' }} aria-hidden />
               <BrandMark size={132} />
             </div>
             <h1 className="font-display text-[46px] leading-[1.02] font-semibold tracking-[-0.03em]">A cleaner PC, nothing broken.</h1>
@@ -44,7 +44,7 @@ export function Onboarding() {
             <div className="grid grid-cols-3 gap-4 mt-8">
               {PROMISES.map(({ icon: Icon, title, body }) => (
                 <div key={title} className="panel !rounded-2xl p-5">
-                  <span className="size-10 rounded-xl grid place-items-center bg-white/10 mb-4"><Icon className="size-5" /></span>
+                  <span className="size-10 rounded-xl grid place-items-center bg-fg/10 mb-4"><Icon className="size-5" /></span>
                   <div className="font-medium">{title}</div>
                   <p className="text-[13px] text-ink-2 mt-1.5 leading-relaxed">{body}</p>
                 </div>
@@ -57,10 +57,10 @@ export function Onboarding() {
           <div>
             <h1 className="font-display text-[34px] font-semibold tracking-[-0.02em] text-center">Make it yours</h1>
             <p className="text-ink-2 text-center mt-2">You can change all of this later in Settings.</p>
-            <div className="grid grid-cols-2 gap-4 mt-8">
-              {([['aurora', 'Aurora', 'Glass, glow and colour.'], ['midnight', 'Midnight', 'Flat and calm. Lightest on older PCs.']] as const).map(([id, name, body]) => (
-                <button key={id} onClick={() => setTheme(id)} className={cx('panel !rounded-2xl p-5 text-left transition', theme === id ? 'ring-2 ring-magenta/80' : 'opacity-80 hover:opacity-100')} aria-pressed={theme === id}>
-                  <div className="h-20 rounded-xl mb-4 border border-white/10" style={{ background: id === 'aurora' ? 'radial-gradient(circle at 20% 20%, #ff5fc6, transparent 55%), radial-gradient(circle at 85% 85%, #3be6f7, transparent 55%), #3b158f' : '#141020' }} />
+            <div className="grid grid-cols-3 gap-4 mt-8">
+              {([['aurora', 'Aurora', 'Glass, glow and colour.'], ['midnight', 'Midnight', 'Flat and calm. Lightest on older PCs.'], ['daylight', 'Daylight', 'The light version, for bright rooms.']] as const).map(([id, name, body]) => (
+                <button key={id} onClick={() => { setTheme(id); applyTheme(id, false); }} className={cx('panel !rounded-2xl p-5 text-left transition', theme === id ? 'ring-2 ring-magenta/80' : 'opacity-80 hover:opacity-100')} aria-pressed={theme === id}>
+                  <div className="h-20 rounded-xl mb-4 border border-fg/10" style={{ background: id === 'aurora' ? 'radial-gradient(circle at 20% 20%, #ff5fc6, transparent 55%), radial-gradient(circle at 85% 85%, #3be6f7, transparent 55%), #3b158f' : id === 'daylight' ? 'radial-gradient(circle at 20% 20%, #ffb4e6, transparent 55%), radial-gradient(circle at 85% 85%, #a8ecf7, transparent 55%), #f3edff' : '#141020' }} />
                   <div className="font-medium">{name}</div>
                   <p className="text-[13px] text-ink-2 mt-1">{body}</p>
                 </button>
@@ -92,7 +92,7 @@ export function Onboarding() {
           </button>
           <div className="flex gap-2" aria-label={`Step ${step + 1} of 3`}>
             {[0, 1, 2].map((i) => (
-              <span key={i} className={cx('h-1.5 rounded-full transition-all', i === step ? 'w-6 bg-white' : 'w-1.5 bg-white/30')} />
+              <span key={i} className={cx('h-1.5 rounded-full transition-all', i === step ? 'w-6 bg-ink' : 'w-1.5 bg-fg/30')} />
             ))}
           </div>
           {step < 2 ? (

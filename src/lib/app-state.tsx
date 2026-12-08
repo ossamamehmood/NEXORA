@@ -24,10 +24,10 @@ interface AppState {
 
 const Ctx = createContext<AppState | null>(null);
 
-function applyTheme(theme: AppSettings['theme'], lite: boolean) {
-  const t = lite ? 'midnight' : theme;
-  document.documentElement.classList.toggle('aurora', t === 'aurora');
-  document.documentElement.classList.toggle('midnight', t === 'midnight');
+export function applyTheme(theme: AppSettings['theme'], lite: boolean) {
+  // Lite keeps light or dark as chosen and drops the glass (see data-lite).
+  const t = lite && theme === 'aurora' ? 'midnight' : theme;
+  for (const name of ['aurora', 'midnight', 'daylight']) document.documentElement.classList.toggle(name, t === name);
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -39,6 +39,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     api.settings().then(setSettings).catch(() => undefined);
+  }, []);
+
+  // Pause every animation while the window isn't in front, so NEXORA uses no GPU in the background.
+  useEffect(() => {
+    const set = () => {
+      document.documentElement.dataset.idle = String(!document.hasFocus() || document.visibilityState !== 'visible');
+    };
+    set();
+    window.addEventListener('focus', set);
+    window.addEventListener('blur', set);
+    document.addEventListener('visibilitychange', set);
+    return () => {
+      window.removeEventListener('focus', set);
+      window.removeEventListener('blur', set);
+      document.removeEventListener('visibilitychange', set);
+    };
   }, []);
 
   // Lite mode: explicit setting wins, otherwise follow the hardware tier.
@@ -96,8 +112,13 @@ export function usePoll<T>(fn: () => Promise<T>, ms: number, deps: unknown[] = [
   }, []);
   useEffect(() => {
     run();
+    let last = Date.now();
     const id = window.setInterval(() => {
-      if (document.visibilityState === 'visible') run();
+      if (document.visibilityState !== 'visible') return;
+      // In the background (or behind a game), refresh at most every 15 s.
+      if (!document.hasFocus() && Date.now() - last < Math.max(ms, 15_000)) return;
+      last = Date.now();
+      run();
     }, ms);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps

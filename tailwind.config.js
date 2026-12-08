@@ -11,6 +11,9 @@ export default {
         surface: v('surface'),
         raised: v('raised'),
         line: v('line'),
+        // Overlay tones: white on the dark themes, plum on Daylight.
+        fg: v('fg'),
+        shade: v('shade'),
         ink: { DEFAULT: v('ink'), 2: v('ink-2'), 3: v('ink-3') },
         // Brand: violet is the action colour, cyan means healthy/safe, pink is energy (Game Mode, the orb).
         indigo: v('indigo'),
@@ -38,7 +41,9 @@ export default {
       fontSize: { '2xs': ['0.6875rem', { lineHeight: '1rem' }] },
       borderRadius: { DEFAULT: '8px', lg: '14px', xl: '20px', '2xl': '26px' },
       keyframes: {
-        'fade-up': { from: { opacity: 0, transform: 'translateY(8px)' }, to: { opacity: 1, transform: 'none' } },
+        // Transform only: fading an ancestor's opacity makes frosted glass inside it
+        // render unblurred for the length of the fade, which shows as a flicker.
+        'fade-up': { from: { transform: 'translateY(8px)' }, to: { transform: 'none' } },
         sweep: { from: { transform: 'rotate(0deg)' }, to: { transform: 'rotate(360deg)' } },
         shimmer: { from: { backgroundPosition: '-200% 0' }, to: { backgroundPosition: '200% 0' } },
         breathe: { '0%,100%': { transform: 'scale(1)', opacity: 0.85 }, '50%': { transform: 'scale(1.06)', opacity: 1 } },

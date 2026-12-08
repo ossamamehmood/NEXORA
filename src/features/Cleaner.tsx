@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, CheckCircle2, ChevronDown, ChevronRight, RotateCcw, ShieldAlert, Sparkles, Square, TriangleAlert, Users } from 'lucide-react';
-import { api, onCleanProgress } from '../services/api';
+import { api, onCleanProgress, onScanProgress } from '../services/api';
+import { etaLeft, remainingFromFraction, remainingFromRate, useClock } from '../lib/eta';
 import { useApp } from '../lib/app-state';
 import { bytes, count, cx, shortPath } from '../lib/format';
 import { Chip, Empty, Meter, PageHeader, Spinner, Toggle } from '../components/ui';
 import { Orb } from '../components/Orb';
-import type { CleanProgress, CleanResult, ScanCategoryResult, ScanSummary } from '../types';
+import type { CleanProgress, CleanResult, ScanCategoryResult, ScanProgress, ScanSummary } from '../types';
 
 let autoScanRequested = false;
 /** Lets another screen start a scan as soon as Cleanup opens. */
@@ -35,17 +36,31 @@ export function CleanerView() {
     if (settings) setUseQuarantine(settings.quarantine_enabled);
   }, [settings?.quarantine_enabled]);
 
+  const [scanProg, setScanProg] = useState<ScanProgress | null>(null);
+  const scanStarted = useRef(0);
+  const prevScanMs = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    api.scanHistory().then((h) => (prevScanMs.current = h[0]?.duration_ms)).catch(() => undefined);
+  }, []);
+  const now = useClock(phase === 'scanning');
+
   const startScan = async () => {
     setPhase('scanning');
     setResult(null);
+    setScanProg(null);
+    scanStarted.current = Date.now();
+    const stopListening = await onScanProgress(setScanProg);
     try {
       const s = await api.scan();
+      prevScanMs.current = s.scan_duration_ms;
       setScan(s);
       setSelected(new Set(s.categories.filter((c) => c.enabled_by_default && c.file_count > 0).map((c) => c.rule_id)));
       setPhase('results');
     } catch (e) {
       toast((e as Error).message, 'error');
       setPhase('idle');
+    } finally {
+      stopListening();
     }
   };
 
@@ -137,8 +152,11 @@ export function CleanerView() {
       {phase === 'scanning' && (
         <div className="panel p-10 flex flex-col items-center text-center">
           <div className="mb-4"><Orb label="Scanning" busy disabled size={92} /></div>
-          <div className="font-medium">Scanning caches, temp folders and logs</div>
-          <p className="text-ink-2 mt-1">Read-only. Usually under a minute.</p>
+          <div className="font-medium">{scanProg ? `Checked ${scanProg.current}` : 'Scanning caches, temp folders and logs'}</div>
+          <p className="text-ink-2 mt-1" aria-live="polite">
+            Read-only. {etaLeft(remainingFromFraction(now - scanStarted.current, scanProg ? scanProg.rules_done / Math.max(1, scanProg.rules_total) : 0, prevScanMs.current))}
+            {scanProg && <span className="text-ink-3"> · {scanProg.rules_done} of {scanProg.rules_total} checks</span>}
+          </p>
         </div>
       )}
 
@@ -277,7 +295,7 @@ function CategoryRow({ c, checked, onToggle, open, onOpen }: { c: ScanCategoryRe
             <span className="text-ink font-medium">After cleaning: </span>
             {c.after_effect}
           </p>
-          <ul className={cx('rounded-xl border hairline bg-black/20 divide-y hairline [&>*]:hairline max-h-56 overflow-y-auto')} data-selectable>
+          <ul className={cx('rounded-xl border hairline bg-shade/20 divide-y hairline [&>*]:hairline max-h-56 overflow-y-auto')} data-selectable>
             {c.files.map((f) => (
               <li key={f.path} className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs">
                 <span className="num text-ink-2 truncate" title={f.path}>
@@ -300,11 +318,17 @@ function Cleaning({ scan, selected, progress, onStop, stopping }: { scan: ScanSu
   const total = cats.reduce((a, c) => a + c.total_size, 0);
   const done = Object.values(progress).reduce((a, p) => a + p.bytes_done, 0);
   const ratio = total ? Math.min(1, done / total) : 0;
+  const started = useRef(Date.now());
+  const now = useClock(true);
+  const filesTotal = cats.reduce((a, c) => a + c.file_count, 0);
+  const filesDone = Object.values(progress).reduce((a, p) => a + p.files_done, 0);
+  const eta = etaLeft(remainingFromRate(filesDone, filesTotal, now - started.current, 1500));
   return (
     <div className="panel !rounded-3xl p-8 grid grid-cols-[auto_1fr] gap-10 items-center animate-fade-up">
       <div className="flex flex-col items-center gap-3">
         <Orb label={stopping ? 'Stopping' : 'Stop'} onClick={onStop} disabled={stopping} progress={ratio} size={120} />
         <div className="num text-ink-2 text-[13px]">{bytes(done)} of {bytes(total)}</div>
+        <div className="text-ink-3 text-xs" aria-live="polite">{stopping ? 'Stopping after this file…' : eta}</div>
       </div>
       <div className="min-w-0">
         <div className="font-display text-[26px] font-semibold tracking-[-0.02em]">Cleaning junk…</div>

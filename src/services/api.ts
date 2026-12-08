@@ -27,7 +27,7 @@ import type {
   ScanLog,
   ScanSummary,
   StartupEntry,
-  SystemOverview,
+  SystemOverview, ScanProgress,
 } from '../types';
 import { mockInvoke } from './mock';
 
@@ -68,6 +68,7 @@ export const api = {
   // Protection and clutter
   protection: () => call<ProtectionStatus>('get_protection_status'),
   quickScan: () => call<string>('run_quick_scan'),
+  fullVirusScan: () => call<string>('run_full_scan'),
   openSecurity: () => call<void>('open_windows_security'),
   clutter: () => call<ClutterScan>('find_clutter'),
   recycleClutter: (paths: string[]) => call<RecycleResult>('recycle_clutter', { paths }),
@@ -112,6 +113,15 @@ export const api = {
 };
 
 /** Subscribes to live cleaning progress. Returns an unsubscribe function. */
+export async function onScanProgress(fn: (p: ScanProgress) => void): Promise<() => void> {
+  if (isDesktop) {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<ScanProgress>('scan-progress', (e) => fn(e.payload));
+  }
+  const { subscribeMockScan } = await import('./mock');
+  return subscribeMockScan(fn);
+}
+
 export async function onCleanProgress(fn: (p: CleanProgress) => void): Promise<() => void> {
   if (isDesktop) {
     const { listen } = await import('@tauri-apps/api/event');

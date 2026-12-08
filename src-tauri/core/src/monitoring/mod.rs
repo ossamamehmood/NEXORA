@@ -1,7 +1,14 @@
 use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use sysinfo::{Pid, System};
+use sysinfo::{Pid, ProcessRefreshKind, System, UpdateKind};
+
+/// What NEXORA reads per process: CPU and memory every time, the executable path
+/// and owner only once. Command lines, environments and disk counters are never
+/// read, which keeps each refresh cheap.
+fn light_refresh() -> ProcessRefreshKind {
+    ProcessRefreshKind::new().with_cpu().with_memory().with_exe(UpdateKind::OnlyIfNotSet).with_user(UpdateKind::OnlyIfNotSet)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProcessItem {
@@ -71,8 +78,10 @@ static TELEMETRY_STATE: OnceLock<Mutex<TelemetryState>> = OnceLock::new();
 
 fn get_telemetry_state() -> &'static Mutex<TelemetryState> {
     TELEMETRY_STATE.get_or_init(|| {
-        let mut sys = System::new_all();
-        sys.refresh_all();
+        // Only CPU and memory up front; processes are read on demand.
+        let mut sys = System::new();
+        sys.refresh_cpu_specifics(sysinfo::CpuRefreshKind::everything());
+        sys.refresh_memory();
 
         #[cfg(target_os = "windows")]
         {
@@ -168,8 +177,8 @@ impl TelemetryEngine {
             Err(poisoned) => poisoned.into_inner(),
         };
 
+        // The sidebar meter polls this every few seconds: memory only, no process walk.
         state.sys.refresh_memory();
-        state.sys.refresh_processes();
 
         RealtimeMetrics {
             cpu_usage_pct: cpu_usage,
@@ -185,7 +194,7 @@ impl TelemetryEngine {
             Err(poisoned) => poisoned.into_inner(),
         };
 
-        state.sys.refresh_processes();
+        state.sys.refresh_processes_specifics(light_refresh());
         state.sys.refresh_cpu();
 
         let mut list: Vec<ProcessItem> = state
@@ -245,7 +254,7 @@ impl ProcessMonitor {
             Err(poisoned) => poisoned.into_inner(),
         };
 
-        state.sys.refresh_processes();
+        state.sys.refresh_processes_specifics(light_refresh());
         let own = std::process::id();
         let parent = state.sys.process(Pid::from_u32(own)).and_then(|p| p.parent()).map(|p| p.as_u32());
         if pid == own || Some(pid) == parent || pid <= 4 {
@@ -307,7 +316,7 @@ impl TelemetryEngine {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        state.sys.refresh_processes();
+        state.sys.refresh_processes_specifics(light_refresh());
         let own_user = state.sys.process(Pid::from_u32(std::process::id())).and_then(|p| p.user_id().cloned());
         state
             .sys
@@ -336,7 +345,7 @@ impl TelemetryEngine {
             Err(poisoned) => poisoned.into_inner(),
         };
         let p = Pid::from_u32(pid);
-        state.sys.refresh_process(p);
+        state.sys.refresh_process_specifics(p, light_refresh());
         state.sys.process(p).map(|x| (x.name().to_string(), x.start_time()))
     }
 }

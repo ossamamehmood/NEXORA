@@ -20,6 +20,9 @@ pub struct ProtectionStatus {
     pub realtime_protection: Option<bool>,
     pub signature_age_days: Option<u32>,
     pub quick_scan_age_days: Option<u32>,
+    /// How long the last quick scan took, used as the estimate for the next one.
+    #[serde(default)]
+    pub last_quick_scan_minutes: Option<u32>,
     pub tamper_protection: Option<bool>,
     /// Every antivirus registered with Windows Security Center.
     pub products: Vec<AntivirusProduct>,
@@ -36,6 +39,8 @@ struct RawDefender {
     sig_age: Option<u32>,
     #[serde(rename = "quickAge")]
     quick_age: Option<u64>,
+    #[serde(rename = "quickMins")]
+    quick_mins: Option<i64>,
     tamper: Option<bool>,
 }
 
@@ -77,6 +82,7 @@ pub fn parse_status(json: &str) -> ProtectionStatus {
         s.realtime_protection = d.realtime;
         s.signature_age_days = d.sig_age;
         s.quick_scan_age_days = d.quick_age.filter(|a| *a < 10_000).map(|a| a as u32);
+        s.last_quick_scan_minutes = d.quick_mins.filter(|m| (0..600).contains(m)).map(|m| m.max(1) as u32);
         s.tamper_protection = d.tamper;
     }
     let any_on = s.products.iter().any(|p| p.enabled) || s.realtime_protection == Some(true);
@@ -96,7 +102,7 @@ const STATUS_SCRIPT: &str = r#"$ErrorActionPreference='SilentlyContinue'
 $d = Get-MpComputerStatus
 $p = Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntivirusProduct
 $o = [ordered]@{ defender = $null; products = @() }
-if ($d) { $o.defender = [ordered]@{ enabled = [bool]$d.AntivirusEnabled; realtime = [bool]$d.RealTimeProtectionEnabled; sigAge = [int]$d.AntivirusSignatureAge; quickAge = [uint64]$d.QuickScanAge; tamper = [bool]$d.IsTamperProtected } }
+if ($d) { $o.defender = [ordered]@{ enabled = [bool]$d.AntivirusEnabled; realtime = [bool]$d.RealTimeProtectionEnabled; sigAge = [int]$d.AntivirusSignatureAge; quickAge = [uint64]$d.QuickScanAge; quickMins = $(if ($d.QuickScanStartTime -and $d.QuickScanEndTime -and $d.QuickScanEndTime -gt $d.QuickScanStartTime) { [int][math]::Ceiling(($d.QuickScanEndTime - $d.QuickScanStartTime).TotalMinutes) } else { $null }); tamper = [bool]$d.IsTamperProtected } }
 foreach ($x in $p) { $o.products += [ordered]@{ name = [string]$x.displayName; state = [uint32]$x.productState } }
 $o | ConvertTo-Json -Depth 4 -Compress"#;
 
@@ -116,6 +122,16 @@ pub fn status() -> ProtectionStatus {
 
 /// Runs a Microsoft Defender quick scan with Microsoft's own command-line tool.
 pub fn quick_scan() -> Result<String, String> {
+    defender_scan(false)
+}
+
+/// Runs a Microsoft Defender full scan: every file on every fixed drive. This
+/// can take an hour or more; the PC stays usable while it runs.
+pub fn full_scan() -> Result<String, String> {
+    defender_scan(true)
+}
+
+fn defender_scan(full: bool) -> Result<String, String> {
     if !cfg!(windows) {
         return Err("Only available on Windows".into());
     }
@@ -124,9 +140,11 @@ pub fn quick_scan() -> Result<String, String> {
     if !std::path::Path::new(&tool).exists() {
         return Err("Microsoft Defender isn't available on this PC. Use your antivirus app to scan.".into());
     }
-    let out = hidden_command(&tool).args(["-Scan", "-ScanType", "1"]).output().map_err(|e| format!("Couldn't start the scan: {}", e))?;
+    let kind = if full { "2" } else { "1" };
+    let out = hidden_command(&tool).args(["-Scan", "-ScanType", kind]).output().map_err(|e| format!("Couldn't start the scan: {}", e))?;
+    let label = if full { "Full scan" } else { "Quick scan" };
     match out.status.code() {
-        Some(0) => Ok("Quick scan finished. No threats found.".into()),
+        Some(0) => Ok(format!("{} finished. No threats found.", label)),
         Some(2) => Err("Defender found threats. Open Windows Security to review and remove them.".into()),
         _ => Err("The scan didn't finish. Another scan may be running, or Defender may be managed by your organisation.".into()),
     }
@@ -160,5 +178,15 @@ mod tests {
         assert_eq!(parse_status("garbage").verdict, "unknown");
         let third_party = parse_status(r#"{"defender":null,"products":[{"name":"Other AV","state":266240}]}"#);
         assert_eq!(third_party.verdict, "protected");
+    }
+
+    #[test]
+    fn last_quick_scan_duration_is_read_and_bounded() {
+        let s = parse_status(r#"{"defender":{"enabled":true,"realtime":true,"sigAge":0,"quickAge":0,"quickMins":4},"products":[]}"#);
+        assert_eq!(s.last_quick_scan_minutes, Some(4));
+        let none = parse_status(r#"{"defender":{"enabled":true,"realtime":true,"sigAge":0,"quickAge":0,"quickMins":null},"products":[]}"#);
+        assert_eq!(none.last_quick_scan_minutes, None);
+        let silly = parse_status(r#"{"defender":{"enabled":true,"realtime":true,"sigAge":0,"quickAge":0,"quickMins":-3},"products":[]}"#);
+        assert_eq!(silly.last_quick_scan_minutes, None);
     }
 }

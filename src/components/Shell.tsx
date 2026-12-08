@@ -22,6 +22,10 @@ export const NAV: Array<{ id: Section; label: string; module: Module; hint: stri
 export function Sidebar({ onPalette }: { onPalette: () => void }) {
   const { section, go } = useApp();
   const [game] = usePoll(api.game, 4000);
+  // While Game Mode is on, the whole interface goes quiet (see index.css).
+  useEffect(() => {
+    document.documentElement.dataset.gaming = String(Boolean(game?.is_enabled));
+  }, [game?.is_enabled]);
   const [m] = usePoll(api.metrics, 2000);
   const cpu = m?.cpu_usage_pct ?? 0;
   const ram = m ? (m.used_memory_bytes / Math.max(1, m.total_memory_bytes)) * 100 : 0;
@@ -35,7 +39,7 @@ export function Sidebar({ onPalette }: { onPalette: () => void }) {
         aria-current={active ? 'page' : undefined}
         className={cx(
           'relative w-full h-11 flex items-center gap-3 px-2.5 rounded-2xl text-[13.5px] font-medium transition-colors',
-          active ? 'bg-white/[0.13] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]' : 'text-ink-2 hover:text-white hover:bg-white/[0.06]',
+          active ? 'bg-fg/[0.13] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]' : 'text-ink-2 hover:text-ink hover:bg-fg/[0.06]',
         )}
       >
         <Emblem module={n.module} size={28} />
@@ -47,17 +51,17 @@ export function Sidebar({ onPalette }: { onPalette: () => void }) {
 
   return (
     <aside className="w-[236px] shrink-0 h-full flex flex-col pl-3 pr-2 pb-3">
-      <button onClick={onPalette} className="mt-1 mb-3 h-9 flex items-center gap-2 px-3 rounded-full bg-black/20 border border-white/10 text-ink-3 hover:text-ink-2 text-[13px]">
+      <button onClick={onPalette} className="mt-1 mb-3 h-9 flex items-center gap-2 px-3 rounded-full bg-shade/20 border border-fg/10 text-ink-3 hover:text-ink-2 text-[13px]">
         <Search className="size-3.5" />
         <span className="flex-1 text-left">Search</span>
         <kbd className="num text-2xs flex items-center gap-0.5"><Command className="size-3" />K</kbd>
       </button>
       <nav className="flex-1 overflow-y-auto space-y-0.5" aria-label="Main">
         {NAV.filter((n) => n.group === 'main').map(item)}
-        <div className="h-px bg-white/10 my-3 mx-2" />
+        <div className="h-px bg-fg/10 my-3 mx-2" />
         {NAV.filter((n) => n.group !== 'main').map(item)}
       </nav>
-      <div className="mt-3 rounded-2xl bg-black/20 border border-white/10 p-3 space-y-2.5">
+      <div className="mt-3 rounded-2xl bg-shade/20 border border-fg/10 p-3 space-y-2.5">
         <MiniMeter label="CPU" value={cpu} />
         <MiniMeter label="RAM" value={ram} />
         {!isDesktop && !location.search.includes('capture') && <div className="text-2xs text-warn font-mono">PREVIEW DATA</div>}
@@ -71,7 +75,7 @@ function MiniMeter({ label, value }: { label: string; value: number }) {
   return (
     <div className="flex items-center gap-2.5">
       <span className="eyebrow w-8">{label}</span>
-      <div className="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden">
+      <div className="flex-1 h-1.5 rounded-full bg-fg/10 overflow-hidden">
         <div className={cx('h-full rounded-full transition-[width] duration-700', tone)} style={{ width: `${Math.min(100, value)}%` }} />
       </div>
       <span className="num text-2xs text-ink-2 w-8 text-right">{pct(value)}</span>
@@ -103,9 +107,9 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     onClose();
   };
   return (
-    <div className="fixed inset-0 z-40 bg-black/50 grid place-items-start justify-center pt-[14vh]" onClick={onClose}>
+    <div className="fixed inset-0 z-40 bg-shade/50 grid place-items-start justify-center pt-[14vh]" onClick={onClose}>
       <div className="panel w-[540px] overflow-hidden animate-fade-up !bg-[#241250]/95" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Search">
-        <div className="flex items-center gap-2 px-4 border-b border-white/10">
+        <div className="flex items-center gap-2 px-4 border-b border-fg/10">
           <Search className="size-4 text-ink-3" />
           <input
             ref={input}
@@ -129,7 +133,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         <ul className="p-2 max-h-[360px] overflow-y-auto">
           {items.map((it, idx) => (
             <li key={it.id}>
-              <button onMouseEnter={() => setI(idx)} onClick={() => pick(it.id)} className={cx('w-full flex items-center gap-3 h-12 px-3 rounded-xl text-left', idx === i ? 'bg-white/10' : '')}>
+              <button onMouseEnter={() => setI(idx)} onClick={() => pick(it.id)} className={cx('w-full flex items-center gap-3 h-12 px-3 rounded-xl text-left', idx === i ? 'bg-fg/10' : '')}>
                 <Emblem module={it.module} size={28} />
                 <span className="font-medium">{it.label}</span>
                 <span className="text-ink-3 text-xs">{it.hint}</span>

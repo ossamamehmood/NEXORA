@@ -30,7 +30,7 @@ export function ClutterView() {
         <input className="field num flex-1" value={path} onChange={(e) => setPath(e.target.value)} aria-label="Folder to scan" placeholder="C:\Users\you\Downloads" />
         <div className="flex gap-1">
           {folders.slice(0, 5).map((f) => (
-            <button key={f.id} className={cx('btn-ghost btn-sm', path === f.path && '!text-white !bg-white/15')} onClick={() => setPath(f.path)}>
+            <button key={f.id} className={cx('btn-ghost btn-sm', path === f.path && '!text-ink !bg-fg/15')} onClick={() => setPath(f.path)}>
               {f.label}
             </button>
           ))}
@@ -217,7 +217,7 @@ function Installers() {
       <section className="panel">
         <div className="px-4 py-3 border-b hairline flex justify-between">
           <span className="eyebrow">In {shortPath(res.folder, 60)}</span>
-          <button className="text-xs text-ink-2 hover:text-white" onClick={() => setPicked(picked.size === res.items.length ? new Set() : new Set(res.items.map((i) => i.path)))}>
+          <button className="text-xs text-ink-2 hover:text-ink" onClick={() => setPicked(picked.size === res.items.length ? new Set() : new Set(res.items.map((i) => i.path)))}>
             {picked.size === res.items.length ? 'Clear' : 'Select all'}
           </button>
         </div>
@@ -230,7 +230,7 @@ function Installers() {
                 <div className="text-2xs text-ink-3">{f.kind} · {f.age_days} days old</div>
               </div>
               <span className="num">{bytes(f.size)}</span>
-              <button className="text-ink-3 hover:text-white" onClick={() => api.reveal(f.path).catch(() => undefined)} aria-label="Show in Explorer">
+              <button className="text-ink-3 hover:text-ink" onClick={() => api.reveal(f.path).catch(() => undefined)} aria-label="Show in Explorer">
                 <FolderOpen className="size-3.5" />
               </button>
             </li>

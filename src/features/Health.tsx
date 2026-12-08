@@ -42,7 +42,7 @@ export function HealthView() {
   return (
     <div className="animate-fade-up space-y-6">
       <section className="panel !rounded-3xl relative overflow-hidden p-7 flex items-center gap-8">
-        <div className="absolute -left-20 -top-24 size-80 rounded-full blur-3xl opacity-40" style={{ background: 'radial-gradient(circle, #3be6f7, transparent 65%)' }} aria-hidden />
+        <div className="absolute -left-20 -top-24 size-80 rounded-full opacity-40 pointer-events-none" style={{ background: 'radial-gradient(circle, #3be6f7, transparent 65%)' }} aria-hidden />
         <div className="relative">
           <Ring value={score} size={156} stroke={10} tone={warnings.length ? 'warn' : 'mint'}>
             <Emblem module="health" size={64} />
@@ -118,6 +118,7 @@ export function HealthView() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-medium">{t.title}</span>
+                    {t.estimate && <Chip>{t.estimate}</Chip>}
                     {t.requires_admin && <Chip><ShieldAlert className="size-3" /> admin</Chip>}
                     {t.requires_restart && <Chip tone="warn"><RotateCcw className="size-3" /> restart</Chip>}
                     {!t.reversible && <Chip tone="bad">permanent</Chip>}

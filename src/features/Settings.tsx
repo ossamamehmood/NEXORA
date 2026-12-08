@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ExternalLink, Moon, Plus, RotateCcw, Sparkles, X } from 'lucide-react';
+import { ExternalLink, Moon, Plus, RotateCcw, Sparkles, Sun, X } from 'lucide-react';
 import { api, openExternal } from '../services/api';
 import { useApp } from '../lib/app-state';
 import { cx } from '../lib/format';
@@ -48,10 +48,10 @@ export function SettingsView() {
       <section>
         <SectionTitle>Appearance</SectionTitle>
         <div className="panel">
-          <Row title="Theme" body="Aurora has glass and glow. Midnight is flat, calm and lighter on older PCs.">
-            <div className="inline-flex p-1 rounded-full bg-black/25 border border-white/10 gap-1">
-              {([['aurora', Sparkles, 'Aurora'], ['midnight', Moon, 'Midnight']] as const).map(([id, Icon, label]) => (
-                <button key={id} onClick={() => updateSettings({ theme: id as Theme })} className={cx('h-8 px-4 rounded-full text-[13px] flex items-center gap-1.5', settings.theme === id ? 'bg-white/15 text-white' : 'text-ink-2 hover:text-white')}>
+          <Row title="Theme" body="Aurora has glass and glow. Midnight is flat and calm. Daylight is the light version.">
+            <div className="inline-flex p-1 rounded-full bg-shade/25 border border-fg/10 gap-1">
+              {([['aurora', Sparkles, 'Aurora'], ['midnight', Moon, 'Midnight'], ['daylight', Sun, 'Daylight']] as const).map(([id, Icon, label]) => (
+                <button key={id} onClick={() => updateSettings({ theme: id as Theme })} className={cx('h-8 px-4 rounded-full text-[13px] flex items-center gap-1.5', settings.theme === id ? 'bg-fg/15 text-ink' : 'text-ink-2 hover:text-ink')}>
                   <Icon className="size-3.5" /> {label}
                 </button>
               ))}
@@ -95,7 +95,7 @@ export function SettingsView() {
             {exclusions.length > 0 && (
               <ul className="mt-3 space-y-1">
                 {exclusions.map((e) => (
-                  <li key={e} className="flex items-center justify-between rounded-xl bg-black/20 px-3 py-1.5 text-xs">
+                  <li key={e} className="flex items-center justify-between rounded-xl bg-shade/20 px-3 py-1.5 text-xs">
                     <span className="num truncate" data-selectable>{e}</span>
                     <button aria-label={`Remove ${e}`} className="text-ink-3 hover:text-bad" onClick={async () => { await api.removeExclusion(e); setExclusions(await api.exclusions()); }}>
                       <X className="size-3.5" />

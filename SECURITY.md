@@ -63,6 +63,21 @@ run on Windows for every change.
 - Realtime priority is never used; services are never stopped; nothing is closed
   automatically. Anti-cheat, security, audio, voice, overlay, input, GPU and
   launcher processes are excluded.
+- The only registry values Game Mode may change are two per-user Game Bar
+  settings (`HKCU\Software\Microsoft\GameBar\AutoGameModeEnabled` and
+  `HKCU\...\GameDVR\HistoricalCaptureEnabled`), each backed up first. Restore
+  refuses any other key, even if the journal file was edited.
+- NEXORA lowers its own priority while you play, and its window stops animating
+  and refreshing when it's in the background.
+
+### Windows repair tasks
+
+- System file repair runs Microsoft's DISM RestoreHealth and `sfc /scannow`.
+- "Fix stuck Windows Update downloads" only empties
+  `%SystemRoot%\SoftwareDistribution\Download`, after stopping Windows Update,
+  and starts it again afterwards. It refuses to run while an update is installing
+  or a restart is pending, and never touches DataStore or catroot2.
+- All of these need administrator rights and say so before they start.
 
 ### Application
 

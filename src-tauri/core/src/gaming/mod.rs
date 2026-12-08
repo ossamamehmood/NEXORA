@@ -10,6 +10,11 @@
 //! | Silence toast notifications              | no       | yes         | yes     |
 //! | Background apps to Efficiency mode       | no       | no          | yes     |
 //! | Page out memory of idle background apps  | no       | no          | yes     |
+//! | Windows Game Mode on (if you'd turned it off) | yes | yes        | yes     |
+//! | Pause Game Bar background recording      | no       | yes         | yes     |
+//! | NEXORA itself steps back (low priority, Efficiency mode, memory freed) | yes | yes | yes |
+//!
+//! A game started after Game Mode is switched on is picked up automatically.
 //!
 //! Safety rules:
 //! * Every change is written to a recovery journal on disk *before* it is made.
@@ -33,7 +38,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::fsutil::{atomic_write, read_json_with_backup};
 use crate::monitoring::{ProcessFacts, ProcessMonitor, TelemetryEngine};
-use crate::platform::{notify, power, process, process::Priority};
+use crate::platform::{gamebar, notify, power, process, process::Priority};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GameProfile {
@@ -172,6 +177,9 @@ struct Journal {
     toast_backup: Option<notify::ToastBackup>,
     processes: Vec<ProcChange>,
     game: Option<(u32, u64)>,
+    /// Game Bar settings changed for this session (per-user registry values).
+    #[serde(default)]
+    gamebar: Vec<gamebar::Backup>,
 }
 
 struct Runtime {
@@ -249,6 +257,25 @@ const NOT_A_GAME: &[&str] = &[
 ];
 /// Browsers already manage Efficiency mode for their own tabs; never override that.
 const SELF_THROTTLING: &[&str] = &["msedge.exe", "chrome.exe", "brave.exe", "firefox.exe", "opera.exe", "vivaldi.exe"];
+
+/// NEXORA's own process plus everything it started (the WebView2 processes that
+/// draw the window), found by walking parent links.
+fn own_process_tree(facts: &[ProcessFacts]) -> std::collections::HashSet<u32> {
+    let mut set = std::collections::HashSet::from([std::process::id()]);
+    loop {
+        let before = set.len();
+        for f in facts {
+            if let Some(p) = f.parent {
+                if set.contains(&p) && f.pid > 4 {
+                    set.insert(f.pid);
+                }
+            }
+        }
+        if set.len() == before {
+            return set;
+        }
+    }
+}
 
 pub fn is_protected_for_gaming(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
@@ -628,6 +655,21 @@ impl GamingEngine {
             }
         }
 
+        // 2b. Windows Game Mode and Game Bar background recording (per user, restored after).
+        if let Some(b) = gamebar::change(gamebar::WINDOWS_GAME_MODE, 1, 1) {
+            journal.gamebar.push(b);
+            self.save_journal(&journal);
+            actions.push(BoostAction { id: "windows_game_mode".into(), label: "Windows Game Mode".into(), detail: "Switched on for this session (it was off)".into(), applied: true });
+        }
+        if preset.lowers_background() {
+            if let Some(b) = gamebar::change(gamebar::BACKGROUND_CAPTURE, 0, 0) {
+                journal.gamebar.push(b);
+                self.save_journal(&journal);
+                actions.push(BoostAction { id: "capture".into(), label: "Background recording".into(), detail: "Game Bar's \"record what happened\" paused".into(), applied: true });
+                logs.push(("Game Bar".into(), "Paused background recording".into()));
+            }
+        }
+
         // 3. Game priority.
         if let Some(g) = &game {
             let target = preset.game_priority();
@@ -641,7 +683,7 @@ impl GamingEngine {
             actions.push(BoostAction { id: "game_priority".into(), label: "Game priority".into(), detail: if ok { format!("{} set to {}", g.name, target.label()) } else { format!("{} kept at its current priority (Windows denied the change)", g.name) }, applied: ok });
             logs.push(("Priority".into(), format!("{}: {} priority {}", g.name, target.label(), if ok { "applied" } else { "not applied" })));
         } else {
-            actions.push(BoostAction { id: "game_priority".into(), label: "Game priority".into(), detail: "No game running yet. System changes are active; start your game and NEXORA will pick it up when you turn Game Mode on again.".into(), applied: false });
+            actions.push(BoostAction { id: "game_priority".into(), label: "Game priority".into(), detail: "Waiting for your game. Start it and NEXORA picks it up within a few seconds.".into(), applied: false });
         }
 
         // 4. Background apps.
@@ -697,6 +739,33 @@ impl GamingEngine {
                 }
             }
             actions.push(BoostAction { id: "memory".into(), label: "Free memory".into(), detail: format!("Released unused memory from {} idle apps", trimmed), applied: trimmed > 0 });
+        }
+
+        // 6. NEXORA steps back: its own window and web view drop to low priority and
+        // Efficiency mode, and release memory, so every spare cycle goes to the game.
+        let own = own_process_tree(&facts);
+        let first = journal.processes.len();
+        for f in facts.iter().filter(|f| own.contains(&f.pid)) {
+            let original = process::get_priority(f.pid);
+            if !matches!(original, Some(Priority::Normal) | Some(Priority::AboveNormal)) {
+                continue;
+            }
+            journal.processes.push(ProcChange { pid: f.pid, name: f.name.clone(), start_time: f.start_time, original_priority: original, priority_set: true, efficiency_set: true, role: "nexora".into() });
+        }
+        self.save_journal(&journal);
+        let mut quiet = 0;
+        for change in journal.processes[first..].iter_mut() {
+            change.priority_set = process::set_priority(change.pid, Priority::BelowNormal);
+            change.efficiency_set = process::set_efficiency_mode(change.pid, true);
+            process::trim_working_set(change.pid);
+            if change.priority_set || change.efficiency_set {
+                quiet += 1;
+            }
+        }
+        journal.processes.retain(|c| c.role == "game" || c.priority_set || c.efficiency_set);
+        self.save_journal(&journal);
+        if quiet > 0 {
+            actions.push(BoostAction { id: "nexora_quiet".into(), label: "NEXORA steps back".into(), detail: "NEXORA runs at low priority in Efficiency mode while you play".into(), applied: true });
         }
 
         let managed = journal.processes.len();
@@ -762,6 +831,12 @@ impl GamingEngine {
                 parts.push("notifications".into());
             }
         }
+        if !j.gamebar.is_empty() {
+            let ok = j.gamebar.iter().rev().filter(|b| gamebar::restore(b)).count();
+            if ok > 0 {
+                parts.push("Game Bar settings".into());
+            }
+        }
         if skipped > 0 {
             parts.push(format!("{} closed apps needed nothing", skipped));
         }
@@ -796,6 +871,49 @@ impl GamingEngine {
         Ok(out)
     }
 
+    /// Game Mode is on but no game was running when it started: boost the game
+    /// as soon as one appears, and from then on restore when it closes.
+    fn adopt_game(&self) {
+        let facts = TelemetryEngine::process_facts();
+        let Some(g) = self.detect_in(&facts) else { return };
+        let mut rt = self.rt();
+        if !rt.state.is_enabled {
+            return;
+        }
+        let Some(j) = rt.journal.as_mut() else { return };
+        if j.game.is_some() {
+            return;
+        }
+        let preset = Preset::parse(&j.preset);
+        let target = preset.game_priority();
+        // If the game was already lowered as a background app, undo that first.
+        if let Some(i) = j.processes.iter().position(|c| c.pid == g.pid && c.start_time == g.start_time) {
+            let c = j.processes.remove(i);
+            if c.efficiency_set {
+                process::set_efficiency_mode(c.pid, false);
+            }
+        }
+        let original = process::get_priority(g.pid);
+        j.processes.push(ProcChange { pid: g.pid, name: g.executable.clone(), start_time: g.start_time, original_priority: original, priority_set: true, efficiency_set: false, role: "game".into() });
+        j.game = Some((g.pid, g.start_time));
+        self.save_journal(j);
+        let ok = process::set_priority(g.pid, target);
+        if let Some(last) = j.processes.last_mut() {
+            last.priority_set = ok;
+        }
+        self.save_journal(j);
+        let managed = j.processes.len();
+        let st = &mut rt.state;
+        let detail = if ok { format!("{} set to {}", g.name, target.label()) } else { format!("{} kept at its current priority (Windows denied the change)", g.name) };
+        if let Some(a) = st.actions.iter_mut().find(|a| a.id == "game_priority") {
+            a.detail = detail;
+            a.applied = ok;
+        }
+        log(st, "Priority", format!("Picked up {} after it started", g.name));
+        st.active_game = Some(g);
+        st.managed_processes_count = managed;
+    }
+
     pub fn set_auto_mode(&self, on: bool) {
         self.inner.auto_mode.store(on, Ordering::Relaxed);
     }
@@ -822,6 +940,8 @@ impl GamingEngine {
                         if !alive {
                             let _ = engine.disable("game closed", false);
                         }
+                    } else {
+                        engine.adopt_game();
                     }
                 } else if engine.inner.auto_mode.load(Ordering::Relaxed) {
                     if let Some(g) = engine.detect_active_game() {
@@ -956,5 +1076,25 @@ mod tests {
     fn library_detection_ignores_helpers() {
         assert!(!looks_like_library_game(&fact(1, "EpicWebHelper.exe", "C:\\Program Files\\Epic Games\\Launcher\\EpicWebHelper.exe", 1)));
         assert!(looks_like_library_game(&fact(1, "Hades2.exe", "C:\\Program Files\\Epic Games\\Hades2\\Hades2.exe", 1)));
+    }
+
+    #[test]
+    fn own_process_tree_follows_children_only() {
+        let me = std::process::id();
+        let mut a = fact(900_001, "msedgewebview2.exe", "", 1);
+        a.parent = Some(me);
+        let mut b = fact(900_002, "msedgewebview2.exe", "", 1);
+        b.parent = Some(900_001);
+        let mut other = fact(900_003, "game.exe", "", 1);
+        other.parent = Some(1234);
+        let set = own_process_tree(&[b, a, other]);
+        assert!(set.contains(&me) && set.contains(&900_001) && set.contains(&900_002));
+        assert!(!set.contains(&900_003));
+    }
+
+    #[test]
+    fn journals_from_older_versions_still_load() {
+        let j: Journal = serde_json::from_str(r#"{"version":1,"started_at":"x","preset":"Performance","original_power_guid":null,"applied_power_guid":null,"toast_backup":null,"processes":[],"game":null}"#).unwrap();
+        assert!(j.gamebar.is_empty());
     }
 }

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpCircle, Package, RefreshCw, Search } from 'lucide-react';
 import { api } from '../services/api';
+import { DeepUninstall } from './DeepUninstall';
 import { useAction } from '../lib/app-state';
 import { bytes } from '../lib/format';
-import { ConfirmButton, Empty, PageHeader, SkeletonRows, Spinner, Tabs } from '../components/ui';
+import { Empty, PageHeader, SkeletonRows, Spinner, Tabs } from '../components/ui';
 import type { AppUpdate, InstalledApp } from '../types';
 
 export function AppsView() {
@@ -30,7 +31,7 @@ export function AppsView() {
 
   return (
     <div className="animate-fade-up">
-      <PageHeader module="apps" eyebrow="Applications" title="Keep apps current, remove what you don't use" description="Updates come from winget, Microsoft's official package manager. Uninstalling opens the app's own uninstaller.">
+      <PageHeader module="apps" eyebrow="Applications" title="Keep apps current, remove what you don't use" description="Updates come from winget, Microsoft's official package manager. Deep Uninstall runs the app's own uninstaller, then removes only the leftovers that clearly belong to it.">
         <Tabs value={tab} onChange={setTab} items={[{ id: 'updates', label: 'Updates', count: updates?.length }, { id: 'installed', label: 'Installed' }]} />
       </PageHeader>
       {tab === 'updates' ? <Updates updates={updates} checking={checking} err={err} onCheck={check} onDone={(id) => setUpdates((u) => u?.filter((x) => x.id !== id) ?? null)} /> : <Installed />}
@@ -93,10 +94,12 @@ function Installed() {
   const [apps, setApps] = useState<InstalledApp[] | null>(null);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<'name' | 'size'>('name');
-  const { busy, run } = useAction();
-  useEffect(() => {
+  const [deep, setDeep] = useState<InstalledApp | null>(null);
+  const { busy } = useAction();
+  const load = () => {
     api.apps().then(setApps).catch(() => setApps([]));
-  }, []);
+  };
+  useEffect(load, []);
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     const v = (apps ?? []).filter((a) => !s || `${a.name} ${a.publisher}`.toLowerCase().includes(s));
@@ -125,15 +128,24 @@ function Installed() {
               </div>
               <span className="num text-[13px] text-ink-2 w-20 text-right">{a.estimated_size_bytes ? bytes(a.estimated_size_bytes) : '—'}</span>
               {a.can_uninstall ? (
-                <ConfirmButton confirmLabel="Open uninstaller" className="btn-ghost btn-sm w-32" disabled={busy === a.id} onConfirm={() => run(a.id, () => api.uninstall(a.id), (m) => m)}>
+                <button className="btn-ghost btn-sm w-32" disabled={busy === a.id} onClick={() => setDeep(a)}>
                   Uninstall
-                </ConfirmButton>
+                </button>
               ) : (
                 <span className="text-2xs text-ink-3 w-32 text-right">Use Windows Settings</span>
               )}
             </li>
           ))}
         </ul>
+      )}
+      {deep && (
+        <DeepUninstall
+          app={deep}
+          onClose={(changed) => {
+            setDeep(null);
+            if (changed) load();
+          }}
+        />
       )}
     </div>
   );

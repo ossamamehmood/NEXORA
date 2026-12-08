@@ -195,6 +195,9 @@ struct Inner {
     journal_path: PathBuf,
     profiles_path: PathBuf,
     auto_mode: AtomicBool,
+    /// The user streams or records: capture apps are raised and the game is
+    /// kept at Above normal so the encoder never starves.
+    streaming: AtomicBool,
     stop: AtomicBool,
     /// Active power plan name, refreshed at most every 10 s (powercfg is a process spawn).
     power_name: Mutex<(Option<std::time::Instant>, String)>,
@@ -255,6 +258,13 @@ const NOT_A_GAME: &[&str] = &[
     "vcredist", "vc_redist", "dxsetup", "dotnet", "prereq", "easyanticheat", "battleye", "helper",
     "service", "overlay", "webhelper", "bootstrap", "unitycrashhandler", "cefprocess",
 ];
+/// Streaming and capture apps that get Above normal priority in streaming mode.
+const STREAM_APPS: &[&str] = &[
+    "obs64.exe", "obs32.exe", "obs.exe", "streamlabs obs.exe", "streamlabs desktop.exe", "xsplit.core.exe",
+    "xsplitbroadcaster.exe", "twitchstudio.exe", "prismlivestudio.exe", "nvidia broadcast.exe", "voicemeeter.exe",
+    "voicemeeterpro.exe", "voicemeeter8.exe", "voicemeeter8x64.exe",
+];
+
 /// Browsers already manage Efficiency mode for their own tabs; never override that.
 const SELF_THROTTLING: &[&str] = &["msedge.exe", "chrome.exe", "brave.exe", "firefox.exe", "opera.exe", "vivaldi.exe"];
 
@@ -421,6 +431,7 @@ impl GamingEngine {
                 journal_path,
                 profiles_path,
                 auto_mode: AtomicBool::new(false),
+                streaming: AtomicBool::new(false),
                 stop: AtomicBool::new(false),
                 power_name: Mutex::new((None, String::new())),
             }),
@@ -672,7 +683,7 @@ impl GamingEngine {
 
         // 3. Game priority.
         if let Some(g) = &game {
-            let target = preset.game_priority();
+            let target = self.game_priority_for(preset);
             let original = process::get_priority(g.pid);
             journal.processes.push(ProcChange { pid: g.pid, name: g.executable.clone(), start_time: g.start_time, original_priority: original, priority_set: true, efficiency_set: false, role: "game".into() });
             self.save_journal(&journal);
@@ -739,6 +750,33 @@ impl GamingEngine {
                 }
             }
             actions.push(BoostAction { id: "memory".into(), label: "Free memory".into(), detail: format!("Released unused memory from {} idle apps", trimmed), applied: trimmed > 0 });
+        }
+
+        // 5b. Streaming: capture apps up to Above normal so the stream stays smooth.
+        if self.inner.streaming.load(Ordering::Relaxed) {
+            let first = journal.processes.len();
+            for f in facts.iter().filter(|f| f.same_user && STREAM_APPS.contains(&f.name.to_ascii_lowercase().as_str())) {
+                let original = process::get_priority(f.pid);
+                if original == Some(Priority::Normal) {
+                    journal.processes.push(ProcChange { pid: f.pid, name: f.name.clone(), start_time: f.start_time, original_priority: original, priority_set: true, efficiency_set: false, role: "stream".into() });
+                }
+            }
+            self.save_journal(&journal);
+            let mut raised = Vec::new();
+            for change in journal.processes[first..].iter_mut() {
+                change.priority_set = process::set_priority(change.pid, Priority::AboveNormal);
+                if change.priority_set {
+                    raised.push(change.name.clone());
+                }
+            }
+            journal.processes.retain(|c| c.role == "game" || c.priority_set || c.efficiency_set);
+            self.save_journal(&journal);
+            actions.push(BoostAction {
+                id: "streaming".into(),
+                label: "Streaming".into(),
+                detail: if raised.is_empty() { "Game kept at Above normal so your encoder has room. Start OBS or your streaming app before Game Mode to boost it too.".into() } else { format!("{} raised to Above normal; game kept at Above normal so the encoder never starves", raised.join(", ")) },
+                applied: true,
+            });
         }
 
         // 6. NEXORA steps back: its own window and web view drop to low priority and
@@ -885,7 +923,7 @@ impl GamingEngine {
             return;
         }
         let preset = Preset::parse(&j.preset);
-        let target = preset.game_priority();
+        let target = self.game_priority_for(preset);
         // If the game was already lowered as a background app, undo that first.
         if let Some(i) = j.processes.iter().position(|c| c.pid == g.pid && c.start_time == g.start_time) {
             let c = j.processes.remove(i);
@@ -912,6 +950,21 @@ impl GamingEngine {
         log(st, "Priority", format!("Picked up {} after it started", g.name));
         st.active_game = Some(g);
         st.managed_processes_count = managed;
+    }
+
+    pub fn set_streaming(&self, on: bool) {
+        self.inner.streaming.store(on, Ordering::Relaxed);
+    }
+
+    /// Game priority for this session: High in Performance/Maximum, but Above
+    /// normal while streaming (OBS's own guidance: a High-priority game can
+    /// starve the encoder and drop frames on stream).
+    fn game_priority_for(&self, preset: Preset) -> Priority {
+        if self.inner.streaming.load(Ordering::Relaxed) {
+            Priority::AboveNormal
+        } else {
+            preset.game_priority()
+        }
     }
 
     pub fn set_auto_mode(&self, on: bool) {
@@ -1096,5 +1149,14 @@ mod tests {
     fn journals_from_older_versions_still_load() {
         let j: Journal = serde_json::from_str(r#"{"version":1,"started_at":"x","preset":"Performance","original_power_guid":null,"applied_power_guid":null,"toast_backup":null,"processes":[],"game":null}"#).unwrap();
         assert!(j.gamebar.is_empty());
+    }
+
+    #[test]
+    fn streaming_keeps_the_game_below_high_priority() {
+        let (_d, e) = engine();
+        assert_eq!(e.game_priority_for(Preset::Maximum), Priority::High);
+        e.set_streaming(true);
+        assert_eq!(e.game_priority_for(Preset::Maximum), Priority::AboveNormal);
+        assert_eq!(e.game_priority_for(Preset::Balanced), Priority::AboveNormal);
     }
 }

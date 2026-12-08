@@ -86,6 +86,50 @@ pub fn get_app_version() -> String {
     nexora_core::APP_VERSION.to_string()
 }
 
+// ---------------- Updates ----------------
+
+/// Checks GitHub for a newer release. `None` means you're up to date.
+#[tauri::command]
+pub async fn check_for_update() -> Result<Option<nexora_core::update::UpdateInfo>, String> {
+    blocking(|| nexora_core::update::check(nexora_core::APP_VERSION)).await?
+}
+
+#[derive(Clone, serde::Serialize)]
+struct UpdateProgress {
+    done: u64,
+    total: u64,
+}
+
+/// Downloads and verifies the update, starts its installer and closes NEXORA
+/// (which also restores anything Game Mode changed).
+#[tauri::command]
+pub async fn install_update(app: AppHandle, info: nexora_core::update::UpdateInfo) -> Result<(), String> {
+    let emitter = app.clone();
+    let path = blocking(move || {
+        let dir = std::env::temp_dir().join("NEXORA-update");
+        let mut last = 0u64;
+        nexora_core::update::download(&info, &dir, &mut |done, total| {
+            // About 100 events per download at most.
+            if done == total || done - last >= total / 100 {
+                last = done;
+                let _ = emitter.emit("update-progress", UpdateProgress { done, total });
+            }
+        })
+    })
+    .await??;
+    nexora_core::update::launch_installer(&path)?;
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio_sleep_ms(600).await;
+        handle.exit(0);
+    });
+    Ok(())
+}
+
+async fn tokio_sleep_ms(ms: u64) {
+    let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(std::time::Duration::from_millis(ms))).await;
+}
+
 // ---------------- Cleaner ----------------
 
 #[tauri::command]
@@ -328,6 +372,87 @@ pub fn uninstall_application(app_id: String) -> Result<String, String> {
     ApplicationManager::launch_uninstaller(&app_id)
 }
 
+// ---------------- Power plans ----------------
+
+/// The power plans already on this PC, with the active one marked.
+#[tauri::command]
+pub async fn list_power_plans() -> Result<Vec<nexora_core::platform::power::PowerScheme>, String> {
+    blocking(nexora_core::platform::power::list_schemes).await
+}
+
+/// Switches to one of the plans already on this PC. Nothing is created or edited.
+#[tauri::command]
+pub async fn set_power_plan(guid: String, gaming: State<'_, GamingEngine>) -> Result<(), String> {
+    if gaming.get_state().is_enabled {
+        return Err("Game Mode is managing the power plan right now. Turn it off first.".into());
+    }
+    blocking(move || {
+        let plans = nexora_core::platform::power::list_schemes();
+        if !plans.iter().any(|p| p.guid.eq_ignore_ascii_case(&guid)) {
+            return Err("That power plan isn't on this PC.".to_string());
+        }
+        if nexora_core::platform::power::activate(&guid) {
+            Ok(())
+        } else {
+            Err("Windows didn't switch the power plan. Your organisation may manage it.".to_string())
+        }
+    })
+    .await?
+}
+
+// ---------------- Deep Uninstall ----------------
+
+pub type Leftovers = Arc<nexora_core::system::leftovers::LeftoverService>;
+
+fn registry_backup_dir() -> std::path::PathBuf {
+    std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir).join("NEXORA").join("Registry backups")
+}
+
+/// Records what the app looks like, then opens its own uninstaller.
+#[tauri::command]
+pub async fn deep_uninstall_start(app_id: String, leftovers: State<'_, Leftovers>) -> Result<String, String> {
+    let svc = leftovers.inner().clone();
+    blocking(move || {
+        let fp = ApplicationManager::fingerprint(&app_id)?;
+        svc.remember(fp);
+        ApplicationManager::launch_uninstaller(&app_id)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn app_still_installed(app_id: String) -> Result<bool, String> {
+    blocking(move || ApplicationManager::is_installed(&app_id)).await
+}
+
+/// Looks for what the app left behind. Refuses while it's still installed.
+#[tauri::command]
+pub async fn scan_leftovers(app_id: String, leftovers: State<'_, Leftovers>) -> Result<nexora_core::system::leftovers::LeftoverScan, String> {
+    let svc = leftovers.inner().clone();
+    blocking(move || {
+        if ApplicationManager::is_installed(&app_id) {
+            return Err("The app is still installed. Finish its uninstaller first.".to_string());
+        }
+        let fp = svc.fingerprint(&app_id).ok_or("Start Deep Uninstall from the app's row first.")?;
+        let (paths, names) = ApplicationManager::in_use();
+        Ok(svc.scan(&fp, &nexora_core::system::leftovers::default_roots(), &paths, &names))
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn remove_leftovers(app_id: String, ids: Vec<String>, leftovers: State<'_, Leftovers>) -> Result<nexora_core::system::leftovers::LeftoverResult, String> {
+    let svc = leftovers.inner().clone();
+    blocking(move || svc.remove(&app_id, &ids, &registry_backup_dir())).await
+}
+
+#[tauri::command]
+pub fn open_registry_backups() -> Result<(), String> {
+    let dir = registry_backup_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    nexora_core::platform::shell::shell_open(&dir.to_string_lossy(), "")
+}
+
 #[tauri::command]
 pub async fn list_app_updates() -> Result<Vec<AppUpdate>, String> {
     blocking(updates::list_updates).await?
@@ -360,6 +485,7 @@ pub fn save_app_settings(settings: AppSettings, db: State<'_, Db>, gaming: State
     db.update_settings(settings);
     let saved = db.get_settings();
     gaming.set_auto_mode(saved.auto_game_mode);
+    gaming.set_streaming(saved.streaming);
     Ok(saved)
 }
 

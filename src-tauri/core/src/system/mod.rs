@@ -1,6 +1,7 @@
 pub mod apps;
 pub mod diagnostics;
 pub mod info;
+pub mod leftovers;
 pub mod maintenance;
 pub mod protection;
 pub mod startup;

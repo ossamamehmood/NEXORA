@@ -14,6 +14,25 @@ pub struct InstalledApp {
     pub estimated_size_bytes: u64,
     pub uninstall_string: Option<String>,
     pub can_uninstall: bool,
+    /// Where the app says it's installed (may be empty).
+    #[serde(default)]
+    pub install_location: String,
+    /// Folder of the app's icon, if it recorded one.
+    #[serde(default)]
+    pub icon_dir: String,
+}
+
+/// Folder part of an executable path from the registry ("C:\\App\\x.exe,0" -> "C:\\App").
+pub fn exe_dir(raw: &str) -> String {
+    let s = raw.trim().trim_matches('"');
+    let s = s.split(',').next().unwrap_or("").trim().trim_matches('"');
+    let lower = s.to_ascii_lowercase();
+    let end = lower.find(".exe").map(|i| i + 4).or_else(|| lower.find(".ico").map(|i| i + 4)).unwrap_or(0);
+    if end == 0 {
+        return String::new();
+    }
+    let exe = &s[..end];
+    exe.rfind(['\\', '/']).map(|i| exe[..i].to_string()).unwrap_or_default()
 }
 
 pub struct ApplicationManager;
@@ -89,6 +108,8 @@ impl ApplicationManager {
                         version: k.get_value("DisplayVersion").unwrap_or_default(),
                         install_date: k.get_value("InstallDate").unwrap_or_default(),
                         estimated_size_bytes: k.get_value::<u32, _>("EstimatedSize").unwrap_or(0) as u64 * 1024,
+                        install_location: k.get_value::<String, _>("InstallLocation").unwrap_or_default().trim().trim_matches('"').to_string(),
+                        icon_dir: k.get_value::<String, _>("DisplayIcon").map(|v| exe_dir(&v)).unwrap_or_default(),
                         uninstall_string: uninstall,
                         can_uninstall: can,
                     });
@@ -97,6 +118,39 @@ impl ApplicationManager {
         }
         apps.sort_by_key(|a| a.name.to_lowercase());
         apps
+    }
+
+    /// What Deep Uninstall needs to know about an app, read before its uninstaller runs.
+    pub fn fingerprint(app_id: &str) -> Result<crate::system::leftovers::AppFingerprint, String> {
+        let app = Self::get_installed_applications().into_iter().find(|a| a.id == app_id).ok_or("This app is no longer installed")?;
+        let mut own_dirs = vec![app.icon_dir.clone()];
+        if let Some(u) = app.uninstall_string.as_deref().and_then(parse_uninstall_command) {
+            own_dirs.push(std::path::Path::new(&u.0).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default());
+        }
+        own_dirs.retain(|d| !d.is_empty());
+        Ok(crate::system::leftovers::AppFingerprint { id: app.id, name: app.name, publisher: app.publisher, install_location: app.install_location, own_dirs })
+    }
+
+    pub fn is_installed(app_id: &str) -> bool {
+        Self::get_installed_applications().iter().any(|a| a.id == app_id)
+    }
+
+    /// Paths and normalized names of every installed app, so Deep Uninstall
+    /// never touches anything another app still uses.
+    pub fn in_use() -> (Vec<String>, Vec<String>) {
+        let apps = Self::get_installed_applications();
+        let mut paths = Vec::new();
+        for a in &apps {
+            for p in [a.install_location.clone(), a.icon_dir.clone(), a.uninstall_string.as_deref().and_then(parse_uninstall_command).and_then(|u| std::path::Path::new(&u.0).parent().map(|p| p.to_string_lossy().to_string())).unwrap_or_default()] {
+                let l = p.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase();
+                // A drive root or bare system folder says nothing about the app.
+                if l.len() > 3 && !l.ends_with("\\system32") && !l.ends_with("\\windows") {
+                    paths.push(l);
+                }
+            }
+        }
+        let names = apps.iter().map(|a| crate::system::leftovers::normalize_name(&a.name)).collect();
+        (paths, names)
     }
 
     /// Opens the app's own uninstaller. The command is re-read from the
@@ -155,5 +209,12 @@ mod tests {
         assert!(parse_uninstall_command("uninstall.exe").is_none(), "relative paths are refused");
         assert!(parse_uninstall_command("MsiExec.exe /X{bad}").is_none());
         assert!(parse_uninstall_command("\"C:\\a\\..\\Windows\\x.exe\"").is_none());
+    }
+
+    #[test]
+    fn exe_dir_reads_registry_paths() {
+        assert_eq!(exe_dir("\"C:\\Program Files\\Foo\\foo.exe\",0"), "C:\\Program Files\\Foo");
+        assert_eq!(exe_dir("C:\\Foo\\app.ico"), "C:\\Foo");
+        assert_eq!(exe_dir("%SystemRoot%"), "");
     }
 }

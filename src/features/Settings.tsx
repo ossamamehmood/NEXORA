@@ -5,6 +5,7 @@ import { useApp } from '../lib/app-state';
 import { cx } from '../lib/format';
 import { PageHeader, SectionTitle, Toggle } from '../components/ui';
 import type { CommunityInfo, Theme } from '../types';
+import { checkForUpdate, openUpdate, useUpdates } from '../lib/updates';
 
 function Row({ title, body, children }: { title: string; body: string; children: ReactNode }) {
   return (
@@ -23,6 +24,7 @@ export function SettingsView() {
   const [exclusions, setExclusions] = useState<string[]>([]);
   const [newEx, setNewEx] = useState('');
   const [version, setVersion] = useState('');
+  const update = useUpdates();
   const [community, setCommunity] = useState<CommunityInfo | null>(null);
   useEffect(() => {
     api.communityInfo().then(setCommunity).catch(() => undefined);
@@ -120,7 +122,21 @@ export function SettingsView() {
       <section>
         <SectionTitle>About</SectionTitle>
         <div className="panel">
-          <Row title={`NEXORA ${version}`} body="Open source under the MIT license. No accounts, no telemetry, no background service.">
+          <Row title="Check for updates automatically" body={update.info ? `NEXORA ${update.info.version} is ready to install.` : update.message || 'When NEXORA opens, it asks GitHub for a newer release. Nothing about your PC is sent.'}>
+            <div className="flex items-center gap-3">
+              {update.info ? (
+                <button className="btn-primary btn-sm" onClick={openUpdate}>
+                  Update to {update.info.version}
+                </button>
+              ) : (
+                <button className="btn-ghost btn-sm" onClick={() => checkForUpdate(false)} disabled={update.checking}>
+                  {update.checking ? 'Checking…' : 'Check now'}
+                </button>
+              )}
+              <Toggle checked={settings.update_check} onChange={(v) => updateSettings({ update_check: v })} label="Check for updates automatically" />
+            </div>
+          </Row>
+          <Row title={`NEXORA ${version}`} body="Open source under the MIT license. No accounts, no telemetry, no background service. The only time it goes online is to check for updates and install app updates you choose.">
             <div className="flex gap-2">
               <button className="btn-ghost btn-sm" onClick={() => openExternal('https://github.com/ossamamehmood/NEXORA')}>
                 Source <ExternalLink className="size-3" />

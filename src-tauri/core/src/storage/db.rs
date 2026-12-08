@@ -31,6 +31,10 @@ pub struct AppSettings {
     pub onboarded: bool,
     /// Show community (Winapp2) rules in the Cleaner. Each rule is still off until ticked.
     pub community_rules: bool,
+    /// Ask GitHub for a newer release when NEXORA opens. On unless turned off.
+    pub update_check: bool,
+    /// Game Mode: you stream or record while playing, so capture apps get a boost too.
+    pub streaming: bool,
 }
 
 impl Default for AppSettings {
@@ -47,6 +51,8 @@ impl Default for AppSettings {
             reduce_motion: false,
             onboarded: false,
             community_rules: false,
+            update_check: true,
+            streaming: false,
         }
     }
 }

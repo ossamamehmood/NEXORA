@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Privacy · NEXORA</title>
-<meta name="description" content="NEXORA collects nothing. No account, no analytics, no network calls." />
+<meta name="description" content="NEXORA collects nothing. No account, no analytics. It only contacts GitHub to check for its own updates, and you can turn that off." />
 <link rel="canonical" href="https://nexorabeta.vercel.app/privacy" />
 <link rel="icon" href="/icon.svg" type="image/svg+xml" /><meta name="theme-color" content="#140a2a" />
 <script src="/theme.js"></script>
@@ -28,7 +28,9 @@
     <p class="lede">This is the whole policy, in plain words.</p>
     <h2>The app</h2>
     <ul>
-      <li>NEXORA has no account, no analytics and no crash reporting. It makes no network requests of its own.</li>
+      <li>NEXORA has no account, no analytics and no crash reporting.</li>
+      <li>When it opens, NEXORA asks GitHub's public releases API whether a newer version exists. That request carries nothing about you or your PC beyond what any web request does (your IP address and NEXORA's version). Turn it off in Settings › About.</li>
+      <li>Updates are downloaded only from NEXORA's GitHub releases, and only when you press Update. App updates you choose go through Microsoft's winget.</li>
       <li>When you open Apps › Updates, NEXORA runs Microsoft's <code>winget</code>, which contacts Microsoft's package sources under <a class="link" href="https://privacy.microsoft.com" rel="noopener">Microsoft's privacy terms</a>.</li>
       <li>Settings, scan history, game profiles and quarantined files stay on your PC in <code>%LOCALAPPDATA%\NEXORA</code>. Delete that folder to remove them.</li>
     </ul>

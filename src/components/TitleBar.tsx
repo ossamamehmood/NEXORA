@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Minus, Square, X, Copy } from 'lucide-react';
+import { ArrowDownToLine, Minus, Square, X, Copy } from 'lucide-react';
 import { isDesktop } from '../services/api';
 import { BrandMark } from './Brand';
+import { openUpdate, useUpdates } from '../lib/updates';
 
 async function win() {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -11,6 +12,7 @@ async function win() {
 /** Custom Windows title bar: drag anywhere, double-click to maximise, standard controls on the right. */
 export function TitleBar({ title }: { title: string }) {
   const [max, setMax] = useState(false);
+  const update = useUpdates();
   useEffect(() => {
     if (!isDesktop) return;
     let off: (() => void) | undefined;
@@ -32,7 +34,12 @@ export function TitleBar({ title }: { title: string }) {
       <div className="absolute left-1/2 -translate-x-1/2 text-[13px] text-ink-2 font-medium pointer-events-none" data-tauri-drag-region>
         {title}
       </div>
-      <div className="ml-auto flex h-full">
+      <div className="ml-auto flex h-full items-center">
+        {update.info && (
+          <button className="mr-2 h-7 px-3 rounded-full text-xs font-medium text-white flex items-center gap-1.5 bg-gradient-to-r from-indigo to-magenta shadow-[0_6px_18px_-8px_rgb(var(--magenta))]" onClick={openUpdate} title={`NEXORA ${update.info.version} is available`}>
+            <ArrowDownToLine className="size-3.5" /> Update to {update.info.version}
+          </button>
+        )}
         <button aria-label="Minimise" className="w-12 h-full grid place-items-center text-ink-2 hover:bg-fg/10" onClick={act((w) => w.minimize())}>
           <Minus className="size-4" />
         </button>

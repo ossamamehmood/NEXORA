@@ -17,6 +17,7 @@ pub mod platform;
 pub mod security;
 pub mod storage;
 pub mod system;
+pub mod update;
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 

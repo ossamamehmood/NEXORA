@@ -1,19 +1,19 @@
-import { useMemo, useState } from 'react';
-import { Lock, Rocket, Search } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, Gauge, Lock, Rocket, Search } from 'lucide-react';
 import { api } from '../services/api';
 import { useAction, usePoll } from '../lib/app-state';
 import { bytes, cx } from '../lib/format';
 import { Chip, ConfirmButton, Empty, PageHeader, SkeletonRows, Tabs, Toggle } from '../components/ui';
-import type { StartupEntry } from '../types';
+import type { PowerPlan, StartupEntry } from '../types';
 
 export function PerformanceView() {
-  const [tab, setTab] = useState<'processes' | 'startup'>('processes');
+  const [tab, setTab] = useState<'startup' | 'processes' | 'power'>('startup');
   return (
     <div className="animate-fade-up">
-      <PageHeader module="perf" eyebrow="Performance" title="What's using your PC" description="Live processes, and the apps that start with Windows. Turning a startup app off never deletes it.">
-        <Tabs value={tab} onChange={setTab} items={[{ id: 'processes', label: 'Processes' }, { id: 'startup', label: 'Startup apps' }]} />
+      <PageHeader module="perf" eyebrow="Performance" title="Make Windows start and run faster" description="Choose which apps start with Windows, see what's using your PC right now, and pick a power plan. Turning a startup app off never deletes it.">
+        <Tabs value={tab} onChange={setTab} items={[{ id: 'startup', label: 'Startup apps' }, { id: 'processes', label: 'Processes' }, { id: 'power', label: 'Power plan' }]} />
       </PageHeader>
-      {tab === 'processes' ? <Processes /> : <Startup />}
+      {tab === 'startup' ? <Startup /> : tab === 'processes' ? <Processes /> : <Power />}
     </div>
   );
 }
@@ -116,6 +116,44 @@ function Startup() {
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+function Power() {
+  const [plans, setPlans] = useState<PowerPlan[] | null>(null);
+  const { busy, run } = useAction();
+  const load = () => {
+    api.powerPlans().then(setPlans).catch(() => setPlans([]));
+  };
+  useEffect(load, []);
+  const pick = async (p: PowerPlan) => {
+    const ok = await run(p.guid, () => api.setPowerPlan(p.guid), `Switched to ${p.name}`);
+    if (ok !== undefined) load();
+  };
+  if (!plans) return <div className="panel p-4"><SkeletonRows rows={3} /></div>;
+  if (!plans.length) return <div className="panel"><Empty icon={<Gauge className="size-5" />} title="No power plans found" body="This PC uses Windows power modes only. Change them in Settings › System › Power." /></div>;
+  return (
+    <div className="space-y-4">
+      <div className="panel">
+        <ul>
+          {plans.map((p) => (
+            <li key={p.guid} className="flex items-center gap-4 px-5 py-4 border-t hairline first:border-t-0">
+              <Gauge className="size-4 text-ink-3" />
+              <div className="flex-1 min-w-0">
+                <div className="font-medium">{p.name}</div>
+                <div className="num text-2xs text-ink-3">{p.guid}</div>
+              </div>
+              {p.active ? (
+                <span className="text-xs text-ok flex items-center gap-1"><Check className="size-3.5" /> In use</span>
+              ) : (
+                <button className="btn-ghost btn-sm" disabled={!!busy} onClick={() => pick(p)}>Use this plan</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="text-xs text-ink-3 max-w-[70ch]">High performance keeps the processor ready for work, which helps games and heavy apps on desktops and plugged-in laptops but uses more power. Balanced is best on battery. NEXORA only switches between plans already on your PC; Game Mode switches automatically while you play and switches back after.</p>
     </div>
   );
 }

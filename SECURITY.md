@@ -81,7 +81,34 @@ run on Windows for every change.
 
 ### Application
 
-- No telemetry or network calls of its own. No administrator rights required.
+- No telemetry, accounts or analytics. No administrator rights required.
+- The only request NEXORA makes on its own is one call to GitHub's public
+  releases API when it opens, to see if a newer version exists. It can be
+  turned off in Settings.
+
+### Updates
+
+- Downloads are accepted only from
+  `https://github.com/ossamamehmood/NEXORA/releases/download/`.
+- The installer must match the SHA-256 in the same release's `SHA256SUMS.txt`;
+  a mismatch deletes the file and nothing runs. Releases without checksums, and
+  drafts or pre-releases, are never offered.
+- The installer runs with its normal window. NEXORA closes first, which puts
+  back anything Game Mode changed.
+
+### Deep Uninstall
+
+- Runs the app's own registered uninstaller (plain local `.exe` or an MSI
+  product code only), then waits until Windows no longer lists the app.
+- Leftovers must carry the app's exact name (ignoring case, punctuation and
+  version numbers) in a known app location (Program Files, ProgramData,
+  AppData) or the publisher's folder there. A recorded install folder with a
+  different name is listed but not pre-selected.
+- Generic names, publisher folders, links and junctions, and anything another
+  installed app still uses are never offered.
+- Folders go to the Recycle Bin. Registry keys under `Software` (one or two
+  levels deep only) are exported to a `.reg` backup before deletion; if the
+  backup fails, the key is kept.
 - Strict Content Security Policy; no remote code, fonts or images.
 - Windows tools run by full path with fixed arguments, never through a shell.
 - Single instance only.

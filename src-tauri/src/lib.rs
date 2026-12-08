@@ -14,6 +14,7 @@ pub fn run() {
 
     let settings = database.get_settings();
     gaming.set_auto_mode(settings.auto_game_mode);
+    gaming.set_streaming(settings.streaming);
     {
         let db = database.clone();
         gaming.start_watcher(move || db.get_settings().game_preset);
@@ -34,6 +35,7 @@ pub fn run() {
         .manage(cleaner)
         .manage::<commands::Dupes>(Arc::new(DuplicateService::default()))
         .manage::<commands::Clutter>(Arc::new(ClutterService::default()))
+        .manage::<commands::Leftovers>(Arc::new(nexora_core::system::leftovers::LeftoverService::default()))
         .manage(gaming.clone())
         .invoke_handler(tauri::generate_handler![
             commands::get_system_overview,
@@ -51,6 +53,15 @@ pub fn run() {
             commands::get_protection_status,
             commands::run_quick_scan,
             commands::run_full_scan,
+            commands::check_for_update,
+            commands::list_power_plans,
+            commands::set_power_plan,
+            commands::deep_uninstall_start,
+            commands::app_still_installed,
+            commands::scan_leftovers,
+            commands::remove_leftovers,
+            commands::open_registry_backups,
+            commands::install_update,
             commands::open_windows_security,
             commands::find_clutter,
             commands::recycle_clutter,

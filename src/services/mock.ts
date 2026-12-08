@@ -25,6 +25,8 @@ let settings: AppSettings = {
   reduce_motion: false,
   onboarded: typeof location !== 'undefined' && location.search.includes('capture'),
   community_rules: false,
+  update_check: true,
+  streaming: false,
 };
 
 type ProgressFn = (p: import('../types').CleanProgress) => void;
@@ -33,6 +35,12 @@ export function subscribeMockProgress(fn: ProgressFn) {
   progressListeners.add(fn);
   return () => progressListeners.delete(fn);
 }
+type UpdFn = (p: { done: number; total: number }) => void;
+const updListeners = new Set<UpdFn>();
+export function subscribeMockUpdate(fn: UpdFn) {
+  updListeners.add(fn);
+  return () => updListeners.delete(fn);
+}
 type ScanFn = (p: import('../types').ScanProgress) => void;
 const scanListeners = new Set<ScanFn>();
 export function subscribeMockScan(fn: ScanFn) {
@@ -40,6 +48,12 @@ export function subscribeMockScan(fn: ScanFn) {
   return () => scanListeners.delete(fn);
 }
 let mockCancel = false;
+let uninstallAt = 0;
+let powerPlans = [
+  { guid: '381b4222-f694-41f0-9685-ff5bb260df2e', name: 'Balanced', active: true },
+  { guid: '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c', name: 'High performance', active: false },
+  { guid: 'a1841308-3541-4fab-bc81-f71556f20b4a', name: 'Power saver', active: false },
+];
 let exclusions: string[] = [];
 let lastScan: ScanSummary | null = null;
 let quarantine: Array<{ id: string; original_path: string; quarantined_path: string; file_size: number; timestamp: string }> = [];
@@ -186,7 +200,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.2.0');
+      return r('2.3.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -214,6 +228,43 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'run_quick_scan':
       await wait(2500);
       return r('Quick scan finished. No threats found.');
+    case 'deep_uninstall_start':
+      uninstallAt = Date.now();
+      return r('Opened the uninstaller.');
+    case 'app_still_installed':
+      return r(Date.now() - uninstallAt < 3000);
+    case 'scan_leftovers':
+      await wait(700);
+      return r({
+        app_name: 'Super Notes',
+        total_bytes: 418 * 1024 * 1024,
+        items: [
+          { id: 'dir:1', kind: 'folder', path: 'C:\\Users\\Alex\\AppData\\Roaming\\Super Notes', size_bytes: 312 * 1024 * 1024, reason: 'Named after Super Notes in AppData\\Roaming', needs_admin: false, confident: true },
+          { id: 'dir:2', kind: 'folder', path: 'C:\\Users\\Alex\\AppData\\Local\\SuperNotes', size_bytes: 106 * 1024 * 1024, reason: 'Named after Super Notes in AppData\\Local', needs_admin: false, confident: true },
+          { id: 'reg:1', kind: 'registry', path: 'HKCU\\Software\\Acme\\Super Notes', size_bytes: 0, reason: "Settings key in Super Notes's publisher key", needs_admin: false, confident: true },
+          { id: 'dir:3', kind: 'folder', path: 'C:\\Program Files\\NotesSuite', size_bytes: 2 * 1024 * 1024, reason: "The folder the app was installed to. Its name differs from the app's, so check it first", needs_admin: true, confident: false },
+        ],
+      });
+    case 'remove_leftovers':
+      await wait(600);
+      return r({ removed: (args.ids as string[]).length, freed_bytes: 418 * 1024 * 1024, failed: [], backup_file: 'C:\\Users\\Alex\\AppData\\Local\\NEXORA\\Registry backups\\x.reg' });
+    case 'open_registry_backups':
+      return r(undefined);
+    case 'list_power_plans':
+      return r(powerPlans);
+    case 'set_power_plan':
+      powerPlans = powerPlans.map((p) => ({ ...p, active: p.guid === args.guid }));
+      return r(undefined);
+    case 'check_for_update':
+      await wait(400);
+      return r({ version: '2.4.0', current: '2.3.0', notes: '### Added\n- Faster scans\n- New Game Mode options', page_url: 'https://github.com/ossamamehmood/NEXORA/releases/latest', installer_url: '', installer_size: 3200000, sums_url: '', published_at: now() });
+    case 'install_update': {
+      for (let i = 1; i <= 20; i++) {
+        await wait(80);
+        updListeners.forEach((f) => f({ done: i * 160000, total: 3200000 }));
+      }
+      return r(undefined);
+    }
     case 'run_full_scan':
       await wait(4000);
       return r('Full scan finished. No threats found.');
@@ -362,6 +413,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
         { id: 'reset_winsock', title: 'Reset network stack (Winsock)', description: 'Last-resort fix for broken internet after malware or VPN removal. Needs a restart.', requires_admin: true, requires_restart: true, reversible: false, estimate: 'seconds' },
         { id: 'check_windows_update', title: 'Check for Windows updates', description: 'Asks Windows Update to look for updates now and opens its page in Settings.', requires_admin: false, requires_restart: false, reversible: true, estimate: 'a few seconds' },
         { id: 'repair_system_files', title: 'Repair Windows system files', description: "Runs DISM RestoreHealth, then System File Checker, the two tools Microsoft uses to find and replace damaged Windows files. Your files and apps aren't touched.", requires_admin: true, requires_restart: false, reversible: true, estimate: '15 to 40 min' },
+        { id: 'optimize_drives', title: 'Optimize drives', description: "Runs Windows' own drive optimizer on every drive: TRIM for SSDs, defragmenting for hard drives. The same thing Windows schedules weekly.", requires_admin: true, requires_restart: false, reversible: true, estimate: '1 to 15 min' },
         { id: 'reset_update_downloads', title: 'Fix stuck Windows Update downloads', description: 'Stops Windows Update, clears its download folder and starts it again, so stuck or corrupt downloads are fetched fresh. Skipped while an update is installing or waiting for a restart.', requires_admin: true, requires_restart: false, reversible: true, estimate: 'about 1 min' },
       ]);
     case 'execute_maintenance_task':

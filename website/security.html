@@ -52,7 +52,9 @@
 
     <h2>The app itself</h2>
     <ul>
-      <li>No telemetry, accounts or network calls. App updates go through Microsoft's <code>winget</code> only when you ask.</li>
+      <li>No telemetry, accounts or analytics. The only automatic request is a check of NEXORA's GitHub releases for a newer version, which you can turn off. App updates go through Microsoft's <code>winget</code> only when you ask.</li>
+      <li>NEXORA updates are downloaded only from its GitHub releases and must match the published SHA-256 checksum before the installer runs.</li>
+      <li>Deep Uninstall removes only folders and registry keys named exactly after an app that Windows no longer lists, never anything another app uses. Folders go to the Recycle Bin; registry keys are backed up to a .reg file first.</li>
       <li>Strict Content Security Policy: no remote scripts, fonts or images.</li>
       <li>Windows tools are started by full path (for example <code>C:\Windows\System32\powercfg.exe</code>), never through a shell, and with fixed arguments.</li>
       <li>Uninstallers are re-read from the registry by app ID and must be a local <code>.exe</code> or an MSI product code.</li>

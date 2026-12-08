@@ -27,7 +27,7 @@ import type {
   ScanLog,
   ScanSummary,
   StartupEntry,
-  SystemOverview, ScanProgress,
+  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan,
 } from '../types';
 import { mockInvoke } from './mock';
 
@@ -55,6 +55,8 @@ export const api = {
   diagnostics: () => call<DiagnosticCheckResult[]>('run_system_diagnostics'),
   recycleBin: () => call<RecycleBinInfo | null>('get_recycle_bin_info'),
   version: () => call<string>('get_app_version'),
+  checkUpdate: () => call<UpdateInfo | null>('check_for_update'),
+  installUpdate: (info: UpdateInfo) => call<void>('install_update', { info }),
 
   // Cleaner
   rules: () => call<CleanerRule[]>('get_cleaner_rules'),
@@ -87,8 +89,15 @@ export const api = {
   toggleStartup: (entryId: string, enable: boolean) => call<void>('toggle_startup_entry', { entryId, enable }),
   apps: () => call<InstalledApp[]>('get_installed_applications'),
   uninstall: (appId: string) => call<string>('uninstall_application', { appId }),
+  deepUninstallStart: (appId: string) => call<string>('deep_uninstall_start', { appId }),
+  appInstalled: (appId: string) => call<boolean>('app_still_installed', { appId }),
+  scanLeftovers: (appId: string) => call<LeftoverScan>('scan_leftovers', { appId }),
+  removeLeftovers: (appId: string, ids: string[]) => call<LeftoverResult>('remove_leftovers', { appId, ids }),
+  openRegistryBackups: () => call<void>('open_registry_backups'),
   updates: () => call<AppUpdate[]>('list_app_updates'),
   upgrade: (packageId: string) => call<string>('upgrade_app', { packageId }),
+  powerPlans: () => call<PowerPlan[]>('list_power_plans'),
+  setPowerPlan: (guid: string) => call<void>('set_power_plan', { guid }),
   tasks: () => call<MaintenanceTask[]>('list_maintenance_tasks'),
   runTask: (taskId: string) => call<MaintenanceExecutionResult>('execute_maintenance_task', { taskId }),
 
@@ -120,6 +129,15 @@ export async function onScanProgress(fn: (p: ScanProgress) => void): Promise<() 
   }
   const { subscribeMockScan } = await import('./mock');
   return subscribeMockScan(fn);
+}
+
+export async function onUpdateProgress(fn: (p: { done: number; total: number }) => void): Promise<() => void> {
+  if (isDesktop) {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<{ done: number; total: number }>('update-progress', (e) => fn(e.payload));
+  }
+  const { subscribeMockUpdate } = await import('./mock');
+  return subscribeMockUpdate(fn);
 }
 
 export async function onCleanProgress(fn: (p: CleanProgress) => void): Promise<() => void> {

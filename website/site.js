@@ -18,21 +18,32 @@
   // ---------- Nav: frosted after scrolling, hides while reading down ----------
   const nav = document.getElementById('nav');
   const bar = document.querySelector('.progress');
+  // Only the elements that move get the scroll and pointer values, never <html>,
+  // so a scroll frame restyles a handful of nodes instead of the whole page.
+  const movers = [...document.querySelectorAll('.sky, .orbit')];
   let lastY = window.scrollY;
+  let maxScroll = 1;
+  const heroWin = document.querySelector('.window');
+  const measure = () => {
+    maxScroll = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+    // The scan line travels the window's height with a transform.
+    if (heroWin) heroWin.style.setProperty('--scan-h', `${heroWin.offsetHeight}px`);
+  };
+  measure();
+  window.addEventListener('resize', measure, { passive: true });
+  window.addEventListener('load', measure);
   const onScroll = () => {
     const y = window.scrollY;
-    const max = document.documentElement.scrollHeight - innerHeight;
     if (nav) {
       nav.classList.toggle('scrolled', y > 12);
       nav.classList.toggle('hide', y > 400 && y > lastY + 4 && !nav.classList.contains('open'));
       if (y < lastY - 4) nav.classList.remove('hide');
     }
     lastY = y;
-    if (bar) bar.style.setProperty('--p', max > 0 ? (y / max).toFixed(4) : 0);
-    if (!reduced) root.style.setProperty('--sy', (y / Math.max(1, max)).toFixed(4));
+    const f = (y / maxScroll).toFixed(4);
+    if (bar) bar.style.setProperty('--p', f);
+    if (!reduced) movers.forEach((m) => m.style.setProperty('--sy', f));
   };
-  onScroll();
-  window.addEventListener('scroll', () => requestAnimationFrame(onScroll), { passive: true });
 
   const menu = document.getElementById('menu');
   if (menu) menu.addEventListener('click', () => {
@@ -42,8 +53,13 @@
 
   // Sky follows the pointer a little.
   if (!reduced && fine) {
+    let mx = 0;
+    let queued = false;
     window.addEventListener('pointermove', (e) => {
-      root.style.setProperty('--mx', ((e.clientX / innerWidth) * 2 - 1).toFixed(3));
+      mx = (e.clientX / innerWidth) * 2 - 1;
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; movers.forEach((m) => m.style.setProperty('--mx', mx.toFixed(3))); });
     }, { passive: true });
   }
 
@@ -67,20 +83,29 @@
   // ---------- Hero window flattens, film grows as they scroll into view ----------
   const win = document.querySelector('.window');
   const film = document.querySelector('.film-card');
+  // Only measure these while they're near the screen.
+  const near = new Set();
+  const nio = new IntersectionObserver((es) => es.forEach((e) => (e.isIntersecting ? near.add(e.target) : near.delete(e.target))), { rootMargin: '200px 0px' });
+  [win, film].forEach((el) => el && nio.observe(el));
   const tick = () => {
-    if (win) {
-      const r = win.getBoundingClientRect();
-      const p = Math.min(1, Math.max(0, 1 - (r.top - 80) / (innerHeight * 0.7)));
+    // Read everything first, then write, so the browser lays out once per frame.
+    const wr = win && near.has(win) ? win.getBoundingClientRect() : null;
+    const fr = film && near.has(film) ? film.getBoundingClientRect() : null;
+    if (wr) {
+      const p = Math.min(1, Math.max(0, 1 - (wr.top - 80) / (innerHeight * 0.7)));
       win.style.setProperty('--rx', `${20 * (1 - p)}deg`);
       win.style.setProperty('--sc', (0.92 + 0.08 * p).toFixed(3));
     }
-    if (film) {
-      const r = film.getBoundingClientRect();
-      const p = Math.min(1, Math.max(0, 1 - (r.top - innerHeight * 0.15) / (innerHeight * 0.75)));
+    if (fr) {
+      const p = Math.min(1, Math.max(0, 1 - (fr.top - innerHeight * 0.15) / (innerHeight * 0.75)));
       film.style.setProperty('--fs', (0.9 + 0.1 * p).toFixed(3));
     }
   };
-  if (!reduced) { tick(); window.addEventListener('scroll', () => requestAnimationFrame(tick), { passive: true }); }
+  // One animation frame per scroll burst, however many scroll events arrive.
+  let pending = false;
+  const frame = () => { pending = false; onScroll(); if (!reduced) tick(); };
+  frame();
+  window.addEventListener('scroll', () => { if (!pending) { pending = true; requestAnimationFrame(frame); } }, { passive: true });
 
   // ---------- Scrollytelling: the pinned screen follows the active step ----------
   const steps = [...document.querySelectorAll('.story-step')];

@@ -72,6 +72,7 @@ impl MaintenanceRoutines {
             t("reset_winsock", "Reset network stack (Winsock)", "Last-resort fix for broken internet after malware or VPN removal. Needs a restart.", true, true, false),
             t("check_windows_update", "Check for Windows updates", "Asks Windows Update to look for updates now and opens its page in Settings.", false, false, true),
             t("repair_system_files", "Repair Windows system files", "Runs DISM RestoreHealth, then System File Checker, the two tools Microsoft uses to find and replace damaged Windows files. Your files and apps aren't touched.", true, false, true),
+            t("optimize_drives", "Optimize drives", "Runs Windows' own drive optimizer on every drive: TRIM for SSDs, defragmenting for hard drives. The same thing Windows schedules weekly.", true, false, true),
             t("reset_update_downloads", "Fix stuck Windows Update downloads", "Stops Windows Update, clears its download folder and starts it again, so stuck or corrupt downloads are fetched fresh. Skipped while an update is installing or waiting for a restart.", true, false, true),
         ]
     }
@@ -106,6 +107,7 @@ impl MaintenanceRoutines {
                 }
             }
             "reset_update_downloads" => reset_update_downloads(task_id),
+            "optimize_drives" => run_tool(task_id, "defrag.exe", &["/C", "/O", "/H"], "Drives optimized: SSDs trimmed, hard drives defragmented where needed.", true),
             "empty_recycle_bin" => {
                 let before = shell::recycle_bin_info();
                 match shell::empty_recycle_bin() {
@@ -154,6 +156,7 @@ fn estimate(id: &str) -> &'static str {
     match id {
         "repair_system_files" => "15 to 40 min",
         "clean_component_store" => "5 to 20 min",
+        "optimize_drives" => "1 to 15 min",
         "reset_update_downloads" => "about 1 min",
         "check_windows_update" | "empty_recycle_bin" | "trim_ram" | "rebuild_icon_cache" => "a few seconds",
         _ => "seconds",

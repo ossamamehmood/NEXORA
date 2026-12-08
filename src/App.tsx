@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { CommandPalette, NAV, Sidebar } from './components/Shell';
 import { TitleBar } from './components/TitleBar';
 import { Toasts } from './components/ui';
+import { UpdateDialog } from './components/UpdateDialog';
+import { checkForUpdate } from './lib/updates';
 import { AppProvider, useApp } from './lib/app-state';
 import { api } from './services/api';
 import { Onboarding } from './features/Onboarding';
@@ -36,6 +38,18 @@ function Main() {
   useEffect(() => {
     api.game().then((g) => setLowEnd(g.system_tier.is_low_end)).catch(() => undefined);
   }, [setLowEnd]);
+
+  // Quiet update check a few seconds after opening, then every 6 hours while open.
+  const updateCheck = settings?.update_check;
+  useEffect(() => {
+    if (!updateCheck) return;
+    const first = window.setTimeout(() => checkForUpdate(true), 4000);
+    const again = window.setInterval(() => checkForUpdate(true), 6 * 3600 * 1000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(again);
+    };
+  }, [updateCheck]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -81,6 +95,7 @@ function Main() {
         </div>
       )}
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
+      <UpdateDialog />
       <Toasts />
     </div>
   );

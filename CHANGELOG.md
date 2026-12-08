@@ -2,6 +2,21 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.3.0] - 2026-12-09
+
+### Added
+- **In-app updates.** NEXORA checks its GitHub releases when it opens and shows an Update button in the title bar. Updating downloads the installer from GitHub releases only, checks it against the release's SHA-256 checksum, then runs it. Drafts, pre-releases and releases without checksums are never offered. The check can be turned off in Settings.
+- **Deep Uninstall.** Runs an app's own uninstaller, waits until Windows no longer lists it, then finds the folders and registry keys it left behind. Only exact name matches in known app locations are offered; shared and publisher folders, links, and anything another app uses are never touched. Folders go to the Recycle Bin and registry keys are backed up to a `.reg` file before removal.
+- **Streaming mode for Game Mode.** Raises OBS, Streamlabs, XSplit, Twitch Studio, PRISM and NVIDIA Broadcast to Above normal and keeps the game at Above normal, so the encoder never starves.
+- **Power plan switcher** on the Performance page, using only the plans already on your PC.
+- **Optimize drives** maintenance task: Windows' own TRIM for SSDs and defrag for hard drives.
+
+### Changed
+- Performance opens on **Startup apps**, with Processes and Power plan beside it.
+- Website: much faster. The film no longer downloads until you press play (page weight 5.7 MB to 0.4 MB), blur filters were replaced with gradients, and scroll work is batched into one frame, so scrolling stays at 60 fps even on slow laptops.
+- Website SEO: clearer titles and descriptions, complete social cards, and FAQ structured data.
+- Dialogs use a solid surface so text behind them never shows through.
+
 ## [2.2.0] - 2026-12-08
 
 ### Added

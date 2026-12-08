@@ -132,6 +132,31 @@ export interface InstalledApp {
   estimated_size_bytes: number;
   uninstall_string: string | null;
   can_uninstall: boolean;
+  install_location?: string;
+  icon_dir?: string;
+}
+
+export interface Leftover {
+  id: string;
+  kind: 'folder' | 'registry';
+  path: string;
+  size_bytes: number;
+  reason: string;
+  needs_admin: boolean;
+  confident: boolean;
+}
+
+export interface LeftoverScan {
+  app_name: string;
+  items: Leftover[];
+  total_bytes: number;
+}
+
+export interface LeftoverResult {
+  removed: number;
+  freed_bytes: number;
+  failed: string[];
+  backup_file: string | null;
 }
 
 export interface AppUpdate {
@@ -222,6 +247,8 @@ export interface AppSettings {
   reduce_motion: boolean;
   onboarded: boolean;
   community_rules: boolean;
+  update_check: boolean;
+  streaming: boolean;
 }
 
 export interface ScanLog {
@@ -303,6 +330,23 @@ export interface GamingModeState {
   system_tier: SystemTier;
   auto_game_mode: boolean;
   recovered_from_crash: boolean;
+}
+
+export interface UpdateInfo {
+  version: string;
+  current: string;
+  notes: string;
+  page_url: string;
+  installer_url: string;
+  installer_size: number;
+  sums_url: string;
+  published_at: string;
+}
+
+export interface PowerPlan {
+  guid: string;
+  name: string;
+  active: boolean;
 }
 
 export interface ScanProgress {

@@ -157,6 +157,13 @@ export function GameModeView() {
                 <span className="block text-ink-3 text-xs mt-0.5">Turns on when a known game launches, while NEXORA is open. Uses your last preset.</span>
               </span>
             </label>
+            <label className="flex items-start gap-3 cursor-pointer">
+              <Toggle checked={settings?.streaming ?? false} onChange={(v) => updateSettings({ streaming: v })} label="I stream or record" />
+              <span className="text-[13px] leading-snug">
+                <span className="font-medium">I stream or record</span>
+                <span className="block text-ink-3 text-xs mt-0.5">Raises OBS, Streamlabs, XSplit and similar apps, and keeps the game at Above normal so your stream never drops frames. Applies next time Game Mode turns on.</span>
+              </span>
+            </label>
             <div className="text-xs text-ink-3 flex gap-2">
               <ShieldCheck className="size-3.5 shrink-0 mt-0.5 text-ok" />
               Anti-cheat, audio, voice chat, overlays, drivers and Windows itself are never touched. No services are stopped. Start your game before or after: NEXORA picks it up either way.

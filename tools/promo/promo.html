@@ -1,0 +1,392 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+@font-face { font-family: Disp; src: url(fonts/bricolage-grotesque-latin-wght-normal.woff2) format('woff2'); font-weight: 200 800; }
+@font-face { font-family: Sans; src: url(fonts/onest-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; }
+@font-face { font-family: Mono; src: url(fonts/jetbrains-mono-latin-wght-normal.woff2) format('woff2'); font-weight: 100 800; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0b0518; color: #f7f4ff; font-family: Sans, sans-serif; }
+#stage { position: absolute; inset: 0; overflow: hidden; }
+.blob { position: absolute; border-radius: 50%; will-change: transform, opacity; }
+#fx { position: absolute; inset: 0; }
+.abs { position: absolute; will-change: transform, opacity; }
+.disp { font-family: Disp; font-weight: 700; letter-spacing: -0.04em; line-height: 1.0; }
+.grad { background: linear-gradient(100deg, #c2adff 0%, #ff7ad6 55%, #7df0ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#s6,#s7,#s8,#s9,#s10 { z-index: 5; }
+#scrimT,#scrimB { z-index: 4; }
+.w { display: inline-block; will-change: transform, opacity, filter; }
+.center { left: 0; right: 0; text-align: center; }
+/* Chips */
+.chip { position: absolute; left: 0; top: 0; height: 58px; padding: 0 22px 0 14px; border-radius: 999px; display: flex; align-items: center; gap: 12px; font: 500 22px Mono, monospace; color: #e8e2ff; background: rgba(60, 40, 110, 0.55); border: 1px solid rgba(255,255,255,.16); box-shadow: 0 14px 40px -12px rgba(0,0,0,.6); white-space: nowrap; }
+.chip i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+/* Meter */
+#meter { right: 120px; top: 90px; width: 360px; padding: 22px 26px; border-radius: 24px; background: rgba(40, 24, 80, .55); border: 1px solid rgba(255,255,255,.14); }
+#meter .lab { display: flex; justify-content: space-between; font: 500 20px Mono; color: #cbbff0; letter-spacing: .1em; }
+#meter .bar { height: 12px; border-radius: 99px; background: rgba(255,255,255,.1); margin-top: 12px; overflow: hidden; }
+#meter .bar b { display: block; height: 100%; border-radius: 99px; }
+/* Window */
+#win { left: 960px; top: 540px; width: 1440px; height: 900px; margin: -450px 0 0 -720px; border-radius: 30px; overflow: hidden; border: 1.5px solid rgba(255,255,255,.2); box-shadow: 0 80px 160px -30px rgba(10,0,30,.9), 0 0 160px -30px rgba(230,75,208,.5); background: #1b0f38; transform-origin: 50% 50%; }
+#win img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#sweep { position: absolute; left: 0; right: 0; height: 3px; background: linear-gradient(90deg, transparent, #ff8ee0, transparent); box-shadow: 0 0 30px 6px rgba(255, 92, 200, .6); }
+.gem { width: 120px; text-align: center; }
+.gem img { width: 108px; height: 108px; margin: 0 auto; filter: drop-shadow(0 18px 30px rgba(20, 0, 50, .6)); }
+.gem span { display: block; margin-top: 10px; font: 600 24px Sans; color: #fff; text-shadow: 0 4px 20px rgba(0,0,0,.6); }
+.pill { height: 84px; padding: 0 30px 0 14px; border-radius: 999px; display: flex; align-items: center; gap: 18px; font: 600 28px Sans; background: rgba(48, 26, 96, .78); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 20px 50px -14px rgba(0,0,0,.6); white-space: nowrap; }
+.pill .ic { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(135deg, #ff7ad6, #8a4bff); }
+.pill .ic img { width: 30px; height: 30px; }
+.pill.ok .ic { background: linear-gradient(135deg, #5ff0b5, #10a37a); }
+.badge { width: 440px; height: 380px; border-radius: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; background: rgba(50, 28, 100, .5); border: 1.5px solid rgba(255,255,255,.16); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 40px 90px -30px rgba(0,0,0,.6); }
+.badge .ic { width: 150px; height: 150px; border-radius: 46px; display: grid; place-items: center; box-shadow: 0 26px 60px -12px var(--g); background: var(--bgc); }
+.badge .ic img { width: 76px; height: 76px; }
+.badge b { font: 700 42px Disp; letter-spacing: -.02em; text-align: center; line-height: 1.1; }
+.orb { width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle at 50% 32%, #ffc9f1, #ef56d4 42%, #8a2be2 80%); box-shadow: 0 0 120px 40px rgba(239, 86, 212, .6), inset 0 -20px 50px rgba(70, 0, 110, .5); }
+#flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, #fff, #ffd6f5 30%, rgba(255,122,214,0) 70%); pointer-events: none; }
+#vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(5, 0, 15, .7) 100%); }
+#fade { position: absolute; inset: 0; background: #0b0518; pointer-events: none; }
+.url { height: 92px; padding: 0 44px; border-radius: 999px; display: inline-flex; align-items: center; font: 700 38px Sans; color: #fff; background: linear-gradient(120deg, #8a6bff, #d24ff0 55%, #ff5cc8); box-shadow: 0 24px 70px -14px rgba(230, 75, 208, .8); }
+.ring { position: absolute; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 0 40px rgba(255, 122, 214, .9); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="blob" id="b1"></div>
+  <div class="blob" id="b2"></div>
+  <div class="blob" id="b3"></div>
+  <canvas id="fx" width="1920" height="1080"></canvas>
+
+  <!-- S1 -->
+  <div class="abs center disp" id="s1" style="top:360px;font-size:132px">
+    <div><span class="w">Remember</span> <span class="w">when</span> <span class="w">your</span> <span class="w">PC</span></div>
+    <div style="margin-top:14px"><span class="w grad">felt</span> <span class="w grad">new?</span></div>
+  </div>
+  <div class="abs center disp" id="s2" style="top:420px;font-size:200px">
+    <span class="w">Fast.</span>&nbsp;<span class="w">Quiet.</span>&nbsp;<span class="w grad">Yours.</span>
+  </div>
+
+  <!-- S2 clutter -->
+  <div id="chips"></div>
+  <div class="abs" id="meter">
+    <div class="lab"><span>CPU</span><span id="cpuv">12%</span></div><div class="bar"><b id="cpub"></b></div>
+    <div class="lab" style="margin-top:18px"><span>DISK</span><span id="dskv">61%</span></div><div class="bar"><b id="dskb"></b></div>
+  </div>
+  <div class="abs disp" id="s3" style="left:140px;top:150px;font-size:110px;max-width:1100px;text-shadow:0 10px 60px rgba(10,0,30,.8)">
+    <span class="w">Over</span> <span class="w">time,</span> <span class="w">it</span> <span class="w">fills</span> <span class="w">up.</span>
+  </div>
+  <div class="abs disp" id="s4" style="left:140px;top:640px;font-size:76px;line-height:1.12;text-shadow:0 10px 60px rgba(10,0,30,.9)">
+    <div><span class="w">Caches.</span></div>
+    <div><span class="w">Leftovers.</span></div>
+    <div><span class="w">Apps</span> <span class="w">you</span> <span class="w">never</span> <span class="w">asked</span> <span class="w">for.</span></div>
+  </div>
+
+  <!-- S3 reveal -->
+  <div class="abs orb" id="orb" style="left:850px;top:430px"></div>
+  <div id="ring1" class="ring"></div><div id="ring2" class="ring"></div>
+  <img class="abs" id="logo" src="icon.svg" style="left:780px;top:220px;width:360px;height:360px" />
+  <div class="abs center disp" id="wordmark" style="top:640px;font-size:150px;letter-spacing:.06em">NEXORA</div>
+  <div class="abs center disp" id="s5" style="top:820px;font-size:84px"><span class="w grad">brings</span> <span class="w grad">it</span> <span class="w grad">back.</span></div>
+
+  <!-- S4..S6 window -->
+  <div class="abs" id="win">
+    <img id="i_welcome" src="shots/care-welcome.jpg" />
+    <img id="i_scanning" src="shots/care-scanning.jpg" />
+    <img id="i_results" src="shots/care-results.jpg" />
+    <img id="i_cleaner" src="shots/cleaner.jpg" />
+    <img id="i_game" src="shots/game.jpg" />
+    <div id="sweep"></div>
+  </div>
+  <div class="abs ring" id="runring"></div>
+  <div class="abs gem" id="g1"><img src="icons/clean.svg" /><span>Junk</span></div>
+  <div class="abs gem" id="g2"><img src="icons/protect.svg" /><span>Protection</span></div>
+  <div class="abs gem" id="g3"><img src="icons/perf.svg" /><span>Memory</span></div>
+  <div class="abs gem" id="g4"><img src="icons/apps.svg" /><span>Updates</span></div>
+  <div class="abs gem" id="g5"><img src="icons/clutter.svg" /><span>Clutter</span></div>
+  <div class="abs center disp" id="s6" style="top:70px;font-size:84px;text-shadow:0 10px 50px rgba(10,0,30,.9)">
+    <span class="w">One</span> <span class="w">scan.</span> <span class="w grad">Everything.</span>
+  </div>
+  <div class="abs center disp" id="s7" style="top:870px;font-size:78px;text-shadow:0 10px 50px rgba(10,0,30,.95)">
+    <span class="w">Nothing</span> <span class="w">changes</span> <span class="w">until</span> <span class="w grad">you</span> <span class="w grad">say</span> <span class="w grad">so.</span>
+  </div>
+
+  <!-- S5 restore -->
+  <div class="abs chip" id="fchip" style="height:70px;font-size:26px;background:rgba(90,50,170,.92)"><i style="background:#45e3f2"></i>cache_0003.tmp · 7.7 MB</div>
+  <div class="abs gem" id="vault" style="width:180px"><img src="icons/history.svg" style="width:150px;height:150px" /><span>Quarantine</span></div>
+  <div class="abs pill ok" id="restored"><div class="ic"><img src="icons/Check.svg" /></div>Restored, right where it was</div>
+  <div class="abs center disp" id="s8" style="top:70px;font-size:84px;text-shadow:0 10px 50px rgba(10,0,30,.95)">
+    <span class="w">See</span> <span class="w">every</span> <span class="w">file</span> <span class="w grad">first.</span>
+  </div>
+  <div class="abs center disp" id="s9" style="top:880px;font-size:84px;text-shadow:0 10px 50px rgba(10,0,30,.95)">
+    <span class="w">Change</span> <span class="w">your</span> <span class="w">mind?</span> <span class="w grad">Restore</span> <span class="w grad">it.</span>
+  </div>
+
+  <!-- S6 game -->
+  <div class="abs pill" id="p1"><div class="ic"><img src="icons/Gauge.svg" /></div>Fastest power plan</div>
+  <div class="abs pill" id="p2"><div class="ic"><img src="icons/Zap.svg" /></div>Game at High priority</div>
+  <div class="abs pill" id="p3"><div class="ic"><img src="icons/Leaf.svg" /></div>Background apps eased off</div>
+  <div class="abs pill" id="p4"><div class="ic"><img src="icons/BellOff.svg" /></div>Pop-ups paused</div>
+  <div class="abs pill ok" id="p5"><div class="ic"><img src="icons/RotateCcw.svg" /></div>All put back when you quit</div>
+  <div class="abs center disp" id="s10" style="top:70px;font-size:84px;text-shadow:0 10px 50px rgba(10,0,30,.95)">
+    <span class="w">When</span> <span class="w">it's</span> <span class="w">time</span> <span class="w">to</span> <span class="w grad">play.</span>
+  </div>
+
+  <!-- S7 badges -->
+  <div class="abs badge" id="bd1" style="left:200px;top:350px;--g:rgba(255,96,150,.7);--bgc:linear-gradient(160deg,#ff9cc0,#d2205e)"><div class="ic"><img src="icons/UserX.svg" /></div><b>No account</b></div>
+  <div class="abs badge" id="bd2" style="left:740px;top:350px;--g:rgba(84,150,255,.7);--bgc:linear-gradient(160deg,#93c2ff,#2f5be0)"><div class="ic"><img src="icons/EyeOff.svg" /></div><b>No tracking</b></div>
+  <div class="abs badge" id="bd3" style="left:1280px;top:350px;--g:rgba(52,216,160,.7);--bgc:linear-gradient(160deg,#7df7cf,#0e9b78)"><div class="ic"><img src="icons/Code2.svg" /></div><b>Free and<br/>open source</b></div>
+
+  <!-- S8 finale -->
+  <img class="abs" id="flogo" src="icon.svg" style="left:830px;top:150px;width:260px;height:260px" />
+  <div class="abs center disp" id="fword" style="top:440px;font-size:96px;letter-spacing:.08em">NEXORA</div>
+  <div class="abs center disp" id="fline" style="top:580px;font-size:104px">
+    <span class="w">A</span> <span class="w">cleaner</span> <span class="w">PC.</span> <span class="w grad">Nothing</span> <span class="w grad">broken.</span>
+  </div>
+  <div class="abs center" id="furl" style="top:770px"><span class="url">nexorabeta.vercel.app</span></div>
+  <div class="abs center" id="fsub" style="top:900px;font:500 30px Sans;color:#cbbff0;letter-spacing:.02em">Free for Windows 10 and 11</div>
+
+  <div id="scrimT" style="position:absolute;left:0;right:0;top:0;height:300px;background:linear-gradient(#0b0518 10%,rgba(11,5,24,0));pointer-events:none"></div>
+  <div id="scrimB" style="position:absolute;left:0;right:0;bottom:0;height:320px;background:linear-gradient(rgba(11,5,24,0),#0b0518 85%);pointer-events:none"></div>
+  <div id="flash"></div>
+  <div id="vig"></div>
+  <div id="fade"></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = (t) => 1 - Math.pow(1 - clamp(t), 3);
+const ease5 = (t) => 1 - Math.pow(1 - clamp(t), 5);
+const easeIn = (t) => Math.pow(clamp(t), 3);
+const back = (t) => { t = clamp(t); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const inout = (t) => { t = clamp(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const span = (t, a, b) => clamp((t - a) / (b - a));
+const win = (t, a, b, fi = .5, fo = .5) => Math.min(ease(span(t, a, a + fi)), 1 - ease(span(t, b - fo, b)));
+const set = (el, o) => Object.assign(el.style, o);
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+/** Word-by-word entrance: rise, unblur. times = start time of each word or one start with stagger. */
+function words(el, a, b, stagger = 0.11, out = 0.4) {
+  const ws = el.querySelectorAll('.w');
+  return (t) => {
+    const vis = t >= a - 0.05 && t <= b + 0.05;
+    el.style.display = vis ? '' : 'none';
+    if (!vis) return;
+    const o = 1 - ease(span(t, b - out, b));
+    ws.forEach((w, i) => {
+      const at = Array.isArray(stagger) ? stagger[i] : a + i * stagger;
+      const p = ease5(span(t, at, at + 0.6));
+      set(w, { opacity: p * o, transform: `translateY(${(1 - p) * 50 - (1 - o) * 30}px) scale(${lerp(1.08, 1, p)})`, filter: `blur(${(1 - p) * 14 + (1 - o) * 8}px)` });
+    });
+  };
+}
+
+// ---------- Timeline (seconds). Voice lines land on these marks. ----------
+const DURATION = 50;
+const S = {
+  s1: words($('s1'), 0.8, 3.4, 0.16),
+  s2: words($('s2'), 3.6, 6.7, [3.65, 4.45, 5.3], 0.3),
+  s3: words($('s3'), 7.0, 13.5, 0.13),
+  s4: words($('s4'), 9.0, 13.5, [9.0, 9.9, 10.8, 10.95, 11.1, 11.25, 11.4]),
+  s5: words($('s5'), 15.4, 16.9, 0.12, 0.3),
+  s6: words($('s6'), 17.4, 22.4, [17.4, 17.6, 17.95]),
+  s7: words($('s7'), 22.6, 25.0, 0.12),
+  s8: words($('s8'), 25.5, 27.9, 0.13),
+  s9: words($('s9'), 28.0, 30.6, [28.0, 28.15, 28.3, 29.0, 29.2]),
+  s10: words($('s10'), 31.0, 36.7, 0.12),
+  fline: words($('fline'), 43.0, 60, [43.0, 43.2, 43.4, 44.0, 44.25], 0.01),
+};
+
+// Clutter chips.
+const LABELS = ['temp', 'cache', '.log', 'crash dump', 'update leftovers', 'thumbnail cache', 'error report', 'shader cache', 'startup app', 'background app', 'old installer', 'browser cache', '.tmp', 'Discord cache', 'Teams cache', 'npm cache', 'prefetch', 'delivery cache', 'duplicate', 'web cache'];
+const DOTS = ['#ff7ad6', '#45e3f2', '#ffbf5a', '#9b7cff', '#4be3a4', '#ff6096'];
+const N = 64;
+const chips = [];
+for (let i = 0; i < N; i++) {
+  const el = document.createElement('div');
+  el.className = 'chip';
+  el.innerHTML = `<i style="background:${DOTS[i % DOTS.length]}"></i>${LABELS[(i * 7) % LABELS.length]}`;
+  $('chips').appendChild(el);
+  const edge = Math.floor(rnd() * 4);
+  const sx = edge === 0 ? -300 : edge === 1 ? 2200 : rnd() * 1920;
+  const sy = edge === 2 ? -120 : edge === 3 ? 1200 : rnd() * 1080;
+  chips.push({ el, at: 7.2 + 5.9 * Math.sqrt(i / N), sx, sy, tx: 80 + rnd() * 1680, ty: 60 + rnd() * 940, r: (rnd() - 0.5) * 24, s: 0.8 + rnd() * 0.5 });
+}
+
+// Canvas effects: particles, rays, speed lines.
+const cx = $('fx').getContext('2d');
+const P = Array.from({ length: 90 }, () => ({ x: rnd() * 1920, y: rnd() * 1080, r: 0.6 + rnd() * 2.4, sp: 6 + rnd() * 24, ph: rnd() * 6.28 }));
+function drawFx(t) {
+  cx.clearRect(0, 0, 1920, 1080);
+  // Drifting light motes, calmer in the cluttered middle act.
+  const calm = 1 - 0.7 * win(t, 7, 13.6, 1, 0.4);
+  for (const p of P) {
+    const y = (p.y - t * p.sp + 1080 * 4) % 1080;
+    const a = (0.25 + 0.35 * Math.sin(t * 1.3 + p.ph)) * calm;
+    cx.fillStyle = `rgba(255, 210, 245, ${a})`;
+    cx.beginPath(); cx.arc(p.x + Math.sin(t * .4 + p.ph) * 20, y, p.r, 0, 6.283); cx.fill();
+  }
+  // God rays behind the logo reveal and the finale.
+  const ray = Math.max(win(t, 14.3, 17.1, 0.3, 0.6) * 1, win(t, 41.8, 49.6, 1.2, 0.8) * 0.7);
+  if (ray > 0.01) {
+    const yC = t < 30 ? 400 : 280;
+    cx.save(); cx.translate(960, yC); cx.rotate(t * 0.12);
+    for (let i = 0; i < 18; i++) {
+      cx.rotate(6.283 / 18);
+      const g = cx.createLinearGradient(0, 0, 900, 0);
+      g.addColorStop(0, `rgba(255, 140, 225, ${0.22 * ray})`); g.addColorStop(1, 'rgba(255,140,225,0)');
+      cx.fillStyle = g; cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(900, -50); cx.lineTo(900, 50); cx.fill();
+    }
+    cx.restore();
+  }
+  // Speed lines into Game Mode.
+  const sp = win(t, 30.3, 32.2, 0.25, 0.9);
+  if (sp > 0.01) {
+    cx.save(); cx.translate(960, 540);
+    for (let i = 0; i < 120; i++) {
+      const ang = (i * 2.399) % 6.283;
+      const d = ((i * 97 + t * 2600) % 1300) + 100;
+      const len = 60 + (i % 7) * 30;
+      cx.strokeStyle = `rgba(${i % 3 ? '255,122,214' : '125,240,255'}, ${0.55 * sp})`;
+      cx.lineWidth = 2 + (i % 3);
+      cx.beginPath(); cx.moveTo(Math.cos(ang) * d, Math.sin(ang) * d); cx.lineTo(Math.cos(ang) * (d + len), Math.sin(ang) * (d + len)); cx.stroke();
+    }
+    cx.restore();
+  }
+}
+
+window.render = function (t) {
+  // Aurora sky. Desaturates while the PC fills up, blooms at the reveal.
+  const dull = win(t, 7, 13.8, 1.2, 0.5);
+  const bloom = Math.max(win(t, 14.2, 17.5, 0.2, 1.5), win(t, 36.8, 50, 1.5, 1));
+  set($('b1'), { width: '1500px', height: '1500px', left: `${-500 + Math.sin(t * .15) * 120}px`, top: `${-700 + Math.cos(t * .12) * 80}px`, background: `radial-gradient(circle, rgba(${lerp(214, 120, dull)}, ${lerp(79, 90, dull)}, ${lerp(240, 150, dull)}, ${0.55 + 0.25 * bloom}), transparent 62%)` });
+  set($('b2'), { width: '1300px', height: '1300px', left: `${1150 + Math.cos(t * .11) * 140}px`, top: `${-200 + Math.sin(t * .17) * 120}px`, background: `radial-gradient(circle, rgba(69, 227, 242, ${0.22 * (1 - dull) + 0.15 * bloom}), transparent 62%)` });
+  set($('b3'), { width: '1700px', height: '1700px', left: `${150 + Math.sin(t * .09) * 160}px`, top: `${500 + Math.cos(t * .13) * 100}px`, background: `radial-gradient(circle, rgba(${lerp(123, 80, dull)}, 60, ${lerp(255, 140, dull)}, ${0.45 + 0.2 * bloom}), transparent 62%)` });
+  drawFx(t);
+
+  for (const k in S) S[k](t);
+
+  // Clutter: chips fly in and pile up, then get pulled into the orb.
+  const pull = span(t, 13.55, 14.35);
+  const shake = win(t, 11, 13.6, 1, 0.2) * 4;
+  chips.forEach((c, i) => {
+    const p = back(span(t, c.at, c.at + 0.7));
+    if (t < c.at || t > 14.4) { c.el.style.display = 'none'; return; }
+    c.el.style.display = '';
+    let x = lerp(c.sx, c.tx, p), y = lerp(c.sy, c.ty, p);
+    const q = easeIn(pull);
+    x = lerp(x, 960 - 80, q); y = lerp(y, 540 - 29, q);
+    x += Math.sin(t * 30 + i) * shake; y += Math.cos(t * 27 + i) * shake;
+    set(c.el, { transform: `translate(${x}px, ${y}px) rotate(${c.r * (1 - q)}deg) scale(${c.s * (1 - 0.85 * q)})`, opacity: clamp(span(t, c.at, c.at + 0.2)) * (1 - span(t, 14.15, 14.4)) });
+  });
+  // CPU and disk climb.
+  const m = win(t, 7.2, 13.7, 0.6, 0.4);
+  set($('meter'), { opacity: m, transform: `translateY(${(1 - ease(span(t, 7.2, 7.8))) * -40}px)` });
+  const cpu = lerp(12, 96, inout(span(t, 7.4, 13.0)));
+  const dsk = lerp(61, 97, inout(span(t, 7.4, 13.0)));
+  $('cpuv').textContent = `${Math.round(cpu)}%`; $('dskv').textContent = `${Math.round(dsk)}%`;
+  const hot = (v) => v > 85 ? 'linear-gradient(90deg,#ffbf5a,#ff4d6d)' : v > 60 ? 'linear-gradient(90deg,#9b7cff,#ffbf5a)' : 'linear-gradient(90deg,#45e3f2,#9b7cff)';
+  set($('cpub'), { width: `${cpu}%`, background: hot(cpu) });
+  set($('dskb'), { width: `${dsk}%`, background: hot(dsk) });
+
+  // Reveal: orb swells, bursts into the logo.
+  const ob = span(t, 13.5, 14.35);
+  set($('orb'), { opacity: win(t, 13.5, 14.45, 0.3, 0.1), transform: `scale(${lerp(0.2, 1.15, ease(ob)) * (1 + 0.05 * Math.sin(t * 40) * ob)})` });
+  const fl = Math.max(1 - span(t, 14.35, 15.1), 0) * (t > 14.3 ? 1 : 0);
+  set($('flash'), { opacity: Math.max(fl * 0.95, (t > 41.4 && t < 42.2 ? 0.35 * (1 - Math.abs(t - 41.7) / 0.5) : 0)) });
+  [['ring1', 14.35, 1.2], ['ring2', 14.55, 1.5]].forEach(([id, at, dur]) => {
+    const p = span(t, at, at + dur);
+    const r = lerp(60, 1300, ease(p));
+    set($(id), { left: `${960 - r}px`, top: `${540 - r}px`, width: `${2 * r}px`, height: `${2 * r}px`, opacity: t > at ? (1 - p) * 0.9 : 0, borderWidth: `${lerp(10, 1, p)}px` });
+  });
+  const lg = back(span(t, 14.4, 15.3));
+  const lgOut = ease(span(t, 16.8, 17.4));
+  set($('logo'), { opacity: clamp(span(t, 14.35, 14.6)) * (1 - lgOut), transform: `translateY(${-lgOut * 120}px) scale(${lerp(0.3, 1, lg) * (1 + 0.02 * Math.sin(t * 3))}) rotate(${lerp(-20, 0, lg)}deg)`, filter: `drop-shadow(0 30px 90px rgba(239, 86, 212, ${0.8}))` });
+  const wm = ease5(span(t, 14.8, 15.6));
+  set($('wordmark'), { opacity: wm * (1 - lgOut), letterSpacing: `${lerp(0.5, 0.06, wm)}em`, filter: `blur(${(1 - wm) * 16}px)`, transform: `translateY(${-lgOut * 120}px)` });
+
+  // Window: welcome, scan, results, then the cleaner and Game Mode.
+  const wIn = ease5(span(t, 16.9, 18.2));
+  const wOut = ease(span(t, 36.4, 37.0));
+  let sc = lerp(0.6, 0.72, wIn), rx = lerp(35, 0, wIn), ry = 0, tx = 0, ty = lerp(560, 60, wIn), ox = 50, oy = 50;
+  // Zoom toward the Run orb (837, 631 in a 1440 frame).
+  const zr = inout(span(t, 23.0, 24.4)) * (1 - inout(span(t, 24.8, 25.5)));
+  if (zr > 0) { ox = 837 / 14.4; oy = 631 / 9; sc = lerp(sc, 1.25, zr); ty = lerp(ty, 60, zr); }
+  // Cleaner: zoom to the file list.
+  const zc = inout(span(t, 25.6, 26.6)) * (1 - inout(span(t, 29.8, 30.5)));
+  if (zc > 0) { ox = lerp(ox, 700 / 14.4, zc); oy = lerp(oy, 420 / 9, zc); sc = lerp(sc, 1.12, zc); ty = lerp(ty, 90, zc); }
+  // Game Mode: slide left and angle.
+  const zg = inout(span(t, 30.4, 31.4));
+  if (zg > 0) { sc = lerp(sc, 0.68, zg); tx = lerp(tx, -360, zg); ry = lerp(0, 14, zg); ty = lerp(ty, 50, zg); }
+  set($('win'), { opacity: clamp(span(t, 16.9, 17.3)) * (1 - wOut), transformOrigin: `${ox}% ${oy}%`, transform: `perspective(2400px) translate(${tx}px, ${ty}px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${sc * lerp(1, 0.9, wOut)})` });
+  const show = (id, a, b, f = 0.35) => set($(id), { opacity: win(t, a, b, f, f) });
+  show('i_welcome', 16, 19.0, 0.01);
+  show('i_scanning', 18.8, 20.2);
+  show('i_results', 20.0, 25.4);
+  show('i_cleaner', 25.2, 30.8);
+  show('i_game', 30.6, 40, 0.3);
+  const sw = span(t, 18.5, 19.9);
+  set($('sweep'), { top: `${sw * 900}px`, opacity: win(t, 18.5, 19.9, 0.2, 0.3) });
+  // Pulse ring on Run.
+  const rr = span(t, 23.9, 25.0);
+  const rcx = 240 + 837 + tx, rcy = 90 + 631 + ty;
+  set($('runring'), { left: `${rcx - 120 - rr * 90}px`, top: `${rcy - 120 - rr * 90}px`, width: `${240 + rr * 180}px`, height: `${240 + rr * 180}px`, opacity: t > 23.9 && t < 25 ? (1 - rr) : 0 });
+
+  // Five gems orbit in as the voice names them.
+  const G = [['g1', 230, 230, 19.3], ['g2', 160, 560, 19.9], ['g3', 230, 790, 20.5], ['g4', 1600, 300, 21.1], ['g5', 1640, 760, 21.6]];
+  G.forEach(([id, x, y, at], i) => {
+    const p = back(span(t, at, at + 0.7));
+    const o = clamp(span(t, at, at + 0.2)) * (1 - ease(span(t, 22.6, 23.1)));
+    set($(id), { opacity: o, transform: `translate(${x}px, ${y + Math.sin(t * 1.6 + i) * 10}px) scale(${lerp(0.3, 1, p)}) rotate(${lerp(-25, 0, p)}deg)` });
+  });
+
+  // Restore: a file lifts out, drops into quarantine, comes back.
+  const fA = [740, 470], vault = [1640, 820];
+  const go = inout(span(t, 27.0, 27.9)), back2 = inout(span(t, 28.9, 29.8));
+  const fx0 = lerp(lerp(fA[0], vault[0], go), fA[0], back2);
+  const fy0 = lerp(lerp(fA[1], vault[1], go), fA[1], back2) - Math.sin(Math.PI * go) * 260 - Math.sin(Math.PI * back2) * 260;
+  const fs0 = lerp(lerp(1, 0.4, go), 1, back2);
+  set($('fchip'), { opacity: win(t, 26.4, 30.4, 0.3, 0.4) * (go > 0.98 && back2 < 0.02 ? 0 : 1), transform: `translate(${fx0}px, ${fy0}px) scale(${fs0}) rotate(${Math.sin(Math.PI * go) * 10 - Math.sin(Math.PI * back2) * 10}deg)` });
+  const vp = back(span(t, 26.6, 27.2));
+  const gulp = 1 + 0.18 * Math.max(0, 1 - Math.abs(t - 27.95) / 0.25) + 0.18 * Math.max(0, 1 - Math.abs(t - 28.9) / 0.25);
+  set($('vault'), { opacity: win(t, 26.6, 30.4, 0.3, 0.4), transform: `translate(${vault[0] - 90}px, ${vault[1] - 90}px) scale(${vp * gulp})` });
+  const rs = back(span(t, 29.7, 30.2));
+  set($('restored'), { opacity: win(t, 29.7, 30.6, 0.15, 0.3), transform: `translate(${660}px, ${600}px) scale(${lerp(0.6, 1, rs)})` });
+
+  // Game Mode pills, then they all fly back.
+  const PL = [['p1', 31.6], ['p2', 32.2], ['p3', 32.8], ['p4', 33.4]];
+  PL.forEach(([id, at], i) => {
+    const p = back(span(t, at, at + 0.6));
+    const r = inout(span(t, 34.3 + i * 0.25, 34.9 + i * 0.25));
+    const x = lerp(1900, 1080, p) + lerp(0, -560, r);
+    const y = 250 + i * 128;
+    set($(id), { opacity: clamp(span(t, at, at + 0.2)) * (1 - r), transform: `translate(${x}px, ${y}px) scale(${lerp(1, 0.5, r)}) rotate(${-r * 12}deg)` });
+  });
+  const p5 = back(span(t, 35.5, 36.1));
+  set($('p5'), { opacity: win(t, 35.5, 37.0, 0.2, 0.4), transform: `translate(${lerp(1900, 1060, p5)}px, ${505}px)` });
+  set($('scrimT'), { opacity: Math.max(win(t, 17.3, 22.5, .4, .4), win(t, 25.3, 28.0, .3, .3), win(t, 30.9, 36.8, .4, .4)) * 0.95 });
+  set($('scrimB'), { opacity: Math.max(win(t, 22.5, 25.1, .3, .3), win(t, 27.9, 30.7, .3, .3)) * 0.95 });
+
+  // Badges.
+  [['bd1', 37.4], ['bd2', 38.3], ['bd3', 39.2]].forEach(([id, at], i) => {
+    const p = back(span(t, at, at + 0.7));
+    const o = clamp(span(t, at, at + 0.25)) * (1 - ease(span(t, 41.1, 41.7)));
+    set($(id), { opacity: o, transform: `translateY(${lerp(140, 0, p) + Math.sin(t * 1.4 + i) * 8 - ease(span(t, 41.1, 41.7)) * 60}px) scale(${lerp(0.7, 1, p)})` });
+  });
+
+  // Finale.
+  const fL = back(span(t, 41.8, 42.8));
+  set($('flogo'), { opacity: clamp(span(t, 41.8, 42.1)), transform: `scale(${lerp(0.4, 1, fL) * (1 + 0.015 * Math.sin(t * 2.5))})`, filter: 'drop-shadow(0 30px 90px rgba(239, 86, 212, .85))' });
+  const fw = ease5(span(t, 42.3, 43.1));
+  set($('fword'), { opacity: fw, letterSpacing: `${lerp(0.4, 0.08, fw)}em`, filter: `blur(${(1 - fw) * 14}px)` });
+  const fu = back(span(t, 45.0, 45.7));
+  set($('furl'), { opacity: clamp(span(t, 45, 45.3)), transform: `translateY(${lerp(40, 0, fu)}px) scale(${lerp(0.85, 1, fu)})` });
+  set($('fsub'), { opacity: ease(span(t, 45.5, 46.3)) });
+
+  set($('fade'), { opacity: Math.max(1 - span(t, 0, 0.8), span(t, DURATION - 0.9, DURATION)) });
+};
+window.DURATION = DURATION;
+render(0);
+</script>
+</body>
+</html>

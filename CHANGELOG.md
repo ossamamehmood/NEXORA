@@ -15,12 +15,18 @@ A new look and one-button care, with every safety rule from 2.0 kept.
 - **Community cleaning rules** from Winapp2 (4,068 entries, CC BY-SA 4.0). Off by default, never pre-selected, warnings shown, personal folders and broad roots filtered out, registry entries ignored.
 - **First-run welcome** with the three safety promises, theme choice, Lite interface and community rules opt-in.
 - History totals: space freed, files cleaned, clean-ups and what can still be restored.
+- New website with light and dark themes, scroll animation and a launch film.
 
 ### Changed
 - New brand: aurora logo, Bricolage Grotesque and Onest type, glass surfaces and a glowing icon per module.
 - Custom Windows title bar.
 - Themes are now Aurora and Midnight. Midnight and the Lite interface drop blur for older PCs.
 - Navigation renamed: Home is Smart Care, Cleaner is Cleanup, Storage is My Clutter, Maintenance is Health.
+
+### Fixed
+- Duplicates: a copy only counts as the one kept if it is still on disk, so deleting the kept copy outside NEXORA can no longer leave a group with none.
+- My Clutter: a file is only recycled if its size and modified time match the scan, repeated paths are ignored, and one request is capped at 5,000 files.
+- Smart Care now says when cleaning will be permanent because restorable copies are off.
 
 ### Removed
 - Light and System themes, replaced by Aurora and Midnight.

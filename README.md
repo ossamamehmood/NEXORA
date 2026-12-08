@@ -4,13 +4,13 @@
 
 <h1 align="center">NEXORA</h1>
 
-<p align="center"><b>Your PC, fast again. Nothing broken.</b><br/>
+<p align="center"><b>A cleaner PC. Nothing broken.</b><br/>
 A free, open-source PC cleaner, health check and reversible Game Mode for Windows 10 and 11.</p>
 
 <p align="center">
   <a href="https://nexorabeta.vercel.app/download"><b>Download</b></a> ·
   <a href="https://nexorabeta.vercel.app">Website</a> ·
-  <a href="https://nexorabeta.vercel.app/#film">Watch the tour</a> ·
+  <a href="https://nexorabeta.vercel.app/#film">Watch the film</a> ·
   <a href="SECURITY.md">Safety model</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
@@ -21,6 +21,11 @@ A free, open-source PC cleaner, health check and reversible Game Mode for Window
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
   <a href="https://github.com/ossamamehmood/NEXORA/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ossamamehmood/NEXORA/actions/workflows/ci.yml/badge.svg" /></a>
+</p>
+
+<p align="center">
+  <a href="https://nexorabeta.vercel.app/#film"><img src="assets/nexora-promo-preview.gif" alt="NEXORA launch film preview. Click to watch the full film with sound." width="100%" /></a>
+  <br/><sub>▶ <a href="https://nexorabeta.vercel.app/#film">Watch the full film with sound</a> · <a href="website/media/nexora-promo.mp4">Download the MP4</a></sub>
 </p>
 
 <p align="center">

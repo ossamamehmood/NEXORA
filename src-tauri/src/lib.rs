@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use nexora_core::cleaner::CleanerService;
 use nexora_core::gaming::GamingEngine;
-use nexora_core::storage::{AppDatabase, DuplicateService};
+use nexora_core::storage::{AppDatabase, ClutterService, DuplicateService};
 use tauri::Manager;
 
 pub fn run() {
@@ -33,6 +33,7 @@ pub fn run() {
         .manage(database)
         .manage(cleaner)
         .manage::<commands::Dupes>(Arc::new(DuplicateService::default()))
+        .manage::<commands::Clutter>(Arc::new(ClutterService::default()))
         .manage(gaming.clone())
         .invoke_handler(tauri::generate_handler![
             commands::get_system_overview,
@@ -45,6 +46,13 @@ pub fn run() {
             commands::get_cleaner_rules,
             commands::scan_cleaner,
             commands::execute_cleaner,
+            commands::cancel_clean,
+            commands::get_community_info,
+            commands::get_protection_status,
+            commands::run_quick_scan,
+            commands::open_windows_security,
+            commands::find_clutter,
+            commands::recycle_clutter,
             commands::get_quarantine_records,
             commands::restore_quarantine_record,
             commands::delete_quarantine_record,

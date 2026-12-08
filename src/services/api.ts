@@ -18,6 +18,10 @@ import type {
   QuarantineRecord,
   RealtimeMetrics,
   RecycleBinInfo,
+  ProtectionStatus,
+  ClutterScan,
+  CleanProgress,
+  CommunityInfo,
   RecycleResult,
   KnownFolder,
   ScanLog,
@@ -57,7 +61,16 @@ export const api = {
   scan: (ruleIds?: string[]) => call<ScanSummary>('scan_cleaner', { ruleIds }),
   clean: (scanId: string, ruleIds: string[], useQuarantine: boolean, filePaths: string[] = []) =>
     call<CleanResult>('execute_cleaner', { scanId, ruleIds, filePaths, useQuarantine }),
+  cancelClean: () => call<void>('cancel_clean'),
+  communityInfo: () => call<CommunityInfo>('get_community_info'),
   quarantine: () => call<QuarantineRecord[]>('get_quarantine_records'),
+
+  // Protection and clutter
+  protection: () => call<ProtectionStatus>('get_protection_status'),
+  quickScan: () => call<string>('run_quick_scan'),
+  openSecurity: () => call<void>('open_windows_security'),
+  clutter: () => call<ClutterScan>('find_clutter'),
+  recycleClutter: (paths: string[]) => call<RecycleResult>('recycle_clutter', { paths }),
   restore: (recordId: string) => call<string>('restore_quarantine_record', { recordId }),
   deleteQuarantined: (recordId: string) => call<void>('delete_quarantine_record', { recordId }),
 
@@ -97,6 +110,16 @@ export const api = {
   addProfile: (profile: GameProfile) => call<GameProfile>('add_custom_game_profile', { profile }),
   removeProfile: (id: string) => call<void>('remove_custom_game_profile', { id }),
 };
+
+/** Subscribes to live cleaning progress. Returns an unsubscribe function. */
+export async function onCleanProgress(fn: (p: CleanProgress) => void): Promise<() => void> {
+  if (isDesktop) {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<CleanProgress>('clean-progress', (e) => fn(e.payload));
+  }
+  const { subscribeMockProgress } = await import('./mock');
+  return subscribeMockProgress(fn);
+}
 
 /** Opens a URL in the user's browser (desktop) or a new tab (preview). */
 export async function openExternal(url: string) {

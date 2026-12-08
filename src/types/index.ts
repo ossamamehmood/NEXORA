@@ -75,6 +75,8 @@ export interface ScanCategoryResult {
   total_size: number;
   files: CandidateFile[];
   skipped_protected: number;
+  source: string;
+  warning: string | null;
 }
 
 export interface ScanSummary {
@@ -100,6 +102,7 @@ export interface CleanResult {
   errors: string[];
   quarantine_id: string | null;
   quarantined_items: QuarantinedItemInfo[];
+  cancelled: boolean;
 }
 
 export interface QuarantineRecord {
@@ -202,7 +205,7 @@ export interface KnownFolder {
   path: string;
 }
 
-export type Theme = 'dark' | 'light' | 'system';
+export type Theme = 'aurora' | 'midnight';
 export type GamePreset = 'Balanced' | 'Performance' | 'Maximum';
 
 export interface AppSettings {
@@ -215,6 +218,8 @@ export interface AppSettings {
   auto_game_mode: boolean;
   game_preset: GamePreset;
   reduce_motion: boolean;
+  onboarded: boolean;
+  community_rules: boolean;
 }
 
 export interface ScanLog {
@@ -304,12 +309,53 @@ export interface RecycleBinInfo {
 }
 
 export type Section =
-  | 'home'
+  | 'care'
   | 'cleaner'
-  | 'game'
+  | 'protection'
   | 'performance'
+  | 'game'
   | 'apps'
-  | 'storage'
-  | 'maintenance'
+  | 'clutter'
+  | 'health'
   | 'history'
   | 'settings';
+
+export interface ProtectionStatus {
+  defender_available: boolean;
+  realtime_protection: boolean | null;
+  signature_age_days: number | null;
+  quick_scan_age_days: number | null;
+  tamper_protection: boolean | null;
+  products: Array<{ name: string; enabled: boolean; up_to_date: boolean }>;
+  verdict: 'protected' | 'attention' | 'unknown';
+  summary: string;
+}
+
+export interface ClutterItem {
+  path: string;
+  name: string;
+  size: number;
+  kind: string;
+  age_days: number;
+}
+
+export interface ClutterScan {
+  folder: string;
+  items: ClutterItem[];
+  total_bytes: number;
+}
+
+export interface CleanProgress {
+  rule_id: string;
+  files_done: number;
+  bytes_done: number;
+  total_files: number;
+  total_bytes: number;
+  finished: boolean;
+}
+
+export interface CommunityInfo {
+  bundled_entries: number;
+  source: string;
+  license: string;
+}

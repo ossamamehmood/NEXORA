@@ -10,7 +10,7 @@ export function PerformanceView() {
   const [tab, setTab] = useState<'processes' | 'startup'>('processes');
   return (
     <div className="animate-fade-up">
-      <PageHeader eyebrow="Performance" title="What's using your PC" description="Live processes, and the apps that start with Windows. Turning a startup app off never deletes it.">
+      <PageHeader module="perf" eyebrow="Performance" title="What's using your PC" description="Live processes, and the apps that start with Windows. Turning a startup app off never deletes it.">
         <Tabs value={tab} onChange={setTab} items={[{ id: 'processes', label: 'Processes' }, { id: 'startup', label: 'Startup apps' }]} />
       </PageHeader>
       {tab === 'processes' ? <Processes /> : <Startup />}

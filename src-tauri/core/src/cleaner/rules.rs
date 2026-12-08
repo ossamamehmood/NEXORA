@@ -7,14 +7,47 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum RiskLevel {
+    #[default]
     Low,
     Medium,
     High,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// A folder to look in, with file name patterns and whether to look in subfolders.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TargetSpec {
+    pub root: PathBuf,
+    pub patterns: Vec<String>,
+    pub recurse: bool,
+}
+
+/// Files a rule must never touch: a folder's direct children matching a
+/// pattern, or a whole subtree (optionally only matching names).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ExcludeSpec {
+    pub root: PathBuf,
+    pub pattern: Option<String>,
+    pub whole_tree: bool,
+}
+
+impl ExcludeSpec {
+    pub fn matches(&self, file: &Path) -> bool {
+        let name = file.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let name_ok = self.pattern.as_deref().map(|p| super::winapp2::glob(p, &name)).unwrap_or(true);
+        let lower = |p: &Path| p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
+        let root = lower(&self.root);
+        if self.whole_tree {
+            let f = lower(file);
+            name_ok && f.starts_with(&format!("{}\\", root))
+        } else {
+            name_ok && file.parent().map(|p| lower(p) == root).unwrap_or(false)
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CleanerRule {
     pub id: String,
     pub name: String,
@@ -36,6 +69,17 @@ pub struct CleanerRule {
     /// What happens after cleaning, in plain words.
     #[serde(default)]
     pub after_effect: String,
+    /// Precise targets (community rules). When empty, `target_paths` are walked.
+    #[serde(default)]
+    pub targets: Vec<TargetSpec>,
+    #[serde(default)]
+    pub excludes: Vec<ExcludeSpec>,
+    /// "builtin" or "winapp2".
+    #[serde(default)]
+    pub source: String,
+    /// Shown before cleaning when present.
+    #[serde(default)]
+    pub warning: Option<String>,
 }
 
 impl CleanerRule {
@@ -50,9 +94,13 @@ impl CleanerRule {
         true
     }
 
-    /// Returns the built-in rule with this id, if it exists on this machine.
-    pub fn find(id: &str) -> Option<CleanerRule> {
-        Self::get_default_rules().into_iter().find(|r| r.id == id)
+    /// Built-in rules plus, when asked, community rules for apps on this PC.
+    pub fn all_rules(include_community: bool) -> Vec<CleanerRule> {
+        let mut v = Self::get_default_rules();
+        if include_community {
+            v.extend(super::winapp2::community_rules());
+        }
+        v
     }
 
     pub fn get_default_rules() -> Vec<CleanerRule> {
@@ -246,13 +294,9 @@ impl RuleBuilder {
             description: description.into(),
             category: category.into(),
             risk_level: risk,
-            target_paths: Vec::new(),
-            extensions: Vec::new(),
-            name_prefixes: Vec::new(),
-            min_age_hours: 0,
             enabled_by_default: true,
-            requires_admin: false,
-            after_effect: String::new(),
+            source: "builtin".into(),
+            ..Default::default()
         });
         self.rules.last_mut().expect("just pushed")
     }
@@ -312,16 +356,10 @@ mod tests {
         CleanerRule {
             id: "t".into(),
             name: "t".into(),
-            description: String::new(),
-            category: String::new(),
-            risk_level: RiskLevel::Low,
-            target_paths: vec![],
             extensions: ext.iter().map(|s| s.to_string()).collect(),
             name_prefixes: pre.iter().map(|s| s.to_string()).collect(),
-            min_age_hours: 0,
             enabled_by_default: true,
-            requires_admin: false,
-            after_effect: String::new(),
+            ..Default::default()
         }
     }
 
@@ -336,6 +374,17 @@ mod tests {
         assert!(t.matches_file_name("thumbcache_1024.db"));
         assert!(!t.matches_file_name("iconcache_32.db"));
         assert!(rule(&[], &[]).matches_file_name("anything"));
+    }
+
+    #[test]
+    fn exclude_specs_match_children_or_trees() {
+        let f = ExcludeSpec { root: PathBuf::from("/a/b"), pattern: Some("keep.*".into()), whole_tree: false };
+        assert!(f.matches(Path::new("/a/b/keep.db")));
+        assert!(!f.matches(Path::new("/a/b/sub/keep.db")));
+        assert!(!f.matches(Path::new("/a/b/other.db")));
+        let t = ExcludeSpec { root: PathBuf::from("/a/b"), pattern: None, whole_tree: true };
+        assert!(t.matches(Path::new("/a/b/x/y/z.tmp")));
+        assert!(!t.matches(Path::new("/a/bc/z.tmp")));
     }
 
     #[test]

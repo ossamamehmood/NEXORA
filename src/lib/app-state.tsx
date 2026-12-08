@@ -24,13 +24,14 @@ interface AppState {
 
 const Ctx = createContext<AppState | null>(null);
 
-function applyTheme(theme: AppSettings['theme']) {
-  const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.classList.toggle('dark', dark);
+function applyTheme(theme: AppSettings['theme'], lite: boolean) {
+  const t = lite ? 'midnight' : theme;
+  document.documentElement.classList.toggle('aurora', t === 'aurora');
+  document.documentElement.classList.toggle('midnight', t === 'midnight');
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [section, setSection] = useState<Section>('home');
+  const [section, setSection] = useState<Section>('care');
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [isLowEnd, setLowEnd] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -40,21 +41,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     api.settings().then(setSettings).catch(() => undefined);
   }, []);
 
-  useEffect(() => {
-    if (!settings) return;
-    applyTheme(settings.theme);
-    if (settings.theme !== 'system') return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const fn = () => applyTheme('system');
-    mq.addEventListener('change', fn);
-    return () => mq.removeEventListener('change', fn);
-  }, [settings?.theme]);
-
   // Lite mode: explicit setting wins, otherwise follow the hardware tier.
   const lite = settings?.lite_mode ?? isLowEnd;
   useEffect(() => {
+    applyTheme(settings?.theme ?? 'aurora', Boolean(lite));
     document.documentElement.dataset.lite = String(Boolean(lite || settings?.reduce_motion));
-  }, [lite, settings?.reduce_motion]);
+  }, [settings?.theme, lite, settings?.reduce_motion]);
 
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const toast = useCallback(

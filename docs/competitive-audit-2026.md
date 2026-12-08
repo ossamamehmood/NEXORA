@@ -21,6 +21,8 @@ This audit drove the NEXORA 2.0 feature set. For each product we note what users
 | **WinUtil** (Chris Titus Tech) | MIT | `winget` as the software source of truth; tweaks written as small, named, undoable units | Adopted the `winget` approach for **App Updates**. No code copied |
 | **Bulk Crap Uninstaller** | Apache-2.0 | Thorough app detection, running each app's own uninstaller, leftover scanning | NEXORA runs the app's **official uninstaller** only. Leftover deletion is out of scope because it is the riskiest part |
 | **hellzerg Optimizer** | GPL-3.0 | Large catalogue of privacy and service tweaks | Ideas only. Many of its tweaks disable Defender or services, which conflicts with NEXORA's safety rules |
+| **FluentCleaner** (builtbybel) | MIT | WinUI 3 cleaner built on Winapp2: a shared core that parses Winapp2.ini, expands path variables and wires in Windows Disk Cleanup handlers | Followed the same idea in Rust: NEXORA parses the bundled Winapp2.ini at runtime. Written from scratch, credited in THIRD-PARTY-NOTICES |
+| **Winapp2** (MoscaDotTo) | CC BY-SA 4.0 | Community database of 4,000+ app cleaning entries | **Bundled unmodified** as optional community rules, off by default, with extra safety filters on top. License file ships next to it |
 | **privacy.sexy** | AGPL-3.0 | Every tweak paired with a revert script | Adopted the principle: no change without a recorded way back. No code copied |
 
 ## 3. Gaps no competitor fills well (NEXORA 2.0 targets)

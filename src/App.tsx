@@ -1,21 +1,36 @@
 import { useEffect, useState } from 'react';
-import { CommandPalette, Sidebar } from './components/Shell';
+import { CommandPalette, NAV, Sidebar } from './components/Shell';
+import { TitleBar } from './components/TitleBar';
 import { Toasts } from './components/ui';
 import { AppProvider, useApp } from './lib/app-state';
 import { api } from './services/api';
-import { HomeView } from './features/Home';
+import { Onboarding } from './features/Onboarding';
+import { SmartCareView } from './features/SmartCare';
 import { CleanerView } from './features/Cleaner';
-import { GameModeView } from './features/GameMode';
+import { ProtectionView } from './features/Protection';
 import { PerformanceView } from './features/Performance';
+import { GameModeView } from './features/GameMode';
 import { AppsView } from './features/Apps';
-import { StorageView } from './features/Storage';
-import { MaintenanceView } from './features/Maintenance';
+import { ClutterView } from './features/Clutter';
+import { HealthView } from './features/Health';
 import { HistoryView } from './features/History';
 import { SettingsView } from './features/Settings';
-import { NAV } from './components/Shell';
+
+const VIEWS = {
+  care: SmartCareView,
+  cleaner: CleanerView,
+  protection: ProtectionView,
+  performance: PerformanceView,
+  game: GameModeView,
+  apps: AppsView,
+  clutter: ClutterView,
+  health: HealthView,
+  history: HistoryView,
+  settings: SettingsView,
+};
 
 function Main() {
-  const { section, go, setLowEnd } = useApp();
+  const { section, go, setLowEnd, settings } = useApp();
   const [palette, setPalette] = useState(false);
 
   useEffect(() => {
@@ -28,8 +43,8 @@ function Main() {
         e.preventDefault();
         setPalette((p) => !p);
       }
-      if (e.altKey && /^[1-9]$/.test(e.key)) {
-        const n = NAV[Number(e.key) - 1];
+      if (e.altKey && /^[0-9]$/.test(e.key)) {
+        const n = NAV[e.key === '0' ? 9 : Number(e.key) - 1];
         if (n) go(n.id);
       }
     };
@@ -45,26 +60,26 @@ function Main() {
     };
   }, [go]);
 
-  const View = {
-    home: HomeView,
-    cleaner: CleanerView,
-    game: GameModeView,
-    performance: PerformanceView,
-    apps: AppsView,
-    storage: StorageView,
-    maintenance: MaintenanceView,
-    history: HistoryView,
-    settings: SettingsView,
-  }[section];
+  const View = VIEWS[section];
+  const title = NAV.find((n) => n.id === section)?.label ?? '';
+  const firstRun = settings !== null && !settings.onboarded;
 
   return (
-    <div className="h-full flex">
-      <Sidebar onPalette={() => setPalette(true)} />
-      <main className="flex-1 min-w-0 overflow-y-auto">
-        <div className="max-w-[1180px] mx-auto px-8 py-8" key={section}>
-          <View />
+    <div className="h-full flex flex-col relative">
+      <div className="sky" aria-hidden />
+      <TitleBar title={firstRun ? 'Welcome' : title} />
+      {firstRun ? (
+        <Onboarding />
+      ) : (
+        <div className="flex-1 min-h-0 flex relative">
+          <Sidebar onPalette={() => setPalette(true)} />
+          <main className="flex-1 min-w-0 overflow-y-auto">
+            <div className="max-w-[1180px] mx-auto px-8 pt-4 pb-8 min-h-full flex flex-col" key={section}>
+              <View />
+            </div>
+          </main>
         </div>
-      </main>
+      )}
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
       <Toasts />
     </div>

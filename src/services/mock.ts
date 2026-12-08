@@ -14,7 +14,7 @@ const now = () => new Date().toISOString();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 let settings: AppSettings = {
-  theme: 'dark',
+  theme: 'aurora',
   quarantine_enabled: true,
   keep_quarantine_days: 14,
   auto_check_updates: false,
@@ -23,7 +23,17 @@ let settings: AppSettings = {
   auto_game_mode: false,
   game_preset: 'Performance',
   reduce_motion: false,
+  onboarded: typeof location !== 'undefined' && location.search.includes('capture'),
+  community_rules: false,
 };
+
+type ProgressFn = (p: import('../types').CleanProgress) => void;
+const progressListeners = new Set<ProgressFn>();
+export function subscribeMockProgress(fn: ProgressFn) {
+  progressListeners.add(fn);
+  return () => progressListeners.delete(fn);
+}
+let mockCancel = false;
 let exclusions: string[] = [];
 let lastScan: ScanSummary | null = null;
 let quarantine: Array<{ id: string; original_path: string; quarantined_path: string; file_size: number; timestamp: string }> = [];
@@ -45,6 +55,8 @@ const cat = (
   category,
   description,
   after_effect,
+  source: 'builtin',
+  warning: null,
   risk_level: 'Low',
   requires_admin: false,
   enabled_by_default: true,
@@ -103,7 +115,7 @@ const detected = { name: 'Counter-Strike 2', executable: 'cs2.exe', pid: 18244, 
 let tick = 0;
 
 export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
-  await wait(cmd === 'scan_cleaner' ? 1400 : cmd === 'execute_cleaner' ? 900 : 120);
+  await wait(cmd === 'scan_cleaner' ? 1400 : cmd === 'execute_cleaner' ? 100 : 120);
   const r = (v: unknown) => v as T;
   switch (cmd) {
     case 'get_system_overview':
@@ -161,21 +173,57 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
         { id: 'memory_check', title: 'Memory', category: 'Memory', status: 'Optimal', details: '57% of 16 GB RAM in use.', is_actionable: false },
         { id: 'uptime', title: 'Time since restart', category: 'System', status: 'Optimal', details: 'Restarted 3 day(s) ago.', is_actionable: false },
         { id: 'pending_reboot', title: 'Pending restart', category: 'Updates', status: 'Optimal', details: 'No restart is pending.', is_actionable: false },
-        { id: 'startup_load', title: 'Startup apps', category: 'Performance', status: 'Warning', details: '14 apps start with Windows. Turning some off in Startup speeds up sign-in.', is_actionable: true },
-        { id: 'recycle_bin', title: 'Recycle Bin', category: 'Storage', status: 'Good', details: '312 items use 2.4 GB. You can empty it from Maintenance.', is_actionable: true },
+        { id: 'startup_load', title: 'Startup apps', category: 'Performance', status: 'Warning', details: '14 apps start with Windows. Turning some off in Performance speeds up sign-in.', is_actionable: true },
+        { id: 'recycle_bin', title: 'Recycle Bin', category: 'Storage', status: 'Good', details: '312 items use 2.4 GB. You can empty it from Health.', is_actionable: true },
       ]);
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.0.0');
+      return r('2.1.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner':
       lastScan = scanResult();
       return r(lastScan);
+    case 'cancel_clean':
+      mockCancel = true;
+      return r(undefined);
+    case 'get_community_info':
+      return r({ bundled_entries: 4068, source: 'https://github.com/MoscaDotTo/Winapp2', license: 'CC BY-SA 4.0' });
+    case 'get_protection_status':
+      await wait(500);
+      return r({ defender_available: true, realtime_protection: true, signature_age_days: 0, quick_scan_age_days: 3, tamper_protection: true, products: [{ name: 'Microsoft Defender Antivirus', enabled: true, up_to_date: true }], verdict: 'protected', summary: 'Microsoft Defender Antivirus is on and up to date.' });
+    case 'run_quick_scan':
+      await wait(2500);
+      return r('Quick scan finished. No threats found.');
+    case 'open_windows_security':
+      return r(undefined);
+    case 'find_clutter':
+      await wait(400);
+      return r({
+        folder: 'C:\\Users\\Alex\\Downloads',
+        total_bytes: 3.9 * GB,
+        items: [
+          { path: 'C:\\Users\\Alex\\Downloads\\Win11_24H2_English_x64.iso', name: 'Win11_24H2_English_x64.iso', size: 2.9 * GB, kind: 'iso', age_days: 64 },
+          { path: 'C:\\Users\\Alex\\Downloads\\SteamSetup.exe', name: 'SteamSetup.exe', size: 312 * MB, kind: 'exe', age_days: 120 },
+          { path: 'C:\\Users\\Alex\\Downloads\\vlc-3.0.21-win64.exe', name: 'vlc-3.0.21-win64.exe', size: 41 * MB, kind: 'exe', age_days: 35 },
+          { path: 'C:\\Users\\Alex\\Downloads\\drivers_566.14.zip', name: 'drivers_566.14.zip', size: 640 * MB, kind: 'zip', age_days: 22 },
+        ],
+      });
+    case 'recycle_clutter':
+      return r({ recycled: (args.paths as string[]).length, freed_bytes: 3.2 * GB, refused: [] });
     case 'execute_cleaner': {
       const ids = (args.ruleIds as string[]) ?? [];
       const cats = lastScan?.categories.filter((c) => ids.includes(c.rule_id)) ?? [];
+      mockCancel = false;
+      for (const c of cats) {
+        for (let step = 1; step <= 4; step++) {
+          if (mockCancel) break;
+          await wait(220);
+          const f = Math.round((c.file_count * step) / 4);
+          progressListeners.forEach((fn) => fn({ rule_id: c.rule_id, files_done: f, bytes_done: Math.round((c.total_size * step) / 4), total_files: c.file_count, total_bytes: c.total_size, finished: step === 4 }));
+        }
+      }
       const files = cats.reduce((a, c) => a + c.file_count, 0);
       const size = cats.reduce((a, c) => a + c.total_size, 0);
       ids.forEach((i) => cleanedRules.add(i));
@@ -189,6 +237,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
         errors: [],
         quarantine_id: args.useQuarantine ? crypto.randomUUID() : null,
         quarantined_items: items,
+        cancelled: mockCancel,
       };
       return r(res);
     }

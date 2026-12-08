@@ -4,23 +4,25 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use nexora_core::cleaner::{CleanResult, CleanerEngine, CleanerRule, CleanerService, ScanSummary};
+use nexora_core::cleaner::{winapp2, CleanProgress, CleanResult, CleanerEngine, CleanerRule, CleanerService, ScanSummary};
+use std::sync::atomic::Ordering;
 use nexora_core::gaming::{BackgroundAppCandidate, DetectedGame, GameProfile, GamingEngine, GamingModeState};
 use nexora_core::monitoring::{ProcessItem, ProcessMonitor, RealtimeMetrics};
 use nexora_core::storage::{
-    AppDatabase, AppSettings, BetaFeedbackRecord, CleanLog, DiskAnalysisResult, DuplicateFinder, DuplicateScanResult, DuplicateService, RecycleResult,
+    AppDatabase, AppSettings, BetaFeedbackRecord, ClutterScan, ClutterService, CleanLog, DiskAnalysisResult, DuplicateFinder, DuplicateScanResult, DuplicateService, RecycleResult,
     QuarantineRecord, SanitizedDiagnosticBundle, ScanLog, StorageAnalyzer,
 };
 use nexora_core::system::{
-    known_folders, updates, AppUpdate, ApplicationManager, KnownFolder, DiagnosticCheckResult, DiagnosticsEngine, InstalledApp, MaintenanceExecutionResult,
+    known_folders, protection, updates, AppUpdate, ProtectionStatus, ApplicationManager, KnownFolder, DiagnosticCheckResult, DiagnosticsEngine, InstalledApp, MaintenanceExecutionResult,
     MaintenanceRoutines, MaintenanceTask, StartupEntry, StartupManager, SystemInfoProvider, SystemOverview,
 };
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 pub type Db = Arc<AppDatabase>;
 pub type Cleaner = Arc<CleanerService>;
 pub type Dupes = Arc<DuplicateService>;
+pub type Clutter = Arc<ClutterService>;
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| format!("Background task failed: {}", e))
@@ -87,8 +89,26 @@ pub fn get_app_version() -> String {
 // ---------------- Cleaner ----------------
 
 #[tauri::command]
-pub async fn get_cleaner_rules() -> Result<Vec<CleanerRule>, String> {
-    blocking(CleanerRule::get_default_rules).await
+pub async fn get_cleaner_rules(db: State<'_, Db>) -> Result<Vec<CleanerRule>, String> {
+    let community = db.get_settings().community_rules;
+    blocking(move || CleanerRule::all_rules(community)).await
+}
+
+#[derive(Serialize)]
+pub struct CommunityInfo {
+    pub bundled_entries: usize,
+    pub source: &'static str,
+    pub license: &'static str,
+}
+
+#[tauri::command]
+pub async fn get_community_info() -> Result<CommunityInfo, String> {
+    blocking(|| CommunityInfo {
+        bundled_entries: winapp2::bundled_entry_count(),
+        source: "https://github.com/MoscaDotTo/Winapp2",
+        license: "CC BY-SA 4.0",
+    })
+    .await
 }
 
 /// Scans built-in rules. `rule_ids = None` scans every rule.
@@ -97,7 +117,7 @@ pub async fn scan_cleaner(rule_ids: Option<Vec<String>>, db: State<'_, Db>, clea
     let db = db.inner().clone();
     let cleaner = cleaner.inner().clone();
     blocking(move || {
-        let mut rules = CleanerRule::get_default_rules();
+        let mut rules = CleanerRule::all_rules(db.get_settings().community_rules);
         if let Some(ids) = rule_ids {
             rules.retain(|r| ids.contains(&r.id));
         }
@@ -115,8 +135,10 @@ pub async fn scan_cleaner(rule_ids: Option<Vec<String>>, db: State<'_, Db>, clea
     .await
 }
 
+/// Cleans and emits `clean-progress` events while it works. Stop with `cancel_clean`.
 #[tauri::command]
 pub async fn execute_cleaner(
+    app: AppHandle,
     scan_id: String,
     rule_ids: Vec<String>,
     file_paths: Option<Vec<String>>,
@@ -128,8 +150,19 @@ pub async fn execute_cleaner(
     let cleaner = cleaner.inner().clone();
     blocking(move || {
         let qroot = db.quarantine_root().to_path_buf();
+        cleaner.cancel.store(false, Ordering::Relaxed);
         let result = cleaner.with_session(&scan_id, |s| {
-            CleanerEngine::clean(s, &rule_ids, &file_paths.unwrap_or_default(), if use_quarantine { Some(qroot.as_path()) } else { None })
+            let mut emit = |p: &CleanProgress| {
+                let _ = app.emit("clean-progress", p);
+            };
+            CleanerEngine::clean_with_progress(
+                s,
+                &rule_ids,
+                &file_paths.unwrap_or_default(),
+                if use_quarantine { Some(qroot.as_path()) } else { None },
+                &mut emit,
+                &cleaner.cancel,
+            )
         })?;
         cleaner.clear();
         db.add_clean_log(CleanLog {
@@ -157,6 +190,52 @@ pub async fn execute_cleaner(
         Ok(result)
     })
     .await?
+}
+
+#[tauri::command]
+pub fn cancel_clean(cleaner: State<'_, Cleaner>) {
+    cleaner.cancel.store(true, Ordering::Relaxed);
+}
+
+// ---------------- Protection ----------------
+
+#[tauri::command]
+pub async fn get_protection_status() -> Result<ProtectionStatus, String> {
+    blocking(protection::status).await
+}
+
+#[tauri::command]
+pub async fn run_quick_scan() -> Result<String, String> {
+    blocking(protection::quick_scan).await?
+}
+
+#[tauri::command]
+pub fn open_windows_security() -> Result<(), String> {
+    protection::open_windows_security()
+}
+
+// ---------------- Clutter ----------------
+
+#[tauri::command]
+pub async fn find_clutter(clutter: State<'_, Clutter>) -> Result<ClutterScan, String> {
+    let clutter = clutter.inner().clone();
+    blocking(move || {
+        let dir = dirs_downloads().ok_or("Your Downloads folder wasn't found")?;
+        let scan = nexora_core::storage::clutter::find_installers(&dir);
+        clutter.remember(&scan);
+        Ok(scan)
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn recycle_clutter(paths: Vec<String>, clutter: State<'_, Clutter>) -> Result<RecycleResult, String> {
+    let clutter = clutter.inner().clone();
+    blocking(move || clutter.recycle(&paths)).await
+}
+
+fn dirs_downloads() -> Option<std::path::PathBuf> {
+    known_folders().into_iter().find(|f| f.id == "downloads").map(|f| std::path::PathBuf::from(f.path))
 }
 
 #[tauri::command]

@@ -2,14 +2,18 @@ import { useState, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Info, Loader2, X } from 'lucide-react';
 import { cx } from '../lib/format';
 import { useApp } from '../lib/app-state';
+import { Emblem, type Module } from './Emblem';
 
-export function PageHeader({ eyebrow, title, children, description }: { eyebrow: string; title: string; description?: string; children?: ReactNode }) {
+export function PageHeader({ eyebrow, title, children, description, module }: { eyebrow: string; title: string; description?: string; children?: ReactNode; module?: Module }) {
   return (
-    <header className="flex items-end justify-between gap-6 pb-6">
-      <div className="min-w-0">
-        <div className="eyebrow mb-2">{eyebrow}</div>
-        <h1 className="font-display text-[26px] leading-tight tracking-[-0.02em] font-semibold">{title}</h1>
-        {description && <p className="mt-2 text-ink-2 max-w-[62ch] leading-relaxed">{description}</p>}
+    <header className="flex items-end justify-between gap-6 pb-7">
+      <div className="min-w-0 flex items-start gap-4">
+        {module && <Emblem module={module} size={52} glow />}
+        <div className="min-w-0">
+          <div className="eyebrow mb-1.5">{eyebrow}</div>
+          <h1 className="font-display text-[30px] leading-[1.05] tracking-[-0.025em] font-semibold">{title}</h1>
+          {description && <p className="mt-2 text-ink-2 max-w-[64ch] leading-relaxed">{description}</p>}
+        </div>
       </div>
       {children && <div className="flex items-center gap-2 shrink-0">{children}</div>}
     </header>
@@ -40,7 +44,7 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
       onClick={() => onChange(!checked)}
       className={cx(
         'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed',
-        checked ? 'bg-indigo border-indigo' : 'bg-sunken hairline',
+        checked ? 'bg-gradient-to-r from-indigo to-magenta border-transparent' : 'bg-black/30 border-white/15',
       )}
     >
       <span className={cx('inline-block size-3.5 rounded-full bg-white shadow transition-transform duration-150', checked ? 'translate-x-[18px]' : 'translate-x-[2px]')} />
@@ -50,7 +54,7 @@ export function Toggle({ checked, onChange, disabled, label }: { checked: boolea
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: Array<{ id: T; label: string; count?: number }> }) {
   return (
-    <div role="tablist" className="inline-flex items-center gap-1 p-1 rounded-lg bg-sunken border hairline">
+    <div role="tablist" className="inline-flex items-center gap-1 p-1 rounded-full bg-black/25 border border-white/10">
       {items.map((it) => (
         <button
           key={it.id}
@@ -58,8 +62,8 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
           aria-selected={value === it.id}
           onClick={() => onChange(it.id)}
           className={cx(
-            'h-7 px-3 rounded text-[13px] font-medium transition-colors',
-            value === it.id ? 'bg-raised text-ink shadow-sm border hairline' : 'text-ink-2 hover:text-ink',
+            'h-7 px-3.5 rounded-full text-[13px] font-medium transition-colors',
+            value === it.id ? 'bg-white/15 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]' : 'text-ink-2 hover:text-white',
           )}
         >
           {it.label}
@@ -92,7 +96,7 @@ export function Dot({ tone }: { tone: 'ok' | 'warn' | 'bad' | 'muted' | 'game' }
 export function Meter({ value, tone = 'indigo', className }: { value: number; tone?: 'indigo' | 'mint' | 'warn' | 'bad' | 'magenta'; className?: string }) {
   const c = { indigo: 'bg-indigo', mint: 'bg-mint', warn: 'bg-warn', bad: 'bg-bad', magenta: 'bg-magenta' }[tone];
   return (
-    <div className={cx('h-1.5 rounded-full bg-sunken overflow-hidden', className)} role="meter" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={cx('h-1.5 rounded-full bg-white/10 overflow-hidden', className)} role="meter" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
       <div className={cx('h-full rounded-full transition-[width] duration-500', c)} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
     </div>
   );
@@ -106,7 +110,7 @@ export function Ring({ value, size = 120, stroke = 8, tone = 'mint', children }:
   return (
     <div className="relative grid place-items-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90" aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-sunken" />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} stroke="rgb(255 255 255 / 0.12)" />
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -127,7 +131,7 @@ export function Ring({ value, size = 120, stroke = 8, tone = 'mint', children }:
 export function Empty({ icon, title, body, action }: { icon: ReactNode; title: string; body: string; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center text-center py-14 px-6">
-      <div className="size-10 grid place-items-center rounded-lg border hairline text-ink-2 mb-4">{icon}</div>
+      <div className="size-12 grid place-items-center rounded-2xl bg-white/10 border border-white/15 text-ink mb-4">{icon}</div>
       <div className="font-medium">{title}</div>
       <p className="text-ink-2 mt-1 max-w-[44ch]">{body}</p>
       {action && <div className="mt-5">{action}</div>}
@@ -153,6 +157,7 @@ export function ConfirmButton({ onConfirm, children, confirmLabel, className, di
       type="button"
       disabled={disabled}
       className={cx(className ?? 'btn-danger btn-sm', armed && '!bg-bad !text-white !border-bad')}
+      aria-live="polite"
       onClick={() => {
         if (armed) {
           setArmed(false);
@@ -174,7 +179,7 @@ export function Toasts() {
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 w-[360px]" role="status" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} className="panel flex items-start gap-3 p-3 pr-2 shadow-2xl shadow-black/30 animate-fade-up">
+        <div key={t.id} className="panel !rounded-2xl !bg-[#2a1560]/90 flex items-start gap-3 p-3.5 pr-2 animate-fade-up">
           {t.kind === 'ok' ? <CheckCircle2 className="size-4 text-ok mt-0.5 shrink-0" /> : t.kind === 'error' ? <AlertTriangle className="size-4 text-bad mt-0.5 shrink-0" /> : <Info className="size-4 text-indigo mt-0.5 shrink-0" />}
           <p className="text-[13px] leading-snug flex-1" data-selectable>
             {t.text}

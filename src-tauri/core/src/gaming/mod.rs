@@ -188,6 +188,8 @@ struct Inner {
     profiles_path: PathBuf,
     auto_mode: AtomicBool,
     stop: AtomicBool,
+    /// Active power plan name, refreshed at most every 10 s (powercfg is a process spawn).
+    power_name: Mutex<(Option<std::time::Instant>, String)>,
 }
 
 /// Thread-safe Game Mode controller, managed as application state.
@@ -393,6 +395,7 @@ impl GamingEngine {
                 profiles_path,
                 auto_mode: AtomicBool::new(false),
                 stop: AtomicBool::new(false),
+                power_name: Mutex::new((None, String::new())),
             }),
         };
 
@@ -426,14 +429,25 @@ impl GamingEngine {
         let _ = fs::remove_file(self.inner.journal_path.with_extension("bak"));
     }
 
+    fn power_scheme_name(&self, force: bool) -> String {
+        let mut cache = self.inner.power_name.lock().unwrap_or_else(|p| p.into_inner());
+        let stale = cache.0.map(|t| t.elapsed() > Duration::from_secs(10)).unwrap_or(true);
+        if force || stale {
+            cache.1 = power::active_scheme().map(|s| s.name).unwrap_or_else(|| "Unknown".into());
+            cache.0 = Some(std::time::Instant::now());
+        }
+        cache.1.clone()
+    }
+
     pub fn get_state(&self) -> GamingModeState {
+        let power_name = self.power_scheme_name(false);
         let mut rt = self.rt();
         if let Some(start) = rt.state.session_start.clone() {
             if let Ok(t) = chrono::DateTime::parse_from_rfc3339(&start) {
                 rt.state.session_duration_seconds = (Local::now().timestamp() - t.timestamp()).max(0) as u64;
             }
         }
-        rt.state.current_power_scheme_name = power::active_scheme().map(|s| s.name).unwrap_or_else(|| "Unknown".into());
+        rt.state.current_power_scheme_name = power_name;
         rt.state.auto_game_mode = self.inner.auto_mode.load(Ordering::Relaxed);
         rt.state.clone()
     }
@@ -704,7 +718,11 @@ impl GamingEngine {
             log(st, &k, m);
         }
         log(st, "Session", format!("Game Mode on ({} preset)", preset.label()));
-        Ok(st.clone())
+        let out = st.clone();
+        drop(rt);
+        let mut out = out;
+        out.current_power_scheme_name = self.power_scheme_name(true);
+        Ok(out)
     }
 
     /// Undoes everything in the journal. Returns a short summary.
@@ -772,7 +790,10 @@ impl GamingEngine {
         if was_on {
             log(st, "Session", format!("Game Mode off ({}). Restored: {}", reason, summary));
         }
-        Ok(st.clone())
+        let mut out = st.clone();
+        drop(rt);
+        out.current_power_scheme_name = self.power_scheme_name(true);
+        Ok(out)
     }
 
     pub fn set_auto_mode(&self, on: bool) {

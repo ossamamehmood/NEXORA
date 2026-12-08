@@ -358,6 +358,27 @@ mod tests {
     }
 
     #[test]
+    fn own_process_is_listed_as_same_user() {
+        let me = std::process::id();
+        let facts = TelemetryEngine::process_facts();
+        let own = facts.iter().find(|f| f.pid == me).expect("own process must be listed");
+        assert!(own.start_time > 0);
+        #[cfg(windows)]
+        assert!(own.same_user, "user ids must be available on Windows, or Game Mode would silently do nothing");
+    }
+
+    #[test]
+    fn refuses_to_end_itself_or_on_name_mismatch() {
+        assert!(ProcessMonitor::terminate_process(std::process::id(), None).is_err());
+        assert!(ProcessMonitor::terminate_process(4, None).is_err());
+        let facts = TelemetryEngine::process_facts();
+        if let Some(other) = facts.iter().find(|f| f.pid != std::process::id() && f.pid > 4) {
+            let r = ProcessMonitor::terminate_process(other.pid, Some("definitely-not-this-name.exe"));
+            assert!(r.is_err(), "a name mismatch must never end a process");
+        }
+    }
+
+    #[test]
     fn test_critical_process_protection() {
         assert!(ProcessMonitor::is_critical_process("explorer.exe"));
         assert!(ProcessMonitor::is_critical_process("svchost.exe"));

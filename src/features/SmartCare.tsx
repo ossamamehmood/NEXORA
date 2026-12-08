@@ -1,14 +1,16 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { Check, ChevronRight, Loader2, RotateCcw, ShieldAlert } from 'lucide-react';
-import { api, onCleanProgress } from '../services/api';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, ChevronRight, Clock, Loader2, RotateCcw, ShieldAlert } from 'lucide-react';
+import { api, onCleanProgress, onScanProgress } from '../services/api';
 import { useApp } from '../lib/app-state';
 import { bytes, count, cx } from '../lib/format';
+import { about, etaLeft, remainingFromFraction, remainingFromRate } from '../lib/eta';
 import { Emblem, MODULES, type Module } from '../components/Emblem';
 import { Orb } from '../components/Orb';
-import type { AppUpdate, CleanProgress, ClutterScan, ProtectionStatus, ScanSummary } from '../types';
+import type { AppUpdate, CleanProgress, ClutterScan, DiagnosticCheckResult, ProtectionStatus, RecycleBinInfo, ScanProgress, ScanSummary } from '../types';
 
+type Mode = 'smart' | 'full';
 type Phase = 'idle' | 'scanning' | 'results' | 'running' | 'done';
-type TaskId = 'cleanup' | 'protection' | 'performance' | 'apps' | 'clutter';
+type TaskId = 'cleanup' | 'recycle' | 'performance' | 'protection' | 'apps' | 'repair' | 'clutter';
 type TaskState = 'waiting' | 'running' | 'done' | 'skipped' | 'error';
 
 interface Found {
@@ -17,48 +19,130 @@ interface Found {
   updates?: AppUpdate[];
   updatesError?: string;
   clutter?: ClutterScan;
+  recycle?: RecycleBinInfo | null;
+  checks?: DiagnosticCheckResult[];
+  startupApps?: number;
 }
 
 const PERF_TASKS = ['trim_ram', 'flush_dns'];
+/** Full scan's optional Windows repair: component store cleanup, then system file repair. */
+const REPAIR_TASKS = ['clean_component_store', 'repair_system_files'];
+const RUN_ORDER: TaskId[] = ['cleanup', 'recycle', 'performance', 'protection', 'apps', 'repair'];
+
+/** Seconds each read-only check usually takes, for the scan estimate. */
+const CHECK_SECONDS: Record<string, number> = { protection: 3, apps: 15, clutter: 3, health: 4, recycle: 1, startup: 2 };
+
+/** Starting estimates for each task before it reports its own progress. */
+function taskEstimate(t: TaskId, f: Found, cleanupFiles: number): number {
+  switch (t) {
+    case 'cleanup':
+      return 2 + cleanupFiles / 1500;
+    case 'recycle':
+      return 5;
+    case 'performance':
+      return 4;
+    case 'protection':
+      return (f.protection?.last_quick_scan_minutes ?? 5) * 60;
+    case 'apps':
+      return Math.max(1, f.updates?.length ?? 0) * 60;
+    case 'repair':
+      return 30 * 60;
+    default:
+      return 0;
+  }
+}
 
 export function SmartCareView() {
   const { go, toast, settings } = useApp();
+  const [mode, setMode] = useState<Mode>('smart');
   const [phase, setPhase] = useState<Phase>('idle');
   const [found, setFound] = useState<Found>({});
-  const [checked, setChecked] = useState<Record<TaskId, boolean>>({ cleanup: true, protection: false, performance: true, apps: false, clutter: false });
+  const [checked, setChecked] = useState<Record<TaskId, boolean>>({ cleanup: true, recycle: false, performance: true, protection: false, apps: false, repair: false, clutter: false });
   const [state, setState] = useState<Partial<Record<TaskId, TaskState>>>({});
+  const [pending, setPending] = useState<Set<string>>(new Set());
+  const [scanProg, setScanProg] = useState<ScanProgress | null>(null);
   const [progress, setProgress] = useState<Record<string, CleanProgress>>({});
   const [summary, setSummary] = useState<{ freed: number; files: number; tasks: number; updated: number; notes: string[] } | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const started = useRef(0);
+  const taskStarted = useRef(0);
+  const prevScanMs = useRef<number | undefined>(undefined);
   const stopped = useRef(false);
 
-  const cleanupBytes = (found.scan?.categories ?? []).filter((c) => c.enabled_by_default).reduce((a, c) => a + c.total_size, 0);
+  // A one-second clock drives the time estimates, only while something runs.
+  useEffect(() => {
+    if (phase !== 'scanning' && phase !== 'running') return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [phase]);
+
+  useEffect(() => {
+    api.scanHistory().then((h) => (prevScanMs.current = h[0]?.duration_ms)).catch(() => undefined);
+  }, []);
+
+  const quarantine = settings?.quarantine_enabled ?? true;
   const cleanupRules = (found.scan?.categories ?? []).filter((c) => c.enabled_by_default && c.file_count > 0);
+  const cleanupBytes = cleanupRules.reduce((a, c) => a + c.total_size, 0);
+  const cleanupFiles = cleanupRules.reduce((a, c) => a + c.file_count, 0);
+  const full = mode === 'full';
+  const inMode = (t: TaskId) => full || (t !== 'recycle' && t !== 'repair');
 
   const scan = async () => {
-    setPhase('scanning');
+    const checks = full ? ['cleanup', 'protection', 'apps', 'clutter', 'health', 'recycle', 'startup'] : ['cleanup', 'protection', 'apps', 'clutter'];
+    started.current = Date.now();
+    setNow(Date.now());
+    setPending(new Set(checks));
+    setScanProg(null);
     setFound({});
-    setState({ cleanup: 'running', protection: 'running', performance: 'done', apps: 'running', clutter: 'running' });
-    const mark = (id: TaskId, s: TaskState) => setState((x) => ({ ...x, [id]: s }));
-    await Promise.all([
-      api.scan().then((s) => setFound((f) => ({ ...f, scan: s }))).catch((e) => toast(e.message, 'error')).finally(() => mark('cleanup', 'done')),
-      api.protection().then((p) => {
-        setFound((f) => ({ ...f, protection: p }));
-        setChecked((c) => ({ ...c, protection: (p.quick_scan_age_days ?? 99) > 7 && p.defender_available }));
-      }).catch(() => undefined).finally(() => mark('protection', 'done')),
-      api.updates().then((u) => setFound((f) => ({ ...f, updates: u }))).catch((e) => setFound((f) => ({ ...f, updatesError: e.message }))).finally(() => mark('apps', 'done')),
-      api.clutter().then((c) => setFound((f) => ({ ...f, clutter: c }))).catch(() => undefined).finally(() => mark('clutter', 'done')),
-    ]);
+    setSummary(null);
     setState({});
+    setPhase('scanning');
+    const done = (k: string) =>
+      setPending((p) => {
+        const n = new Set(p);
+        n.delete(k);
+        return n;
+      });
+    const unlisten = await onScanProgress(setScanProg);
+    const jobs: Promise<unknown>[] = [
+      api.scan().then((s) => setFound((f) => ({ ...f, scan: s }))).catch((e) => toast(e.message, 'error')).finally(() => done('cleanup')),
+      api
+        .protection()
+        .then((p) => {
+          setFound((f) => ({ ...f, protection: p }));
+          // Full scan includes a virus scan by default; Smart scan suggests one after a week.
+          setChecked((c) => ({ ...c, protection: p.defender_available && (full || (p.quick_scan_age_days ?? 99) > 7) }));
+        })
+        .catch(() => undefined)
+        .finally(() => done('protection')),
+      api.updates().then((u) => setFound((f) => ({ ...f, updates: u }))).catch((e) => setFound((f) => ({ ...f, updatesError: e.message }))).finally(() => done('apps')),
+      api.clutter().then((c) => setFound((f) => ({ ...f, clutter: c }))).catch(() => undefined).finally(() => done('clutter')),
+    ];
+    if (full) {
+      jobs.push(
+        api.diagnostics().then((c) => setFound((f) => ({ ...f, checks: c }))).catch(() => undefined).finally(() => done('health')),
+        api.recycleBin().then((r) => setFound((f) => ({ ...f, recycle: r }))).catch(() => undefined).finally(() => done('recycle')),
+        api
+          .startup()
+          .then((s) => setFound((f) => ({ ...f, startupApps: s.filter((e) => e.enabled && !e.is_protected).length })))
+          .catch(() => undefined)
+          .finally(() => done('startup')),
+      );
+    }
+    await Promise.all(jobs);
+    unlisten();
+    setChecked((c) => ({ ...c, recycle: false, repair: false }));
     setPhase('results');
   };
 
   const run = async () => {
     stopped.current = false;
+    started.current = Date.now();
+    setNow(Date.now());
     setPhase('running');
     setProgress({});
-    const order: TaskId[] = ['cleanup', 'performance', 'protection', 'apps'];
-    const plan = Object.fromEntries(order.map((t) => [t, checked[t] ? 'waiting' : 'skipped'])) as Record<TaskId, TaskState>;
-    setState(plan);
+    const order = RUN_ORDER.filter(inMode);
+    setState(Object.fromEntries(order.map((t) => [t, checked[t] ? 'waiting' : 'skipped'])) as Record<TaskId, TaskState>);
     const result = { freed: 0, files: 0, tasks: 0, updated: 0, notes: [] as string[] };
     const unlisten = await onCleanProgress((p) => setProgress((x) => ({ ...x, [p.rule_id]: p })));
     try {
@@ -68,14 +152,21 @@ export function SmartCareView() {
           setState((s) => ({ ...s, [t]: 'skipped' }));
           continue;
         }
+        taskStarted.current = Date.now();
         setState((s) => ({ ...s, [t]: 'running' }));
         try {
           if (t === 'cleanup' && found.scan && cleanupRules.length) {
-            const r = await api.clean(found.scan.scan_id, cleanupRules.map((c) => c.rule_id), settings?.quarantine_enabled ?? true);
+            const r = await api.clean(found.scan.scan_id, cleanupRules.map((c) => c.rule_id), quarantine);
             result.freed += r.cleaned_bytes;
             result.files += r.cleaned_files;
             if (r.skipped_files) result.notes.push(`${count(r.skipped_files, 'file')} in use were left alone.`);
-            if (r.cancelled) result.notes.push('Cleaning stopped early. Everything already cleaned stays in quarantine.');
+            if (r.cancelled) result.notes.push('Cleaning stopped early. Everything already cleaned stays restorable.');
+          } else if (t === 'recycle') {
+            const r = await api.runTask('empty_recycle_bin');
+            if (r.success) {
+              result.freed += found.recycle?.bytes ?? 0;
+              result.tasks += 1;
+            } else result.notes.push(r.message);
           } else if (t === 'performance') {
             for (const id of PERF_TASKS) {
               if (stopped.current) break;
@@ -93,6 +184,16 @@ export function SmartCareView() {
                 result.updated += 1;
               } catch (e) {
                 result.notes.push(`${u.name}: ${(e as Error).message}`);
+              }
+            }
+          } else if (t === 'repair') {
+            for (const id of REPAIR_TASKS) {
+              if (stopped.current) break;
+              const r = await api.runTask(id);
+              if (r.success) result.tasks += 1;
+              else {
+                result.notes.push(r.message);
+                if (/administrator/i.test(r.message)) break;
               }
             }
           }
@@ -114,132 +215,300 @@ export function SmartCareView() {
     api.cancelClean().catch(() => undefined);
   };
 
-  // Overall progress for the orb ring.
+  // ---- Time estimates ----
+  const scanEta = (() => {
+    if (phase !== 'scanning') return '';
+    const elapsed = now - started.current;
+    let left = 0;
+    for (const k of pending) {
+      if (k === 'cleanup') {
+        const f = scanProg ? scanProg.rules_done / Math.max(1, scanProg.rules_total) : 0;
+        left = Math.max(left, remainingFromFraction(elapsed, f, prevScanMs.current));
+      } else {
+        left = Math.max(left, Math.max(1, (CHECK_SECONDS[k] ?? 3) - elapsed / 1000));
+      }
+    }
+    return etaLeft(left);
+  })();
+
+  const runEta = (() => {
+    if (phase !== 'running') return '';
+    let left = 0;
+    for (const t of RUN_ORDER) {
+      const s = state[t];
+      if (s === 'waiting') left += taskEstimate(t, found, cleanupFiles);
+      if (s === 'running') {
+        const inTask = now - taskStarted.current;
+        if (t === 'cleanup') {
+          const done = Object.values(progress).reduce((a, p) => a + p.files_done, 0);
+          left += remainingFromRate(done, cleanupFiles, inTask, 1500);
+        } else {
+          left += Math.max(3, taskEstimate(t, found, cleanupFiles) - inTask / 1000);
+        }
+      }
+    }
+    return etaLeft(left);
+  })();
+
+  // Estimate shown under the Run button before anything starts.
+  const plannedSeconds = RUN_ORDER.filter((t) => checked[t] && inMode(t)).reduce((a, t) => a + taskEstimate(t, found, cleanupFiles), 0);
+  const canRun = RUN_ORDER.some((t) => checked[t] && inMode(t));
+
   const steps = (Object.values(state) as TaskState[]).filter((s) => s !== 'skipped');
   const overall = steps.length ? steps.filter((s) => s === 'done' || s === 'error').length / steps.length : 0;
+  const scanFraction = phase === 'scanning' ? 1 - pending.size / (full ? 7 : 4) : 0;
+  const warnings = found.checks?.filter((c) => c.status === 'Warning') ?? [];
 
+  if (phase === 'idle') return <Welcome mode={mode} setMode={setMode} onScan={scan} />;
+
+  const showRunning = phase === 'running' || phase === 'done';
   return (
     <div className="h-full flex flex-col">
-      {phase === 'idle' && <Welcome onScan={scan} />}
+      <div className="text-center mt-1 mb-6">
+        <div className="eyebrow">{full ? 'Full scan' : 'Smart scan'}</div>
+        <h1 className="font-display text-[28px] font-semibold tracking-[-0.02em] mt-1.5">
+          {phase === 'scanning' && (full ? 'Looking through your whole PC…' : 'Looking around your PC…')}
+          {phase === 'results' && 'Your tasks are ready. Here’s what we found:'}
+          {phase === 'running' && 'Taking care of your PC…'}
+          {phase === 'done' && (summary && summary.freed > 0 ? `All done. ${bytes(summary.freed)} freed.` : 'All done.')}
+        </h1>
+      </div>
 
-      {phase !== 'idle' && (
-        <div className="flex-1 flex flex-col animate-fade-up">
-          <h1 className="font-display text-[28px] text-center font-semibold tracking-[-0.02em] mt-2 mb-7">
-            {phase === 'scanning' && 'Looking around your PC…'}
-            {phase === 'results' && 'Your tasks are ready. Here’s what we found:'}
-            {phase === 'running' && 'Taking care of your PC…'}
-            {phase === 'done' && (summary && summary.freed > 0 ? `All done. ${bytes(summary.freed)} freed.` : 'All done.')}
-          </h1>
-
-          {phase === 'running' || phase === 'done' ? (
-            <div className="grid grid-cols-[1.6fr_1fr_1fr] grid-rows-[1fr_1fr] gap-4 flex-1 min-h-[420px]">
-              <div className="row-span-2">
-                <Tile module="clean" title="Cleanup" big>
-                  {checked.cleanup ? (
-                    <ul className="space-y-3 mt-2">
-                      {cleanupRules.slice(0, 7).map((c) => {
-                        const p = progress[c.rule_id];
-                        const fin = p?.finished || (phase === 'done' && state.cleanup === 'done');
-                        return (
-                          <li key={c.rule_id} className="flex items-center gap-3 text-[14px]">
-                            <span className="flex-1 truncate">{c.name}</span>
-                            <span className="num text-ink-2">{bytes(p ? p.bytes_done : c.total_size)}</span>
-                            {fin ? <Check className="size-4 text-ok" /> : p ? <Loader2 className="size-4 animate-spin text-ink-2" /> : <span className="size-4 rounded-full border border-fg/25" />}
-                          </li>
-                        );
-                      })}
-                      {cleanupRules.length > 7 && <li className="text-ink-3 text-xs">and {cleanupRules.length - 7} more</li>}
-                    </ul>
-                  ) : (
-                    <Waiting state="skipped" />
-                  )}
-                  {phase === 'done' && summary && (
-                    <p className="text-ink-2 text-[13px] mt-4">
-                      {count(summary.files, 'file')} cleaned{(settings?.quarantine_enabled ?? true) ? `, kept restorable for ${settings?.keep_quarantine_days ?? 14} days` : ''}.
-                    </p>
-                  )}
-                </Tile>
-              </div>
-              <Tile module="protect" title="Protection"><Waiting state={state.protection} label={found.protection?.verdict === 'protected' ? 'Protected' : 'Checked'} /></Tile>
-              <Tile module="perf" title="Performance"><Waiting state={state.performance} label={`${PERF_TASKS.length} tasks`} /></Tile>
-              <Tile module="apps" title="Applications"><Waiting state={state.apps} label={summary?.updated ? `${summary.updated} updated` : `${found.updates?.length ?? 0} updates`} /></Tile>
-              <Tile module="clutter" title="My Clutter"><Waiting state="skipped" label="Review when you like" /></Tile>
-            </div>
-          ) : (
-            <div className="grid grid-cols-6 gap-4 flex-1 min-h-[420px]">
-              <div className="col-span-2">
-                <ResultTile module="clean" title="Cleanup" checked={checked.cleanup} onCheck={(v) => setChecked((c) => ({ ...c, cleanup: v }))} loading={!found.scan} value={found.scan ? bytes(cleanupBytes) : ''} sub={(settings?.quarantine_enabled ?? true) ? 'of junk to clean, restorable for ' + (settings?.keep_quarantine_days ?? 14) + ' days' : 'of junk to remove for good. Restorable copies are off in Settings.'} onReview={() => go('cleaner')} />
-              </div>
-              <div className="col-span-2">
-                <ResultTile
-                  module="protect"
-                  title="Protection"
-                  checked={checked.protection}
-                  onCheck={found.protection?.defender_available ? (v) => setChecked((c) => ({ ...c, protection: v })) : undefined}
-                  loading={!found.protection}
-                  value={found.protection ? (found.protection.verdict === 'protected' ? 'Protected' : found.protection.verdict === 'attention' ? 'Check this' : 'Unknown') : ''}
-                  sub={found.protection ? (checked.protection ? 'quick scan with Microsoft Defender' : found.protection.summary) : ''}
-                  onReview={() => go('protection')}
-                  alert={found.protection?.verdict === 'attention'}
-                />
-              </div>
-              <div className="col-span-2">
-                <ResultTile module="perf" title="Performance" checked={checked.performance} onCheck={(v) => setChecked((c) => ({ ...c, performance: v }))} loading={false} value={`${PERF_TASKS.length} tasks`} sub="free idle memory, refresh DNS" onReview={() => go('performance')} />
-              </div>
-              <div className="col-span-3">
-                <ResultTile
-                  module="apps"
-                  title="Applications"
-                  checked={checked.apps}
-                  onCheck={found.updates?.length ? (v) => setChecked((c) => ({ ...c, apps: v })) : undefined}
-                  loading={!found.updates && !found.updatesError}
-                  value={found.updatesError ? 'Unavailable' : `${found.updates?.length ?? 0} updates`}
-                  sub={found.updatesError ? 'winget is not installed' : checked.apps ? 'will install now. Save your work in those apps first.' : 'to install. Off by default, since updating can close apps.'}
-                  onReview={() => go('apps')}
-                />
-              </div>
-              <div className="col-span-3">
-                <ResultTile module="clutter" title="My Clutter" loading={!found.clutter} value={found.clutter ? (found.clutter.items.length ? bytes(found.clutter.total_bytes) : 'Tidy') : ''} sub={found.clutter?.items.length ? `in ${count(found.clutter.items.length, 'old installer')}. You decide what goes.` : 'No old installers in Downloads'} onReview={() => go('clutter')} />
-              </div>
-            </div>
-          )}
-
-          {phase === 'done' && summary && summary.notes.length > 0 && (
-            <div className="mt-4 panel !rounded-2xl px-4 py-3 text-[13px] text-ink-2 space-y-1">
-              {summary.notes.slice(0, 4).map((n, i) => (
-                <p key={i} className="flex gap-2"><ShieldAlert className="size-3.5 mt-0.5 shrink-0 text-ink-3" />{n}</p>
-              ))}
-            </div>
-          )}
-
-          <div className="flex justify-center items-center gap-6 mt-4">
-            {phase === 'scanning' && <Orb label="Scanning" busy disabled />}
-            {phase === 'results' && <Orb label="Run" onClick={run} disabled={!Object.entries(checked).some(([k, v]) => v && k !== 'clutter')} />}
-            {phase === 'running' && <Orb label="Stop" onClick={stop} progress={overall} />}
-            {phase === 'done' && (
-              <>
-                <button className="btn-ghost" onClick={scan}><RotateCcw className="size-4" /> Scan again</button>
-                <button className="btn-ghost" onClick={() => go('history')}>See report</button>
-              </>
-            )}
+      {showRunning ? (
+        <div className="grid grid-cols-3 gap-4 flex-1 min-h-[420px] auto-rows-fr">
+          <div className="row-span-2">
+            <Tile module="clean" title="Cleanup" big>
+              {checked.cleanup ? (
+                <ul className="space-y-3 mt-2">
+                  {cleanupRules.slice(0, 7).map((c) => {
+                    const p = progress[c.rule_id];
+                    const fin = p?.finished || (phase === 'done' && state.cleanup === 'done');
+                    return (
+                      <li key={c.rule_id} className="flex items-center gap-3 text-[14px]">
+                        <span className="flex-1 truncate">{c.name}</span>
+                        <span className="num text-ink-2">{bytes(p ? p.bytes_done : c.total_size)}</span>
+                        {fin ? <Check className="size-4 text-ok" /> : p ? <Loader2 className="size-4 animate-spin text-ink-2" /> : <span className="size-4 rounded-full border border-fg/25" />}
+                      </li>
+                    );
+                  })}
+                  {cleanupRules.length > 7 && <li className="text-ink-3 text-xs">and {cleanupRules.length - 7} more</li>}
+                </ul>
+              ) : (
+                <Waiting state="skipped" />
+              )}
+              {phase === 'done' && summary && (
+                <p className="text-ink-2 text-[13px] mt-4">
+                  {count(summary.files, 'file')} cleaned{quarantine ? `, kept restorable for ${settings?.keep_quarantine_days ?? 14} days` : ''}.
+                </p>
+              )}
+            </Tile>
           </div>
+          <Tile module="protect" title="Protection">
+            <Waiting state={state.protection} label={checked.protection ? 'Virus scan' : found.protection?.verdict === 'protected' ? 'Protected' : 'Checked'} />
+          </Tile>
+          <Tile module="perf" title="Performance">
+            <Waiting state={state.performance} label={`${PERF_TASKS.length} tasks`} />
+          </Tile>
+          <Tile module="apps" title="Applications">
+            <Waiting state={state.apps} label={summary?.updated ? `${summary.updated} updated` : `${found.updates?.length ?? 0} updates`} />
+          </Tile>
+          {full ? (
+            <Tile module="health" title="Windows">
+              <Waiting state={checked.repair ? state.repair : state.recycle ?? 'skipped'} label={checked.repair ? 'Repair' : checked.recycle ? 'Recycle Bin' : 'Checked'} />
+            </Tile>
+          ) : (
+            <Tile module="clutter" title="My Clutter">
+              <Waiting state="skipped" label="Review when you like" />
+            </Tile>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-6 gap-4 flex-1 min-h-[420px] auto-rows-fr">
+          <div className="col-span-2">
+            <ResultTile
+              module="clean"
+              title="Cleanup"
+              checked={checked.cleanup}
+              onCheck={(v) => setChecked((c) => ({ ...c, cleanup: v }))}
+              loading={!found.scan}
+              value={found.scan ? bytes(cleanupBytes) : ''}
+              sub={quarantine ? `of junk in ${count(cleanupFiles, 'file')}, restorable for ${settings?.keep_quarantine_days ?? 14} days` : 'of junk to remove for good. Restorable copies are off in Settings.'}
+              onReview={() => go('cleaner')}
+            />
+          </div>
+          <div className="col-span-2">
+            <ResultTile
+              module="protect"
+              title="Protection"
+              checked={checked.protection}
+              onCheck={found.protection?.defender_available ? (v) => setChecked((c) => ({ ...c, protection: v })) : undefined}
+              loading={!found.protection}
+              value={found.protection ? (found.protection.verdict === 'protected' ? 'Protected' : found.protection.verdict === 'attention' ? 'Check this' : 'Unknown') : ''}
+              sub={found.protection ? (checked.protection ? `Virus scan with Microsoft Defender, ${about((found.protection.last_quick_scan_minutes ?? 5) * 60)}` : found.protection.summary) : ''}
+              onReview={() => go('protection')}
+              alert={found.protection?.verdict === 'attention'}
+            />
+          </div>
+          <div className="col-span-2">
+            <ResultTile
+              module="perf"
+              title="Performance"
+              checked={checked.performance}
+              onCheck={(v) => setChecked((c) => ({ ...c, performance: v }))}
+              loading={full && pending.has('startup')}
+              value={`${PERF_TASKS.length} tasks`}
+              sub={full && found.startupApps ? `free idle memory, refresh DNS. ${count(found.startupApps, 'startup app')} to review.` : 'free idle memory, refresh DNS'}
+              onReview={() => go('performance')}
+            />
+          </div>
+          <div className={full ? 'col-span-2' : 'col-span-3'}>
+            <ResultTile
+              module="apps"
+              title="Applications"
+              checked={checked.apps}
+              onCheck={found.updates?.length ? (v) => setChecked((c) => ({ ...c, apps: v })) : undefined}
+              loading={!found.updates && !found.updatesError}
+              value={found.updatesError ? 'Unavailable' : `${found.updates?.length ?? 0} updates`}
+              sub={found.updatesError ? 'winget is not installed' : checked.apps ? `will install now, ${about(taskEstimate('apps', found, 0))}. Save your work in those apps first.` : 'to install. Off by default, since updating can close apps.'}
+              onReview={() => go('apps')}
+            />
+          </div>
+          {full && (
+            <div className="col-span-2">
+              <ResultTile
+                module="history"
+                title="Recycle Bin"
+                checked={checked.recycle}
+                onCheck={found.recycle?.items ? (v) => setChecked((c) => ({ ...c, recycle: v })) : undefined}
+                loading={pending.has('recycle')}
+                value={found.recycle?.items ? bytes(found.recycle.bytes) : 'Empty'}
+                sub={found.recycle?.items ? `in ${count(found.recycle.items, 'item')} you already deleted. Emptying it is permanent.` : 'Nothing to empty'}
+                onReview={() => go('health')}
+              />
+            </div>
+          )}
+          <div className={full ? 'col-span-2' : 'col-span-3'}>
+            <ResultTile
+              module="clutter"
+              title="My Clutter"
+              loading={!found.clutter}
+              value={found.clutter ? (found.clutter.items.length ? bytes(found.clutter.total_bytes) : 'Tidy') : ''}
+              sub={found.clutter?.items.length ? `in ${count(found.clutter.items.length, 'old installer')}. You decide what goes.` : 'No old installers in Downloads'}
+              onReview={() => go('clutter')}
+            />
+          </div>
+          {full && (
+            <div className="col-span-6">
+              <ResultTile
+                module="health"
+                title="Windows health"
+                wide
+                checked={checked.repair}
+                onCheck={(v) => setChecked((c) => ({ ...c, repair: v }))}
+                loading={!found.checks}
+                value={found.checks ? (warnings.length ? `${count(warnings.length, 'thing')} to look at` : 'Healthy') : ''}
+                sub={
+                  checked.repair
+                    ? 'Will clean up old Windows components and repair damaged system files. Needs administrator, about 20 to 40 min. You can keep working.'
+                    : found.checks
+                      ? `${found.checks.length - warnings.length} of ${found.checks.length} checks passed.${warnings[0] ? ` Needs a look: ${warnings[0].title}.` : ''} Tick to also repair Windows files (about 20 to 40 min, needs administrator).`
+                      : ''
+                }
+                onReview={() => go('health')}
+              />
+            </div>
+          )}
         </div>
       )}
 
+      {phase === 'done' && summary && summary.notes.length > 0 && (
+        <div className="mt-4 panel !rounded-2xl px-4 py-3 text-[13px] text-ink-2 space-y-1">
+          {summary.notes.slice(0, 5).map((n, i) => (
+            <p key={i} className="flex gap-2">
+              <ShieldAlert className="size-3.5 mt-0.5 shrink-0 text-ink-3" />
+              {n}
+            </p>
+          ))}
+        </div>
+      )}
+
+      <div className="flex flex-col items-center gap-2 mt-5">
+        {phase === 'done' ? (
+          <div className="flex gap-3">
+            <button className="btn-ghost" onClick={scan}>
+              <RotateCcw className="size-4" /> Scan again
+            </button>
+            <button className="btn-ghost" onClick={() => go('history')}>
+              See report
+            </button>
+            <button className="btn-ghost" onClick={() => setPhase('idle')}>
+              Choose scan type
+            </button>
+          </div>
+        ) : (
+          // One orb for scanning, results and running, so it never remounts or flashes.
+          <Orb
+            label={phase === 'scanning' ? 'Scanning' : phase === 'running' ? 'Stop' : 'Run'}
+            busy={phase === 'scanning'}
+            progress={phase === 'running' ? overall : phase === 'scanning' ? scanFraction : undefined}
+            disabled={phase === 'scanning' || (phase === 'results' && !canRun)}
+            onClick={phase === 'running' ? stop : phase === 'results' ? run : undefined}
+          />
+        )}
+        <div className="h-5 text-[13px] text-ink-2 flex items-center gap-1.5" aria-live="polite">
+          {phase === 'scanning' && (
+            <>
+              <Clock className="size-3.5" /> {scanEta}
+              {scanProg && pending.has('cleanup') && (
+                <span className="text-ink-3">
+                  · {scanProg.rules_done} of {scanProg.rules_total} junk checks
+                </span>
+              )}
+            </>
+          )}
+          {phase === 'results' && canRun && (
+            <>
+              <Clock className="size-3.5" /> Takes {about(plannedSeconds)}
+            </>
+          )}
+          {phase === 'running' && (
+            <>
+              <Clock className="size-3.5" /> {runEta}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
-function Welcome({ onScan }: { onScan: () => void }) {
+function Welcome({ mode, setMode, onScan }: { mode: Mode; setMode: (m: Mode) => void; onScan: () => void }) {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center text-center animate-fade-up pb-6">
-      <div className="relative mb-8">
-        <div className="absolute -inset-16 rounded-full blur-3xl opacity-50 animate-drift" style={{ background: 'radial-gradient(circle, #ff5fc6 0%, #7b3cff 45%, transparent 70%)' }} aria-hidden />
+    <div className="h-full flex flex-col items-center justify-center text-center animate-fade-up pb-6">
+      <div className="relative mb-7">
+        <div className="absolute -inset-16 rounded-full opacity-50 pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(255,95,198,.55) 0%, rgba(123,60,255,.35) 40%, transparent 70%)' }} aria-hidden />
         <CareHero />
       </div>
       <h1 className="font-display text-[40px] leading-[1.05] font-semibold tracking-[-0.03em]">Welcome to Smart Care</h1>
-      <p className="text-ink-2 text-[16px] mt-3 max-w-[48ch]">One read-only scan checks junk, protection, performance, app updates and clutter. Nothing changes until you press Run.</p>
-      <div className="mt-8">
+      <p className="text-ink-2 text-[16px] mt-3 max-w-[54ch]">
+        {mode === 'smart'
+          ? 'One read-only scan checks junk, protection, performance, app updates and clutter. Nothing changes until you press Run.'
+          : 'Everything in a Smart scan, plus a virus scan, Windows health checks, the Recycle Bin, startup apps and optional Windows repair. Nothing changes until you press Run.'}
+      </p>
+      <div role="radiogroup" aria-label="Scan type" className="mt-6 inline-flex p-1 rounded-full bg-shade/25 border border-fg/10 gap-1">
+        {(
+          [
+            ['smart', 'Smart scan', 'about 30 s'],
+            ['full', 'Full scan', 'about 1 min'],
+          ] as const
+        ).map(([id, label, time]) => (
+          <button key={id} role="radio" aria-checked={mode === id} onClick={() => setMode(id)} className={cx('h-10 px-5 rounded-full text-[13px] flex items-center gap-2 transition-colors', mode === id ? 'bg-fg/15 text-ink' : 'text-ink-2 hover:text-ink')}>
+            <span className="font-medium">{label}</span>
+            <span className="text-ink-3 text-xs">{time}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-7">
         <Orb label="Scan" onClick={onScan} size={104} />
       </div>
     </div>
@@ -249,7 +518,7 @@ function Welcome({ onScan }: { onScan: () => void }) {
 /** Large glossy illustration for the Smart Care welcome: a PC display with a light sweep. */
 function CareHero() {
   return (
-    <svg viewBox="0 0 280 220" width="280" height="220" className="relative" aria-hidden>
+    <svg viewBox="0 0 280 220" width="250" height="196" className="relative" aria-hidden>
       <defs>
         <linearGradient id="ch-scr" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#ffb0ea" />
@@ -276,20 +545,22 @@ function CareHero() {
       <rect x="20" y="12" width="240" height="160" rx="22" fill="url(#ch-body)" />
       <rect x="30" y="22" width="220" height="140" rx="14" fill="url(#ch-scr)" />
       <rect x="30" y="22" width="220" height="140" rx="14" fill="url(#ch-gloss)" />
-      <rect x="40" y="86" width="200" height="3" rx="1.5" fill="url(#ch-sweep)">
-        <animate attributeName="y" values="34;150;34" dur="4s" repeatCount="indefinite" />
-      </rect>
+      <rect className="hero-sweep" x="40" y="34" width="200" height="3" rx="1.5" fill="url(#ch-sweep)" />
       <path d="M140 64l6 17 17 6-17 6-6 17-6-17-17-6 17-6z" fill="#fff" opacity="0.95" />
       <path d="M186 46l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#fff" opacity="0.8" />
     </svg>
   );
 }
 
+/** Soft colour wash in a tile's corner. A gradient, not a blur filter, so it costs nothing to redraw. */
+function Wash({ module, size = 220 }: { module: Module; size?: number }) {
+  return <div className="absolute -right-16 -top-16 rounded-full pointer-events-none" style={{ width: size, height: size, background: `radial-gradient(circle, ${MODULES[module].glow} 0%, transparent 68%)`, opacity: 0.55 }} aria-hidden />;
+}
+
 function Tile({ module, title, big, children }: { module: Module; title: string; big?: boolean; children: ReactNode }) {
-  const m = MODULES[module];
   return (
     <section className="panel !rounded-2xl relative overflow-hidden h-full p-5 flex flex-col">
-      <div className="absolute -right-10 -top-10 size-40 rounded-full blur-3xl opacity-40" style={{ background: m.glow }} aria-hidden />
+      <Wash module={module} />
       <div className="relative flex items-center justify-between">
         <span className="font-medium text-ink-2">{title}</span>
         <Emblem module={module} size={big ? 64 : 44} />
@@ -303,7 +574,7 @@ function Waiting({ state, label }: { state?: TaskState; label?: string }) {
   const text = { waiting: 'waiting…', running: 'working…', done: 'done', skipped: 'not selected', error: 'needs a look' }[state ?? 'skipped'];
   return (
     <div>
-      <div className="font-display text-[26px] font-semibold leading-tight">{label ?? ''}</div>
+      <div className="font-display text-[24px] font-semibold leading-tight">{label ?? ''}</div>
       <div className={cx('text-[13px] mt-1 flex items-center gap-1.5', state === 'done' ? 'text-ok' : state === 'error' ? 'text-warn' : 'text-ink-3')}>
         {state === 'running' && <Loader2 className="size-3.5 animate-spin" />}
         {state === 'done' && <Check className="size-3.5" />}
@@ -313,21 +584,19 @@ function Waiting({ state, label }: { state?: TaskState; label?: string }) {
   );
 }
 
-function ResultTile({ module, title, checked, onCheck, loading, value, sub, onReview, alert }: { module: Module; title: string; checked?: boolean; onCheck?: (v: boolean) => void; loading: boolean; value: string; sub: string; onReview: () => void; alert?: boolean }) {
-  const m = MODULES[module];
+function ResultTile({ module, title, checked, onCheck, loading, value, sub, onReview, alert, wide }: { module: Module; title: string; checked?: boolean; onCheck?: (v: boolean) => void; loading: boolean; value: string; sub: string; onReview: () => void; alert?: boolean; wide?: boolean }) {
   return (
-    <section className={cx('panel !rounded-2xl relative overflow-hidden h-full p-5 flex flex-col min-h-[190px] transition-colors', onCheck && !checked && 'opacity-[0.88]')}>
-      <div className="absolute -right-12 -top-12 size-48 rounded-full blur-3xl opacity-45" style={{ background: m.glow }} aria-hidden />
-      <div className="absolute right-4 top-4"><Emblem module={module} size={60} /></div>
+    <section className={cx('panel !rounded-2xl relative overflow-hidden h-full p-5 flex flex-col', wide ? 'min-h-[120px]' : 'min-h-[180px]')}>
+      <Wash module={module} size={wide ? 260 : 220} />
+      <div className="absolute right-4 top-4">
+        <Emblem module={module} size={wide ? 48 : 56} />
+      </div>
       <label className={cx('relative flex items-center gap-2.5 w-fit', onCheck ? 'cursor-pointer' : '')}>
-        {onCheck ? (
-          <input type="checkbox" className="size-4" checked={!!checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Include ${title}`} />
-        ) : (
-          <span className="size-4" />
-        )}
+        {onCheck ? <input type="checkbox" className="size-4" checked={!!checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Include ${title}`} /> : <span className="size-4" />}
         <span className="font-medium text-ink-2">{title}</span>
       </label>
-      <div className="relative flex-1 flex items-end justify-between gap-3 mt-6">
+      {/* Dimming goes on the content, never on the glass panel itself. */}
+      <div className={cx('relative flex-1 flex items-end justify-between gap-3 mt-5 transition-opacity', onCheck && !checked && !loading && 'opacity-75')}>
         <div className="min-w-0">
           {loading ? (
             <>
@@ -336,8 +605,8 @@ function ResultTile({ module, title, checked, onCheck, loading, value, sub, onRe
             </>
           ) : (
             <>
-              <div className={cx('font-display text-[30px] font-semibold leading-none tracking-[-0.02em]', alert && 'text-warn')}>{value}</div>
-              <div className="text-[13px] text-ink-2 mt-2 leading-snug max-w-[34ch]">{sub}</div>
+              <div className={cx('font-display text-[28px] font-semibold leading-none tracking-[-0.02em]', alert && 'text-warn')}>{value}</div>
+              <div className={cx('text-[13px] text-ink-2 mt-2 leading-snug', wide ? 'max-w-[90ch]' : 'max-w-[34ch]')}>{sub}</div>
             </>
           )}
         </div>
@@ -348,5 +617,3 @@ function ResultTile({ module, title, checked, onCheck, loading, value, sub, onRe
     </section>
   );
 }
-
-

@@ -21,6 +21,8 @@ pub struct MaintenanceTask {
     pub requires_admin: bool,
     pub requires_restart: bool,
     pub reversible: bool,
+    /// How long it usually takes, shown before you start it.
+    pub estimate: String,
 }
 
 pub struct MaintenanceRoutines;
@@ -57,6 +59,7 @@ impl MaintenanceRoutines {
             requires_admin: admin,
             requires_restart: restart,
             reversible: rev,
+            estimate: estimate(id).into(),
         };
         vec![
             t("flush_dns", "Flush DNS cache", "Fixes sites that won't load after a network or DNS change. Windows rebuilds the cache automatically.", false, false, true),
@@ -67,6 +70,9 @@ impl MaintenanceRoutines {
             t("flush_arp", "Reset ARP cache", "Clears stale local network address mappings.", true, false, true),
             t("clean_component_store", "Clean up Windows components", "Uses DISM to remove superseded update components. Can take 10+ minutes.", true, false, false),
             t("reset_winsock", "Reset network stack (Winsock)", "Last-resort fix for broken internet after malware or VPN removal. Needs a restart.", true, true, false),
+            t("check_windows_update", "Check for Windows updates", "Asks Windows Update to look for updates now and opens its page in Settings.", false, false, true),
+            t("repair_system_files", "Repair Windows system files", "Runs DISM RestoreHealth, then System File Checker, the two tools Microsoft uses to find and replace damaged Windows files. Your files and apps aren't touched.", true, false, true),
+            t("reset_update_downloads", "Fix stuck Windows Update downloads", "Stops Windows Update, clears its download folder and starts it again, so stuck or corrupt downloads are fetched fresh. Skipped while an update is installing or waiting for a restart.", true, false, true),
         ]
     }
 
@@ -76,6 +82,30 @@ impl MaintenanceRoutines {
             "flush_arp" => run_tool(task_id, "netsh.exe", &["interface", "ip", "delete", "arpcache"], "ARP cache cleared.", true),
             "clean_component_store" => run_tool(task_id, "dism.exe", &["/online", "/cleanup-image", "/startcomponentcleanup"], "Windows component store cleaned.", true),
             "reset_winsock" => run_tool(task_id, "netsh.exe", &["winsock", "reset"], "Winsock reset. Restart your PC to finish.", true),
+            "check_windows_update" => {
+                if !cfg!(windows) {
+                    return res(task_id, false, "Only available on Windows");
+                }
+                // UsoClient may need admin; the Settings page works either way.
+                let _ = hidden_command(&system_tool("UsoClient.exe")).arg("StartScan").status();
+                match shell::shell_open("ms-settings:windowsupdate", "") {
+                    Ok(()) => res(task_id, true, "Windows Update is checking. Its page is open in Settings."),
+                    Err(e) => res(task_id, false, e),
+                }
+            }
+            "repair_system_files" => {
+                let dism = run_tool(task_id, "dism.exe", &["/online", "/cleanup-image", "/restorehealth"], "", true);
+                if !dism.success {
+                    return dism;
+                }
+                let sfc = run_tool(task_id, "sfc.exe", &["/scannow"], "", true);
+                if sfc.success {
+                    res(task_id, true, "Windows system files checked and repaired where needed. Details are in C:\\Windows\\Logs\\CBS\\CBS.log.")
+                } else {
+                    res(task_id, false, "DISM finished, but System File Checker found files it couldn't repair. Restart and run it again; details are in C:\\Windows\\Logs\\CBS\\CBS.log.")
+                }
+            }
+            "reset_update_downloads" => reset_update_downloads(task_id),
             "empty_recycle_bin" => {
                 let before = shell::recycle_bin_info();
                 match shell::empty_recycle_bin() {
@@ -119,6 +149,81 @@ impl MaintenanceRoutines {
     }
 }
 
+/// Typical duration, shown next to each task.
+fn estimate(id: &str) -> &'static str {
+    match id {
+        "repair_system_files" => "15 to 40 min",
+        "clean_component_store" => "5 to 20 min",
+        "reset_update_downloads" => "about 1 min",
+        "check_windows_update" | "empty_recycle_bin" | "trim_ram" | "rebuild_icon_cache" => "a few seconds",
+        _ => "seconds",
+    }
+}
+
+/// Windows is in the middle of installing an update or waiting to finish one.
+fn update_in_progress() -> bool {
+    let busy = crate::monitoring::TelemetryEngine::process_facts().iter().any(|f| f.name.eq_ignore_ascii_case("TiWorker.exe"));
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        let hklm = winreg::RegKey::predef(HKEY_LOCAL_MACHINE);
+        let pending = hklm.open_subkey("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending").is_ok()
+            || hklm.open_subkey("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired").is_ok();
+        busy || pending
+    }
+    #[cfg(not(windows))]
+    {
+        busy
+    }
+}
+
+/// Stops Windows Update and BITS, empties SoftwareDistribution\Download (only
+/// that folder, never DataStore or catroot2), then always starts both again.
+fn reset_update_downloads(id: &str) -> MaintenanceExecutionResult {
+    if !cfg!(windows) {
+        return res(id, false, "Only available on Windows");
+    }
+    if update_in_progress() {
+        return res(id, false, "Windows is installing an update or waiting for a restart. Restart first, then try again.");
+    }
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+    let dir = std::path::PathBuf::from(&root).join("SoftwareDistribution").join("Download");
+    let net = |verb: &str, svc: &str| hidden_command(&system_tool("net.exe")).args([verb, svc]).output().map(|o| o.status.success()).unwrap_or(false);
+    // Stopping needs admin: if Windows Update won't stop, change nothing.
+    // `net stop` also fails when the service is already stopped, so check its state.
+    let stopped = || {
+        hidden_command(&system_tool("sc.exe"))
+            .args(["query", "wuauserv"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains("STOPPED"))
+            .unwrap_or(false)
+    };
+    if !net("stop", "wuauserv") && !stopped() {
+        return res(id, false, "This task needs NEXORA to run as administrator. Nothing was changed.");
+    }
+    net("stop", "bits");
+    let mut removed = 0u64;
+    let safe_dir = std::fs::symlink_metadata(&dir).map(|m| m.is_dir() && !m.file_type().is_symlink()).unwrap_or(false);
+    if safe_dir {
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for e in entries.flatten() {
+                let p = e.path();
+                let is_link = std::fs::symlink_metadata(&p).map(|m| m.file_type().is_symlink()).unwrap_or(true);
+                if is_link {
+                    continue;
+                }
+                let ok = if p.is_dir() { std::fs::remove_dir_all(&p).is_ok() } else { std::fs::remove_file(&p).is_ok() };
+                if ok {
+                    removed += 1;
+                }
+            }
+        }
+    }
+    let started = net("start", "bits") & net("start", "wuauserv");
+    let tail = if started { "" } else { " Windows Update will start again on its own when it's needed." };
+    res(id, true, format!("Cleared {} items from the Windows Update download folder.{}", removed, tail))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,7 +241,9 @@ mod tests {
         ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), tasks.len());
-        // reset_update_cache was removed: deleting the folder during an update could corrupt it.
+        // The old reset_update_cache deleted the folder with Windows Update running.
+        // Its replacement stops the service first and refuses during an install.
         assert!(!ids.contains(&"reset_update_cache".to_string()));
+        assert!(tasks.iter().all(|t| !t.estimate.is_empty()));
     }
 }

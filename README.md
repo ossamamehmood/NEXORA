@@ -49,14 +49,14 @@ Most PC cleaners ask you to trust one big button. NEXORA shows its work.
 
 | | |
 |---|---|
-| **Smart Care** | One read-only scan across Cleanup, Protection, Performance, Applications and My Clutter. Tick what to run, watch live progress, stop whenever you like. |
+| **Smart Care** | Smart scan (about 30 s) or Full scan, which adds a Defender virus scan, Windows health checks, the Recycle Bin, startup apps and optional Windows repair. Tick what to run, see how long it will take, watch live progress, stop whenever you like. |
 | **Cleanup** | 27 built-in rules: Windows temp and update leftovers, thumbnail cache, crash dumps and error reports, every Chrome, Edge, Brave, Vivaldi and Firefox profile cache, Discord, Slack, Teams, VS Code, Steam and Epic web caches, GPU shader caches (opt-in) and developer caches (opt-in). Plus 4,000+ optional community rules from [Winapp2](https://github.com/MoscaDotTo/Winapp2), never ticked for you. |
-| **Protection** | Reads Microsoft Defender and any other antivirus from Windows Security, and starts Defender's own quick scan. Never changes security settings. |
+| **Protection** | Reads Microsoft Defender and any other antivirus from Windows Security, and runs Defender's own quick or full virus scan, with a time estimate from your last scan. Never changes security settings. |
 | **Performance** | Live processes (protected Windows processes can't be ended) and startup apps from every location, switched off the same way Task Manager does it. |
-| **Game Mode** | Balanced, Performance and Maximum presets. Auto start for 36 known games and anything in Steam, Epic, Xbox, GOG, Riot, EA, Ubisoft, Rockstar or Battle.net folders. |
+| **Game Mode** | Balanced, Performance and Maximum presets. Pauses Game Bar background recording, makes sure Windows Game Mode is on, and NEXORA itself drops to low priority while you play. Picks up your game even if you start it later. Auto start for 36 known games and anything in Steam, Epic, Xbox, GOG, Riot, EA, Ubisoft, Rockstar or Battle.net folders. |
 | **Applications** | App updates through Microsoft's `winget`, and the app's own uninstaller one click away. |
 | **My Clutter** | Old installers in Downloads, largest files and file types in any folder, and a SHA-256 duplicate finder. Everything you tick goes to the Recycle Bin, and one copy of every file is always kept. |
-| **Health** | Measured checks with recommendations, plus fixes: flush DNS, empty Recycle Bin, clear clipboard, free idle memory, refresh icon cache, ARP, DISM and Winsock (labelled when they need admin or a restart). |
+| **Health** | Measured checks with recommendations, plus fixes with a time estimate on each: flush DNS, empty Recycle Bin, clear clipboard, free idle memory, refresh icon cache, check for Windows updates, repair Windows system files (DISM + SFC), fix stuck Windows Update downloads, ARP, component cleanup and Winsock (labelled when they need admin or a restart). |
 | **History** | Totals, quarantine with restore and delete, and a log of every clean-up. |
 
 ## Game Mode in detail

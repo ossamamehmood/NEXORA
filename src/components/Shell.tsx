@@ -22,6 +22,10 @@ export const NAV: Array<{ id: Section; label: string; module: Module; hint: stri
 export function Sidebar({ onPalette }: { onPalette: () => void }) {
   const { section, go } = useApp();
   const [game] = usePoll(api.game, 4000);
+  // While Game Mode is on, the whole interface goes quiet (see index.css).
+  useEffect(() => {
+    document.documentElement.dataset.gaming = String(Boolean(game?.is_enabled));
+  }, [game?.is_enabled]);
   const [m] = usePoll(api.metrics, 2000);
   const cpu = m?.cpu_usage_pct ?? 0;
   const ram = m ? (m.used_memory_bytes / Math.max(1, m.total_memory_bytes)) * 100 : 0;

@@ -228,6 +228,38 @@
   }
 }
 
+/* The Smart Care screen's light sweep: transform only, so it's cheap to draw. */
+.hero-sweep {
+  animation: hero-sweep 4s ease-in-out infinite;
+}
+@keyframes hero-sweep {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(112px);
+  }
+}
+
+/* Window in the background: freeze all motion. */
+html[data-idle='true'] *,
+html[data-idle='true'] *::before,
+html[data-idle='true'] *::after {
+  animation-play-state: paused !important;
+}
+
+/* Game Mode on: NEXORA drops glass and motion so the game gets the GPU. */
+html[data-gaming='true'] {
+  --blur: 0px;
+}
+html[data-gaming='true'] *,
+html[data-gaming='true'] *::before,
+html[data-gaming='true'] *::after {
+  animation: none !important;
+  backdrop-filter: none !important;
+}
+
 /* Lite mode: for low-end PCs. No blur, no shadows, no motion. */
 html[data-lite='true'] {
   --blur: 0px;

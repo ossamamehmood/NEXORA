@@ -5,6 +5,11 @@ All notable changes to the NEXORA system suite are documented in this file.
 ## [2.2.0] - 2026-12-08
 
 ### Added
+- **Full scan.** Smart Care now offers a Smart scan (about 30 s) or a Full scan that adds a Microsoft Defender virus scan, Windows health checks, the Recycle Bin, startup apps and an optional Windows repair.
+- **Time estimates everywhere.** Scans show progress and time left, the Run button says how long the selected tasks take, cleaning shows time left from its measured speed, and virus scans use the last scan's real duration. Every maintenance task lists how long it usually takes.
+- **Defender full scan** on the Protection page.
+- **New maintenance tasks**, brought over from the Junk_Files_Cleaner scripts: check for Windows updates, repair Windows system files (DISM RestoreHealth + SFC), and fix stuck Windows Update downloads (stops the service, clears only the download folder, restarts it, and refuses while an update is installing).
+- **Stronger Game Mode.** Pauses Game Bar's background recording (Microsoft notes it can cost performance), makes sure Windows Game Mode is on, and picks up a game started after Game Mode was turned on. NEXORA itself drops to low priority and Efficiency mode, frees its memory and stops animating while you play. Everything is journaled and restored.
 - **Daylight theme.** A light version of the Aurora look, next to Aurora and Midnight. You can pick it in the welcome screen or in Settings, and the old 2.0 light theme setting now carries over to it.
 - **Launch film voiceover.** The film on the website now has narration, timed to the words on screen, over the score. The narration is made with the open Kokoro voice model, and its source is in `tools/promo`.
 
@@ -13,7 +18,11 @@ All notable changes to the NEXORA system suite are documented in this file.
 - Lite interface keeps your light or dark choice and only removes blur and motion.
 
 ### Fixed
+- **Flicker after pressing Scan.** Page and panel entrance animations faded their opacity, which made the frosted glass inside render unblurred for a moment. They now slide without fading, and the Scan/Run/Stop button no longer remounts.
+- **NEXORA itself used more resources than it should.** The CPU/RAM meter no longer walks every process every 2 seconds, process refreshes skip command lines, environments and disk counters, startup no longer loads disks and networks, refreshes slow to every 15 s when the window is in the background, all animation pauses when the window isn't in front, and costly blur filters were replaced with gradients.
 - Restoring or deleting quarantined files now runs in the background, so the window stays responsive during large restores.
+- After a scan you can go back and choose a different scan type.
+- System repair tasks are no longer labelled as permanent.
 
 ## [2.1.0] - 2026-12-08
 

@@ -113,7 +113,7 @@ pub async fn get_community_info() -> Result<CommunityInfo, String> {
 
 /// Scans built-in rules. `rule_ids = None` scans every rule.
 #[tauri::command]
-pub async fn scan_cleaner(rule_ids: Option<Vec<String>>, db: State<'_, Db>, cleaner: State<'_, Cleaner>) -> Result<ScanSummary, String> {
+pub async fn scan_cleaner(app: AppHandle, rule_ids: Option<Vec<String>>, db: State<'_, Db>, cleaner: State<'_, Cleaner>) -> Result<ScanSummary, String> {
     let db = db.inner().clone();
     let cleaner = cleaner.inner().clone();
     blocking(move || {
@@ -121,7 +121,10 @@ pub async fn scan_cleaner(rule_ids: Option<Vec<String>>, db: State<'_, Db>, clea
         if let Some(ids) = rule_ids {
             rules.retain(|r| ids.contains(&r.id));
         }
-        let (summary, session) = CleanerEngine::scan(&rules, &db.get_exclusions());
+        // Progress after each rule, so the UI can show what's done and how long is left.
+        let (summary, session) = CleanerEngine::scan_with_progress(&rules, &db.get_exclusions(), &mut |p| {
+            let _ = app.emit("scan-progress", p);
+        });
         cleaner.store(session);
         db.add_scan_log(ScanLog {
             id: summary.scan_id.clone(),
@@ -207,6 +210,12 @@ pub async fn get_protection_status() -> Result<ProtectionStatus, String> {
 #[tauri::command]
 pub async fn run_quick_scan() -> Result<String, String> {
     blocking(protection::quick_scan).await?
+}
+
+/// Microsoft Defender full scan of every fixed drive. Can take an hour or more.
+#[tauri::command]
+pub async fn run_full_scan() -> Result<String, String> {
+    blocking(protection::full_scan).await?
 }
 
 #[tauri::command]

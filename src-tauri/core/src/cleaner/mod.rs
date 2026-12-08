@@ -59,6 +59,18 @@ pub struct ScanCategoryResult {
     pub warning: Option<String>,
 }
 
+/// Sent after each rule during a scan.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ScanProgress {
+    pub rules_done: usize,
+    pub rules_total: usize,
+    pub files_found: usize,
+    pub bytes_found: u64,
+    /// The rule that just finished.
+    pub current: String,
+    pub elapsed_ms: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScanSummary {
     pub scan_id: String,
@@ -141,6 +153,12 @@ fn is_excluded(path: &Path, exclusions: &[String]) -> bool {
 impl CleanerEngine {
     /// Scans the given built-in rules. Only reads metadata; never modifies anything.
     pub fn scan(rules: &[CleanerRule], exclusions: &[String]) -> (ScanSummary, ScanSession) {
+        Self::scan_with_progress(rules, exclusions, &mut |_| {})
+    }
+
+    /// Like [`scan`], reporting after each rule so the UI can show progress and
+    /// a time estimate.
+    pub fn scan_with_progress(rules: &[CleanerRule], exclusions: &[String], progress: &mut dyn FnMut(&ScanProgress)) -> (ScanSummary, ScanSession) {
         let start = Instant::now();
         let now = SystemTime::now();
         let mut categories = Vec::new();
@@ -261,6 +279,14 @@ impl CleanerEngine {
                 skipped_protected,
                 source: if rule.source.is_empty() { "builtin".into() } else { rule.source.clone() },
                 warning: rule.warning.clone(),
+            });
+            progress(&ScanProgress {
+                rules_done: categories.len(),
+                rules_total: rules.len(),
+                files_found: total_files,
+                bytes_found: total_bytes,
+                current: rule.name.clone(),
+                elapsed_ms: start.elapsed().as_millis() as u64,
             });
         }
 
@@ -511,6 +537,24 @@ mod tests {
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         let mut f = fs::File::create(p).unwrap();
         f.write_all(data).unwrap();
+    }
+
+    #[test]
+    fn scan_reports_progress_after_each_rule() {
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("a.tmp"), b"aaaa");
+        write(&root.path().join("b.log"), b"bb");
+        let mut r2 = test_rule(root.path(), &["log"]);
+        r2.id = "second".into();
+        let rules = [test_rule(root.path(), &["tmp"]), r2];
+        let mut seen = Vec::new();
+        let (summary, _) = CleanerEngine::scan_with_progress(&rules, &[], &mut |p| seen.push(p.clone()));
+        assert_eq!(seen.len(), 2);
+        assert_eq!(seen[0].rules_done, 1);
+        assert_eq!(seen[1].rules_done, 2);
+        assert_eq!(seen[1].rules_total, 2);
+        assert_eq!(seen[1].files_found, summary.total_files);
+        assert_eq!(seen[1].bytes_found, 6);
     }
 
     #[test]

@@ -41,7 +41,9 @@ export default {
       fontSize: { '2xs': ['0.6875rem', { lineHeight: '1rem' }] },
       borderRadius: { DEFAULT: '8px', lg: '14px', xl: '20px', '2xl': '26px' },
       keyframes: {
-        'fade-up': { from: { opacity: 0, transform: 'translateY(8px)' }, to: { opacity: 1, transform: 'none' } },
+        // Transform only: fading an ancestor's opacity makes frosted glass inside it
+        // render unblurred for the length of the fade, which shows as a flicker.
+        'fade-up': { from: { transform: 'translateY(8px)' }, to: { transform: 'none' } },
         sweep: { from: { transform: 'rotate(0deg)' }, to: { transform: 'rotate(360deg)' } },
         shimmer: { from: { backgroundPosition: '-200% 0' }, to: { backgroundPosition: '200% 0' } },
         breathe: { '0%,100%': { transform: 'scale(1)', opacity: 0.85 }, '50%': { transform: 'scale(1.06)', opacity: 1 } },

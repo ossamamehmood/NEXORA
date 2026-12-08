@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, ExternalLink, RefreshCcw, ShieldCheck, TriangleAlert, X } from 'lucide-react';
 import { api } from '../services/api';
 import { useAction } from '../lib/app-state';
+import { about, etaLeft, useClock } from '../lib/eta';
 import { cx } from '../lib/format';
 import { Emblem } from '../components/Emblem';
 import { Orb } from '../components/Orb';
@@ -36,20 +37,26 @@ export function ProtectionView() {
   };
   useEffect(load, []);
 
-  const scan = async () => {
-    const r = await run('scan', () => api.quickScan());
+  const [scanStart, setScanStart] = useState(0);
+  const now = useClock(busy === 'scan' || busy === 'full');
+  const quickSec = (status?.last_quick_scan_minutes ?? 5) * 60;
+  const scan = async (full = false) => {
+    setScanStart(Date.now());
+    const r = await run(full ? 'full' : 'scan', () => (full ? api.fullVirusScan() : api.quickScan()));
     if (r) {
       setScanMsg(r);
       load();
     }
   };
+  // Quick scans use the last scan's real duration; full scans depend on how much is on the disks.
+  const scanEta = busy === 'scan' ? etaLeft(Math.max(5, quickSec - (now - scanStart) / 1000)) : busy === 'full' ? 'A full scan can take an hour or more. You can keep using your PC.' : '';
 
   const tone = status?.verdict === 'protected' ? 'Protected' : status?.verdict === 'attention' ? 'Needs a look' : 'Unknown';
 
   return (
     <div className="animate-fade-up space-y-6">
       <section className="panel !rounded-3xl relative overflow-hidden p-8 grid grid-cols-[1fr_auto] gap-8 items-center">
-        <div className="absolute -right-24 -top-24 size-96 rounded-full blur-3xl opacity-40" style={{ background: 'radial-gradient(circle, #3be6f7, #2a6bff 45%, transparent 70%)' }} aria-hidden />
+        <div className="absolute -right-24 -top-24 size-96 rounded-full opacity-40 pointer-events-none" style={{ background: 'radial-gradient(circle, #3be6f7, #2a6bff 45%, transparent 70%)' }} aria-hidden />
         <div className="relative flex items-center gap-6">
           <Emblem module="protect" size={88} glow />
           <div className="min-w-0">
@@ -59,8 +66,15 @@ export function ProtectionView() {
           </div>
         </div>
         <div className="relative flex flex-col items-center gap-3">
-          <Orb label={busy === 'scan' ? 'Scanning' : 'Scan'} onClick={scan} busy={busy === 'scan'} disabled={!status?.defender_available || !!busy} size={112} tone="cyan" />
-          <span className="text-2xs text-ink-3">{status && !status.defender_available ? 'Needs Microsoft Defender' : 'Defender quick scan'}</span>
+          <Orb label={busy ? 'Scanning' : 'Scan'} onClick={() => scan(false)} busy={!!busy} disabled={!status?.defender_available || !!busy} size={112} tone="cyan" />
+          <span className="text-2xs text-ink-3 text-center max-w-[22ch]" aria-live="polite">
+            {status && !status.defender_available ? 'Needs Microsoft Defender' : busy ? scanEta : `Quick virus scan, ${about(quickSec)}`}
+          </span>
+          {status?.defender_available && !busy && (
+            <button className="btn-ghost btn-sm" onClick={() => scan(true)}>
+              Full scan
+            </button>
+          )}
         </div>
       </section>
 

@@ -11,13 +11,13 @@ const PRESETS: Array<{ id: GamePreset; title: string; body: string; changes: str
     id: 'Balanced',
     title: 'Balanced',
     body: 'Light touch for laptops and streaming.',
-    changes: ['High-performance power plan (on AC)', 'Game at Above normal priority'],
+    changes: ['High-performance power plan (on AC)', 'Game at Above normal priority', 'Windows Game Mode on', 'NEXORA itself steps back'],
   },
   {
     id: 'Performance',
     title: 'Performance',
     body: 'The everyday choice for most PCs.',
-    changes: ['Everything in Balanced', 'Game at High priority', 'Background apps at Below normal', 'Notifications paused'],
+    changes: ['Everything in Balanced', 'Game at High priority', 'Background apps at Below normal', 'Notifications paused', 'Game Bar background recording paused'],
   },
   {
     id: 'Maximum',
@@ -159,7 +159,7 @@ export function GameModeView() {
             </label>
             <div className="text-xs text-ink-3 flex gap-2">
               <ShieldCheck className="size-3.5 shrink-0 mt-0.5 text-ok" />
-              Anti-cheat, audio, voice chat, overlays, drivers and Windows itself are never touched. No services are stopped.
+              Anti-cheat, audio, voice chat, overlays, drivers and Windows itself are never touched. No services are stopped. Start your game before or after: NEXORA picks it up either way.
             </div>
           </aside>
         </div>

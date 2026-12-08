@@ -41,6 +41,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     api.settings().then(setSettings).catch(() => undefined);
   }, []);
 
+  // Pause every animation while the window isn't in front, so NEXORA uses no GPU in the background.
+  useEffect(() => {
+    const set = () => {
+      document.documentElement.dataset.idle = String(!document.hasFocus() || document.visibilityState !== 'visible');
+    };
+    set();
+    window.addEventListener('focus', set);
+    window.addEventListener('blur', set);
+    document.addEventListener('visibilitychange', set);
+    return () => {
+      window.removeEventListener('focus', set);
+      window.removeEventListener('blur', set);
+      document.removeEventListener('visibilitychange', set);
+    };
+  }, []);
+
   // Lite mode: explicit setting wins, otherwise follow the hardware tier.
   const lite = settings?.lite_mode ?? isLowEnd;
   useEffect(() => {
@@ -96,8 +112,13 @@ export function usePoll<T>(fn: () => Promise<T>, ms: number, deps: unknown[] = [
   }, []);
   useEffect(() => {
     run();
+    let last = Date.now();
     const id = window.setInterval(() => {
-      if (document.visibilityState === 'visible') run();
+      if (document.visibilityState !== 'visible') return;
+      // In the background (or behind a game), refresh at most every 15 s.
+      if (!document.hasFocus() && Date.now() - last < Math.max(ms, 15_000)) return;
+      last = Date.now();
+      run();
     }, ms);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps

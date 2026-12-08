@@ -29,7 +29,7 @@ export function Onboarding() {
         {step === 0 && (
           <div className="text-center flex flex-col items-center">
             <div className="relative mb-8">
-              <div className="absolute -inset-14 rounded-full blur-3xl opacity-60 animate-drift" style={{ background: 'radial-gradient(circle, #ff5fc6 0%, #7b3cff 45%, transparent 70%)' }} aria-hidden />
+              <div className="absolute -inset-14 rounded-full opacity-60 animate-drift pointer-events-none" style={{ background: 'radial-gradient(circle, #ff5fc6 0%, #7b3cff 45%, transparent 70%)' }} aria-hidden />
               <BrandMark size={132} />
             </div>
             <h1 className="font-display text-[46px] leading-[1.02] font-semibold tracking-[-0.03em]">A cleaner PC, nothing broken.</h1>

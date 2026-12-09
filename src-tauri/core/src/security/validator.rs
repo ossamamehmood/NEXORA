@@ -120,6 +120,48 @@ pub fn normalize(raw: &str) -> Option<String> {
     Some(s.to_uppercase())
 }
 
+/// The last line of defence, checked right before anything is deleted or moved to
+/// the Recycle Bin, whatever feature asked: Windows' own folders, boot and paging
+/// files, drive roots and the top of the main folders are never touched.
+pub fn hard_floor(path: &Path) -> Result<(), String> {
+    let raw = path.to_string_lossy();
+    if raw.contains('*') || raw.contains('?') {
+        return Err("wildcards are never accepted".into());
+    }
+    let Some(p) = normalize(&raw) else {
+        // Not a local drive path: only allowed off Windows (tests, Linux dev).
+        return if cfg!(windows) { Err("not a local drive path".into()) } else { Ok(()) };
+    };
+    if p.len() <= 3 {
+        return Err("a drive root".into());
+    }
+    let rest = &p[3..]; // after "C:\"
+    const NEVER_UNDER: &[&str] = &[
+        "WINDOWS\\SYSTEM32", "WINDOWS\\SYSWOW64", "WINDOWS\\WINSXS", "WINDOWS\\BOOT", "WINDOWS\\SYSTEM", "WINDOWS\\SERVICING",
+        "WINDOWS\\ASSEMBLY", "WINDOWS\\MICROSOFT.NET", "WINDOWS\\FONTS", "WINDOWS\\INF", "WINDOWS\\SYSTEMAPPS", "WINDOWS\\SYSTEMRESOURCES",
+        "WINDOWS\\IMMERSIVECONTROLPANEL", "WINDOWS\\SHELLEXPERIENCES", "WINDOWS\\GLOBALIZATION", "WINDOWS\\REGISTRATION",
+        "SYSTEM VOLUME INFORMATION", "$RECYCLE.BIN", "BOOT", "EFI", "RECOVERY", "$WINDOWS.~BT", "$WINDOWS.~WS", "$WINREAGENT",
+    ];
+    for n in NEVER_UNDER {
+        if rest == *n || rest.starts_with(&format!("{}\\", n)) {
+            return Err(format!("inside a protected Windows folder ({})", n));
+        }
+    }
+    const NEVER_EXACT: &[&str] = &[
+        "WINDOWS", "PROGRAM FILES", "PROGRAM FILES (X86)", "PROGRAMDATA", "USERS", "USERS\\PUBLIC", "USERS\\DEFAULT", "WINDOWS\\TEMP",
+        "BOOTMGR", "BOOTNXT", "PAGEFILE.SYS", "HIBERFIL.SYS", "SWAPFILE.SYS", "DUMPSTACK.LOG", "DUMPSTACK.LOG.TMP",
+    ];
+    if NEVER_EXACT.contains(&rest) {
+        return Err("a core Windows file or folder".into());
+    }
+    // A user's profile folder itself (C:\Users\Name) and its AppData roots.
+    let parts: Vec<&str> = rest.split('\\').collect();
+    if parts.first() == Some(&"USERS") && (parts.len() == 2 || (parts.len() == 3 && parts[2] == "APPDATA") || (parts.len() == 4 && parts[2] == "APPDATA")) {
+        return Err("a user profile folder".into());
+    }
+    Ok(())
+}
+
 fn under(path: &str, root: &str) -> bool {
     !root.is_empty() && (path == root || (path.starts_with(root) && path.as_bytes().get(root.len()) == Some(&b'\\')))
 }
@@ -477,6 +519,27 @@ mod tests {
     #[test]
     fn blocks_nexora_own_data() {
         assert!(blocked("C:\\Users\\U\\AppData\\Local\\NEXORA\\Quarantine\\x.bin"));
+    }
+
+    #[test]
+    fn hard_floor_protects_windows_core() {
+        if !cfg!(windows) {
+            // normalize() only understands drive paths; the rules are the same on every OS.
+        }
+        let no = |p: &str| hard_floor(Path::new(p)).is_err();
+        for p in [
+            "C:\\", "D:\\", "C:\\Windows", "C:\\Windows\\System32\\drivers\\etc\\hosts", "c:/windows/winsxs/x.dll", "C:\\pagefile.sys",
+            "C:\\Program Files", "C:\\ProgramData", "C:\\Users", "C:\\Users\\Sam", "C:\\Users\\Sam\\AppData\\Local", "C:\\Boot\\BCD",
+            "C:\\System Volume Information\\x", "C:\\$Recycle.Bin\\S-1", "C:\\Windows\\Fonts\\arial.ttf", "C:\\Temp\\*.log",
+        ] {
+            assert!(no(p), "{} must be refused", p);
+        }
+        for p in [
+            "C:\\Windows\\Temp\\a.tmp", "C:\\Users\\Sam\\AppData\\Local\\Temp\\x.tmp", "C:\\Users\\Sam\\Downloads\\dup.zip",
+            "C:\\Program Files\\OldApp", "D:\\Games\\copy.iso",
+        ] {
+            assert!(!no(p), "{} should be allowed by the floor", p);
+        }
     }
 
     #[test]

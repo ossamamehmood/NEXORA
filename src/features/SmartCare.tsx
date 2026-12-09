@@ -109,12 +109,13 @@ export function SmartCareView() {
   // Weekly care opened NEXORA: start a Smart scan straight away (results still wait for a click).
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
-  const scanRef = useRef<() => void>(() => undefined);
+  const scanRef = useRef<(full?: boolean) => void>(() => undefined);
   useEffect(
     () =>
-      onCare(() => {
+      onCare((wantFull) => {
         if (phaseRef.current === 'idle' || phaseRef.current === 'done') {
-          window.setTimeout(() => scanRef.current(), 0);
+          if (wantFull) setMode('full');
+          window.setTimeout(() => scanRef.current(wantFull || undefined), 0);
         }
       }),
     [],
@@ -129,7 +130,8 @@ export function SmartCareView() {
   const diskDefaults = (found.disk ?? []).filter((h) => h.default_on);
   const diskKnown = diskDefaults.reduce((a, h) => a + (h.size_bytes ?? 0), 0);
 
-  const scan = async () => {
+  const scan = async (forceFull?: boolean) => {
+    const full = forceFull ?? mode === 'full';
     const checks = full ? ['cleanup', 'protection', 'apps', 'clutter', 'health', 'recycle', 'startup', 'disk'] : ['cleanup', 'protection', 'apps', 'clutter'];
     started.current = Date.now();
     setNow(Date.now());
@@ -153,11 +155,11 @@ export function SmartCareView() {
         .then((p) => {
           setFound((f) => ({ ...f, protection: p }));
           // Full scan includes a virus scan by default; Smart scan suggests one after a week.
-          setChecked((c) => ({ ...c, protection: p.defender_available && (full || (p.quick_scan_age_days ?? 99) > 7) }));
+          setChecked((c) => ({ ...c, protection: p.defender_available }));
         })
         .catch(() => undefined)
         .finally(() => done('protection')),
-      api.updates().then((u) => setFound((f) => ({ ...f, updates: u }))).catch((e) => setFound((f) => ({ ...f, updatesError: e.message }))).finally(() => done('apps')),
+      api.updates().then((u) => { setFound((f) => ({ ...f, updates: u })); setChecked((c) => ({ ...c, apps: u.length > 0 })); }).catch((e) => setFound((f) => ({ ...f, updatesError: e.message }))).finally(() => done('apps')),
       api.clutter().then((c) => setFound((f) => ({ ...f, clutter: c }))).catch(() => undefined).finally(() => done('clutter')),
     ];
     if (full) {
@@ -174,8 +176,9 @@ export function SmartCareView() {
     }
     await Promise.all(jobs);
     unlisten();
-    // Deep disk cleanup is ticked when NEXORA has the rights it needs; drive optimizing and repair stay opt-in.
-    setChecked((c) => ({ ...c, recycle: false, repair: false, optimize: false, disk: full && elevated }));
+    // Everything is ticked by default. Tasks that need administrator rights are ticked
+    // when NEXORA has them. Emptying the Recycle Bin stays your call: it can't be undone.
+    setChecked((c) => ({ ...c, cleanup: true, performance: true, recycle: false, repair: full && elevated, optimize: full && elevated, disk: full && elevated }));
     setPhase('results');
     learn(`scan.${full ? 'full' : 'smart'}`, (Date.now() - started.current) / 1000);
     notifyAway('Scan complete', 'Your results are ready to review in NEXORA. Nothing changes until you press Run.');
@@ -327,7 +330,22 @@ export function SmartCareView() {
   const scanFraction = phase === 'scanning' ? 1 - pending.size / (full ? 7 : 4) : 0;
   const warnings = found.checks?.filter((c) => c.status === 'Warning') ?? [];
 
-  if (phase === 'idle') return <Welcome mode={mode} setMode={setMode} onScan={scan} />;
+  // Full scan does its best work with administrator rights (deep disk cleanup, drive
+  // optimizing, repairs, cached memory). Pressing Scan asks Windows for them right away;
+  // NEXORA restarts and starts the Full scan by itself. If you say no, it scans anyway.
+  const startFromWelcome = async () => {
+    if (mode === 'full' && !elevated) {
+      try {
+        await api.restartAsAdmin('care', 'full-scan');
+        return;
+      } catch {
+        toast('Running the Full scan without administrator rights. Deep disk cleanup, drive optimizing and repairs are skipped.', 'info');
+      }
+    }
+    scan();
+  };
+
+  if (phase === 'idle') return <Welcome mode={mode} setMode={setMode} onScan={startFromWelcome} elevated={elevated} />;
 
   const showRunning = phase === 'running' || phase === 'done';
   scanRef.current = scan;
@@ -539,7 +557,7 @@ export function SmartCareView() {
       <div className="flex flex-col items-center gap-2 mt-5">
         {phase === 'done' ? (
           <div className="flex gap-3">
-            <button className="btn-ghost" onClick={scan}>
+            <button className="btn-ghost" onClick={() => scan()}>
               <RotateCcw className="size-4" /> Scan again
             </button>
             <button className="btn-ghost" onClick={() => go('history')}>
@@ -586,7 +604,7 @@ export function SmartCareView() {
   );
 }
 
-function Welcome({ mode, setMode, onScan }: { mode: Mode; setMode: (m: Mode) => void; onScan: () => void }) {
+function Welcome({ mode, setMode, onScan, elevated }: { mode: Mode; setMode: (m: Mode) => void; onScan: () => void; elevated: boolean }) {
   return (
     <div className="h-full flex flex-col items-center justify-center text-center animate-fade-up pb-6">
       <div className="relative mb-7">
@@ -615,6 +633,7 @@ function Welcome({ mode, setMode, onScan }: { mode: Mode; setMode: (m: Mode) => 
       <div className="mt-7">
         <Orb label="Scan" onClick={onScan} size={104} />
       </div>
+      {mode === 'full' && !elevated && <p className="text-xs text-ink-3 mt-4 max-w-[52ch]">Windows will ask to give NEXORA administrator rights, so the Full scan can also clean system files, optimize drives and repair Windows. Then it starts by itself.</p>}
     </div>
   );
 }

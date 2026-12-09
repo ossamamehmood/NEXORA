@@ -76,7 +76,7 @@ impl Default for AppSettings {
             weekly_care_hour: 19,
             close_to_tray: true,
             start_with_windows: false,
-            memory_care_minutes: 0,
+            memory_care_minutes: 30,
             notifications: true,
             guide_seen: String::new(),
             guide_hidden: false,

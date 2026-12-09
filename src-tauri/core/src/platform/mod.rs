@@ -3,7 +3,9 @@
 
 pub mod autostart;
 pub mod elevation;
+pub mod foreground;
 pub mod gamebar;
+pub mod memory;
 pub mod notify;
 pub mod power;
 pub mod process;

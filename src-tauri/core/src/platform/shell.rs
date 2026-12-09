@@ -92,6 +92,7 @@ pub fn empty_recycle_bin() -> Result<(), String> {
 
 /// Sends one file to the Recycle Bin so the user can undo it from Explorer.
 pub fn recycle_file(path: &str) -> Result<(), String> {
+    crate::security::hard_floor(std::path::Path::new(path))?;
     #[cfg(windows)]
     {
         const FO_DELETE: u32 = 3;
@@ -99,6 +100,9 @@ pub fn recycle_file(path: &str) -> Result<(), String> {
         const FOF_NOCONFIRMATION: u16 = 0x0010;
         const FOF_ALLOWUNDO: u16 = 0x0040;
         const FOF_NOERRORUI: u16 = 0x0400;
+        // If something is too big for the Recycle Bin, Windows asks first
+        // instead of deleting it for good without a word.
+        const FOF_WANTNUKEWARNING: u16 = 0x4000;
         // pFrom must be double-null terminated.
         let mut from = wide(path);
         from.push(0);
@@ -107,7 +111,7 @@ pub fn recycle_file(path: &str) -> Result<(), String> {
             w_func: FO_DELETE,
             p_from: from.as_ptr(),
             p_to: std::ptr::null(),
-            f_flags: FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI,
+            f_flags: FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING,
             f_any_operations_aborted: 0,
             h_name_mappings: std::ptr::null_mut(),
             lpsz_progress_title: std::ptr::null(),

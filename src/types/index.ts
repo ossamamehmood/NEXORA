@@ -267,6 +267,7 @@ export interface LaunchIntent {
   wait_pid: number | null;
   care: boolean;
   tray?: boolean;
+  full?: boolean;
 }
 
 export interface FrameStats {
@@ -320,7 +321,7 @@ export interface DetectedGame {
   pid: number;
   cpu_usage: number;
   memory_bytes: number;
-  source: 'profile' | 'library';
+  source: 'profile' | 'library' | 'fullscreen';
   start_time: number;
 }
 

@@ -66,7 +66,7 @@ export const api = {
   driverUpdates: () => call<DriverUpdate[]>('search_driver_updates'),
   installDrivers: (ids: string[]) => call<DriverInstallResult>('install_driver_updates', { ids }),
   updateStoreApps: () => call<string>('update_store_apps'),
-  restartAsAdmin: (page: Section) => call<void>('restart_as_admin', { page }),
+  restartAsAdmin: (page: Section, then?: 'full-scan') => call<void>('restart_as_admin', { page, then: then ?? null }),
   takeLaunchIntent: () => call<LaunchIntent | null>('take_launch_intent'),
 
   // Cleaner

@@ -118,7 +118,7 @@ impl DuplicateFinder {
         Ok(format!("{:x}", hasher.finalize()))
     }
 
-    fn compute_full_sha256(path: &Path) -> Result<String, std::io::Error> {
+    pub(crate) fn compute_full_sha256(path: &Path) -> Result<String, std::io::Error> {
         let mut file = File::open(path)?;
         let mut hasher = Sha256::new();
         let mut buffer = vec![0u8; 256 * 1024];
@@ -159,8 +159,14 @@ impl DuplicateService {
                 continue;
             }
             // A copy only counts as kept if it is still on disk, unchanged in size.
-            let alive = |p: &String| fs::symlink_metadata(p).map(|m| m.is_file() && m.len() == g.file_size).unwrap_or(false);
-            let keep = g.file_paths.iter().filter(|p| !wanted.contains(p) && alive(p)).count();
+            // A copy only counts as kept if it is still there with exactly the same
+            // content (checked again now, byte for byte via SHA-256), so removing the
+            // others can never lose the last copy of anything.
+            let same = |p: &String| {
+                fs::symlink_metadata(p).map(|m| m.is_file() && m.len() == g.file_size).unwrap_or(false)
+                    && DuplicateFinder::compute_full_sha256(Path::new(p)).map(|h| h == g.sha256_hash).unwrap_or(false)
+            };
+            let keep = g.file_paths.iter().filter(|p| !wanted.contains(p)).find(|p| same(p)).map(|_| 1).unwrap_or(0);
             let mut allowed = wanted.len();
             if keep == 0 {
                 allowed -= 1; // always keep one copy
@@ -171,7 +177,7 @@ impl DuplicateService {
                 let ok_meta = fs::symlink_metadata(path)
                     .map(|m| m.is_file() && m.len() == g.file_size && FileFlags::from_metadata(&m).cleanable())
                     .unwrap_or(false);
-                if !ok_meta {
+                if !ok_meta || !same(p) {
                     refused.push(format!("{} changed or moved since the scan", p));
                 } else if let crate::security::ValidationResult::Blocked(r) = SecurityValidator::validate_user_file(path) {
                     refused.push(format!("{}: {}", p, r));
@@ -217,6 +223,28 @@ mod tests {
 
     fn big(seed: u8) -> Vec<u8> {
         vec![seed; (MIN_DUPLICATE_SIZE as usize) + 10]
+    }
+
+    #[test]
+    fn never_removes_the_last_copy_or_a_changed_file() {
+        let d = tempfile::tempdir().unwrap();
+        let a = d.path().join("a.bin");
+        let b = d.path().join("b.bin");
+        fs::write(&a, big(7)).unwrap();
+        fs::write(&b, big(7)).unwrap();
+        let svc = DuplicateService::default();
+        svc.remember(&DuplicateFinder::find_duplicates(d.path()).unwrap());
+        let (a, b) = (a.to_string_lossy().to_string(), b.to_string_lossy().to_string());
+        // Asking to remove both keeps one.
+        let (ok, refused) = svc.plan(&[a.clone(), b.clone()]);
+        assert_eq!(ok.len(), 1);
+        assert!(!refused.is_empty());
+        // If the kept copy was edited (same size, new content), the other one stays too.
+        let mut changed = big(7);
+        changed[5] = 9;
+        fs::write(&b, changed).unwrap();
+        let (ok, _) = svc.plan(std::slice::from_ref(&a));
+        assert!(ok.is_empty(), "the only original left must not be removed");
     }
 
     #[test]

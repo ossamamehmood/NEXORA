@@ -22,7 +22,7 @@ const STEPS: Array<{ module: Module; title: string; body: string; points: string
   {
     module: 'game',
     title: 'Game Mode starts by itself',
-    body: 'When a game starts, NEXORA pauses background apps, raises the game and keeps itself quiet. When the game closes, everything goes back.',
+    body: 'Any game, not just ones NEXORA knows: when a game starts (even fullscreen ones from any store), NEXORA pauses background apps, frees memory, raises the game and keeps itself quiet. When the game closes, everything goes back.',
     points: ['Measured FPS shows the real difference on your PC: measure once with Game Mode off, once on.', 'Streaming? Turn on "I stream or record" so OBS stays smooth too.'],
   },
   {
@@ -100,8 +100,8 @@ export function Guide() {
                   </div>
                 ))}
                 <div className="flex items-center gap-3 px-4 py-2.5 text-[13.5px]">
-                  <span className="flex-1">Memory care: free idle memory when RAM is busy</span>
-                  <select className="field w-32" value={settings.memory_care_minutes} onChange={(e) => updateSettings({ memory_care_minutes: Number(e.target.value) })} aria-label="Memory care">
+                  <span className="flex-1">Memory care: how often should NEXORA free idle and cached memory when RAM gets busy? Every 30 minutes suits most PCs.</span>
+                  <select className="field w-56" value={settings.memory_care_minutes} onChange={(e) => updateSettings({ memory_care_minutes: Number(e.target.value) })} aria-label="Memory care">
                     {MEMORY_CARE.map(([v, l]) => (
                       <option key={v} value={v}>{l}</option>
                     ))}
@@ -138,7 +138,7 @@ export function Guide() {
 export const MEMORY_CARE: Array<[number, string]> = [
   [0, 'Off'],
   [10, 'Every 10 min'],
-  [30, 'Every 30 min'],
+  [30, 'Every 30 min (recommended)'],
   [60, 'Every hour'],
   [120, 'Every 2 hours'],
   [240, 'Every 4 hours'],

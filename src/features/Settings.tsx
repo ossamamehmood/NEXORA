@@ -138,9 +138,9 @@ export function SettingsView() {
           <Row title="Start with Windows" body="Opens quietly in the tray when you sign in, so Game Mode is ready when you start a game.">
             <Toggle checked={settings.start_with_windows} onChange={(v) => updateSettings({ start_with_windows: v })} label="Start with Windows" />
           </Row>
-          <Row title="Memory care" body="Releases memory that idle background apps are holding, only when RAM is at least 70% used and no game is running. Apps you're using are never touched.">
+          <Row title="Memory care" body="Every 30 minutes suits most PCs, and helps most on PCs with 8 GB of RAM or less. It releases memory idle background apps are holding, plus Windows' cached memory when NEXORA runs as administrator, only when RAM is at least 70% used and no game is running. Apps you're using are never touched and nothing is closed.">
             <div className="flex items-center gap-2">
-              <select className="field w-40" value={settings.memory_care_minutes} onChange={(e) => updateSettings({ memory_care_minutes: Number(e.target.value) })} aria-label="Memory care">
+              <select className="field w-56" value={settings.memory_care_minutes} onChange={(e) => updateSettings({ memory_care_minutes: Number(e.target.value) })} aria-label="Memory care">
                 {MEMORY_CARE.map(([v, l]) => (
                   <option key={v} value={v}>{l}</option>
                 ))}
@@ -187,7 +187,7 @@ export function SettingsView() {
       <section>
         <SectionTitle>Game Mode</SectionTitle>
         <div className="panel">
-          <Row title="Auto start" body="Turn Game Mode on when a known game launches, while NEXORA is open.">
+          <Row title="Auto start" body="Turn Game Mode on by itself when any game starts: known games, anything in a Steam, Epic, Xbox, GOG, EA, Ubisoft or Battle.net folder, and any other fullscreen 3D game. Works while NEXORA is open or in the tray.">
             <Toggle checked={settings.auto_game_mode} onChange={(v) => updateSettings({ auto_game_mode: v })} label="Auto start Game Mode" />
           </Row>
         </div>

@@ -491,13 +491,16 @@ pub fn get_app_settings(db: State<'_, Db>) -> AppSettings {
 }
 
 #[tauri::command]
-pub async fn save_app_settings(settings: AppSettings, db: State<'_, Db>, gaming: State<'_, GamingEngine>) -> Result<AppSettings, String> {
+pub async fn save_app_settings(settings: AppSettings, db: State<'_, Db>, gaming: State<'_, GamingEngine>, throttle: State<'_, nexora_core::system::throttle::Throttle>) -> Result<AppSettings, String> {
     let before = db.get_settings();
     let care_changed = before.weekly_care != settings.weekly_care || before.weekly_care_day != settings.weekly_care_day || before.weekly_care_hour != settings.weekly_care_hour;
     if care_changed {
         // Apply the Task Scheduler change first; if Windows refuses, the setting isn't saved.
         let (on, day, hour) = (settings.weekly_care, settings.weekly_care_day.clone(), settings.weekly_care_hour);
         blocking(move || if on { schedule::enable(&day, hour) } else { schedule::disable() }).await??;
+    }
+    if before.smart_throttle != settings.smart_throttle {
+        throttle.set_enabled(settings.smart_throttle);
     }
     if before.start_with_windows != settings.start_with_windows {
         let on = settings.start_with_windows;
@@ -605,12 +608,49 @@ pub async fn update_store_apps() -> Result<String, String> {
     blocking(updates::update_store_apps).await?
 }
 
+// ---------------- Speed tweaks, throttling, trends ----------------
+
+#[tauri::command]
+pub fn throttle_status(t: State<'_, nexora_core::system::throttle::Throttle>) -> nexora_core::system::throttle::ThrottleStatus {
+    t.status()
+}
+
+#[tauri::command]
+pub async fn list_tweaks() -> Result<Vec<nexora_core::system::tweaks::TweakStatus>, String> {
+    blocking(nexora_core::system::tweaks::list).await
+}
+
+#[tauri::command]
+pub async fn apply_tweak(id: String) -> Result<Vec<nexora_core::system::tweaks::TweakStatus>, String> {
+    blocking(move || nexora_core::system::tweaks::apply(&id).map(|_| nexora_core::system::tweaks::list())).await?
+}
+
+#[tauri::command]
+pub async fn undo_tweak(id: String) -> Result<Vec<nexora_core::system::tweaks::TweakStatus>, String> {
+    blocking(move || nexora_core::system::tweaks::undo(&id).map(|_| nexora_core::system::tweaks::list())).await?
+}
+
+#[tauri::command]
+pub async fn list_trends() -> Result<Vec<nexora_core::system::trends::Snapshot>, String> {
+    blocking(|| {
+        nexora_core::system::trends::record_today();
+        nexora_core::system::trends::list()
+    })
+    .await
+}
+
 // ---------------- Background ----------------
 
 /// A Windows notification (only if the user has them on).
 #[tauri::command]
 pub fn notify(app: AppHandle, title: String, body: String) {
     crate::background::notify(&app, &title.chars().take(80).collect::<String>(), &body.chars().take(300).collect::<String>());
+}
+
+/// The page tells the engine when a job is running, so going to the tray keeps the window alive.
+#[tauri::command]
+pub fn set_ui_busy(busy: bool) {
+    crate::background::UI_BUSY.store(busy, std::sync::atomic::Ordering::Relaxed);
 }
 
 #[tauri::command]

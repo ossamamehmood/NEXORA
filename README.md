@@ -33,7 +33,14 @@ A free, open-source PC cleaner, health check and reversible Game Mode for Window
   <br/><sub><b>▶ <a href="https://nexorabeta.vercel.app/#film">Watch the full one-minute film with sound</a></b> · <a href="website/media/nexora-promo.mp4">Download the MP4</a></sub>
 </p>
 
-## What's new in 2.7
+## What's new in 2.8
+
+- **Speed tweaks with undo:** turn off animations and transparency, background Store apps and Game DVR, turn on Storage Sense, free space by turning off hibernation. Each one is a standard Windows setting with its own Undo.
+- **Smart background throttling:** when your PC is maxed out, heavy background apps are slowed for a moment using Windows' own Efficiency mode, so the app in front of you stays smooth. Nothing is closed.
+- **Your PC over time:** daily charts of free space, memory, boot time and startup apps, so you can see the difference.
+- **Ultra-light tray:** closing the window closes the interface completely, leaving only a tiny background helper.
+
+### 2.7
 
 - **Safety audit:** a last check before every deletion keeps Windows' own folders, boot and paging files and profile folders off limits, whatever feature asks. Nothing is ever deleted for good without Windows asking.
 - **Duplicates:** checked again byte for byte right before removal, and one copy of every file always stays.

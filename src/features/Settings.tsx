@@ -132,7 +132,7 @@ export function SettingsView() {
       <section>
         <SectionTitle>In the background</SectionTitle>
         <div className="panel">
-          <Row title="Keep NEXORA in the tray when I close the window" body="Game Mode auto start and memory care keep working. While the window is closed NEXORA stops refreshing and releases its own memory, so it uses very little. Right-click the tray icon to quit.">
+          <Row title="Keep NEXORA in the tray when I close the window" body="Game Mode auto start, memory care and smart throttling keep working. The window itself closes completely, so NEXORA uses only a few tens of MB in the tray. Click the tray icon to open it again, right-click to quit.">
             <Toggle checked={settings.close_to_tray} onChange={(v) => updateSettings({ close_to_tray: v })} label="Close to tray" />
           </Row>
           <Row title="Start with Windows" body="Opens quietly in the tray when you sign in, so Game Mode is ready when you start a game.">
@@ -149,6 +149,9 @@ export function SettingsView() {
                 {freeing ? <Spinner className="size-3.5" /> : null} Free memory now
               </button>
             </div>
+          </Row>
+          <Row title="Smart background throttling" body="When your PC is overloaded, heavy background apps are slowed for a moment so the app you're using stays fast. Nothing is closed and everything goes back by itself.">
+            <Toggle checked={settings.smart_throttle} onChange={(v) => updateSettings({ smart_throttle: v })} label="Smart background throttling" />
           </Row>
           <Row title="Notifications" body="A Windows notification when a scan or cleanup finishes while you're in another app, and when Game Mode turns on or off by itself.">
             <Toggle checked={settings.notifications} onChange={(v) => updateSettings({ notifications: v })} label="Notifications" />

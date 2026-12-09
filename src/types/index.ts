@@ -258,6 +258,7 @@ export interface AppSettings {
   notifications: boolean;
   guide_seen: string;
   guide_hidden: boolean;
+  smart_throttle: boolean;
 }
 
 export type WeekDay = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
@@ -484,4 +485,30 @@ export interface DriverInstallResult {
   installed: number;
   restart_needed: boolean;
   message: string;
+}
+
+export interface TweakStatus {
+  id: string;
+  title: string;
+  body: string;
+  effect: string;
+  admin: boolean;
+  applied: boolean;
+  undoable: boolean;
+  frees_bytes: number | null;
+}
+
+export interface ThrottleStatus {
+  enabled: boolean;
+  slowed_now: string[];
+  times_helped: number;
+}
+
+export interface TrendSnapshot {
+  date: string;
+  disk_free: number;
+  disk_total: number;
+  ram_used_pct: number;
+  startup_apps: number;
+  boot_seconds: number | null;
 }

@@ -2,6 +2,17 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.8.0] - 2026-12-09
+
+### Added
+- **Speed tweaks with undo.** One click turns off animations and transparency, stops Store apps running in the background, turns off Game DVR background recording, turns on Storage Sense and (with administrator rights) turns off hibernation to free disk space. Every tweak is a documented per-user Windows setting, NEXORA saves the old value first, and each has its own Undo.
+- **Smart background throttling** (on by default). When the processor stays above 85% busy, up to four heavy background apps are put in Windows' own Efficiency mode with a lower priority, so the app you're using stays fast. Nothing is closed, the app you're using, system processes and apps like OBS, Discord, Teams and Zoom are never touched, and everything goes back to normal when the load drops, after two minutes, or the moment you switch to that app.
+- **Your PC over time.** History now keeps one small snapshot a day (free space, memory in use, startup apps and, with administrator rights, Windows' own boot time) and charts the last 180 days, so you can see what changed.
+
+### Changed
+- **Ultra-light tray.** Closing the window now closes the interface completely, not just hides it, so NEXORA uses only a few tens of MB in the tray. Clicking the tray icon opens it again instantly. If a scan or cleanup is still running, the window is hidden instead so nothing is interrupted.
+- Background throttling is undone when NEXORA quits.
+
 ## [2.7.0] - 2026-12-09
 
 ### Safety audit

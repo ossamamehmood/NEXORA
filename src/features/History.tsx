@@ -3,6 +3,7 @@ import { Archive, RotateCcw, Trash2 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAction, useApp } from '../lib/app-state';
 import { bytes, count, relativeTime, shortPath } from '../lib/format';
+import { PcOverTime } from './PcOverTime';
 import { ConfirmButton, Empty, PageHeader, SectionTitle, Spinner, Stat } from '../components/ui';
 import type { CleanLog, QuarantineRecord } from '../types';
 
@@ -25,7 +26,7 @@ export function HistoryView() {
 
   return (
     <div className="animate-fade-up space-y-6">
-      <PageHeader module="history" eyebrow="History" title="Quarantine and past clean-ups" description={`Cleaned files stay here for ${settings?.keep_quarantine_days ?? 14} days, then they're removed for good. Restore puts a file back exactly where it was.`} />
+      <PageHeader module="history" eyebrow="History" title="What changed, and what you can restore" description={`Cleaned files stay here for ${settings?.keep_quarantine_days ?? 14} days, then they're removed for good. Restore puts a file back exactly where it was.`} />
 
       <section className="panel !rounded-2xl p-5 grid grid-cols-4 gap-6">
         <Stat label="Freed in total" value={bytes(cleans.reduce((a, c) => a + c.cleaned_bytes, 0))} />
@@ -33,6 +34,8 @@ export function HistoryView() {
         <Stat label="Clean-ups" value={cleans.length} sub={cleans[0] ? `last ${relativeTime(cleans[0].timestamp)}` : 'none yet'} />
         <Stat label="Restorable now" value={bytes(total)} sub={count(records?.length ?? 0, 'file')} />
       </section>
+
+      <PcOverTime />
 
       <section>
         <SectionTitle action={<span className="num text-xs text-ink-3">{count(records?.length ?? 0, 'file')} · {bytes(total)}</span>}>Quarantine</SectionTitle>

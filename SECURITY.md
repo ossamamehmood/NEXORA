@@ -205,6 +205,13 @@ NEXORA has no kernel driver, installs no service and never edits boot
 configuration, drivers' files, Windows Update settings, Defender settings or
 system-wide registry policies, so it has no way to cause a blue screen.
 
+## Speed tweaks, throttling and trends (2.8.0)
+
+- **Speed tweaks** only write documented per-user values under `HKEY_CURRENT_USER`: `Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects\VisualFXSetting`, `Control Panel\Desktop\WindowMetrics\MinAnimate`, `Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarAnimations`, `...\Themes\Personalize\EnableTransparency`, `...\BackgroundAccessApplications\GlobalUserDisabled`, `System\GameConfigStore\GameDVR_Enabled`, `...\GameDVR\AppCaptureEnabled` and `...\StorageSense\Parameters\StoragePolicy\01`. No policies and nothing under `HKEY_LOCAL_MACHINE` (a test enforces this). The previous value is saved to `tweaks.json` before writing, and Undo restores it exactly (or deletes the value if it didn't exist). Hibernation uses Windows' own `powercfg /hibernate off|on` and needs administrator rights.
+- **Smart throttling** never terminates or suspends anything. It only lowers priority to Below normal and turns on Windows' Efficiency mode (EcoQoS), for at most four processes owned by the signed-in user, and never for the foreground app or its child processes, protected or system processes, anything under `C:\Windows`, or capture, call and music apps. The original priority is saved and restored when the load drops, after 120 seconds, when the app comes to the foreground, when throttling is turned off, and when NEXORA quits. Before restoring, NEXORA checks the process start time so a reused process id is never touched.
+- **Trends** are stored only on your PC (`trends.json`, 180 days) and never sent anywhere.
+- **Ultra-light tray** destroys the WebView window when closed and rebuilds it from the same configuration when reopened; background features run in Rust only.
+
 ## What NEXORA does not do
 
 Registry cleaning, driver downloads, disabling Defender or Windows Update,

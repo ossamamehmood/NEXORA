@@ -5,17 +5,18 @@ import { useAction, usePoll } from '../lib/app-state';
 import { bytes, cx } from '../lib/format';
 import { Chip, ConfirmButton, Empty, PageHeader, SkeletonRows, Tabs, Toggle } from '../components/ui';
 import type { PowerPlan, StartupEntry } from '../types';
+import { SpeedTweaks } from './SpeedTweaks';
 import { AdminButton } from '../components/AdminNotice';
 import { useElevated } from '../lib/admin';
 
 export function PerformanceView() {
-  const [tab, setTab] = useState<'startup' | 'processes' | 'power'>('startup');
+  const [tab, setTab] = useState<'startup' | 'tweaks' | 'processes' | 'power'>('startup');
   return (
     <div className="animate-fade-up">
       <PageHeader module="perf" eyebrow="Performance" title="Make Windows start and run faster" description="Choose which apps start with Windows, see what's using your PC right now, and pick a power plan. Turning a startup app off never deletes it.">
-        <Tabs value={tab} onChange={setTab} items={[{ id: 'startup', label: 'Startup apps' }, { id: 'processes', label: 'Processes' }, { id: 'power', label: 'Power plan' }]} />
+        <Tabs value={tab} onChange={setTab} items={[{ id: 'startup', label: 'Startup apps' }, { id: 'tweaks', label: 'Speed tweaks' }, { id: 'processes', label: 'Processes' }, { id: 'power', label: 'Power plan' }]} />
       </PageHeader>
-      {tab === 'startup' ? <Startup /> : tab === 'processes' ? <Processes /> : <Power />}
+      {tab === 'startup' ? <Startup /> : tab === 'tweaks' ? <SpeedTweaks /> : tab === 'processes' ? <Processes /> : <Power />}
     </div>
   );
 }

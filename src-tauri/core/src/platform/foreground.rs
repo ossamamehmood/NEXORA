@@ -23,6 +23,19 @@ pub fn is_not_game(name: &str) -> bool {
 /// 3D graphics libraries a game loads.
 pub const GRAPHICS_DLLS: &[&str] = &["d3d9.dll", "d3d11.dll", "d3d12.dll", "vulkan-1.dll", "opengl32.dll", "d3d10.dll", "d3d8.dll"];
 
+/// The process id of the window you're using right now.
+pub fn foreground_pid() -> Option<u32> {
+    #[cfg(windows)]
+    {
+        // SAFETY: two read-only Win32 queries.
+        unsafe { win::foreground_pid() }
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 /// The process id of the fullscreen 3D app in front, if there is one.
 pub fn fullscreen_3d_pid() -> Option<u32> {
     #[cfg(windows)]
@@ -73,6 +86,16 @@ mod win {
         fn CloseHandle(h: *mut c_void) -> i32;
         fn K32EnumProcessModulesEx(process: *mut c_void, modules: *mut *mut c_void, cb: u32, needed: *mut u32, filter: u32) -> i32;
         fn K32GetModuleBaseNameW(process: *mut c_void, module: *mut c_void, name: *mut u16, size: u32) -> u32;
+    }
+
+    pub unsafe fn foreground_pid() -> Option<u32> {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        (pid != 0).then_some(pid)
     }
 
     pub unsafe fn fullscreen_3d_pid() -> Option<u32> {

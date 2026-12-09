@@ -33,6 +33,20 @@ This audit drove the NEXORA 2.0 feature set. For each product we note what users
 4. **No accounts, no telemetry, no background service.** Nothing runs when the window is closed.
 5. **Plain language.** Each finding says what it is, what removing it does, and whether it can be undone.
 
+## 3b. Second pass for NEXORA 2.9 (December 2026)
+
+Re-checked against CCleaner 7 (Health Check, Performance Optimizer, Driver Updater, Cloud Drive Cleaner), BleachBit 5 (new cleaners, cookie manager in beta), Wise Care 365 (System Slimming, privacy eraser, registry cleaner and defrag) and PrivaZer (deep traces in the MFT, USN journal and free space).
+
+| Gap we found | What 2.9 does |
+|---|---|
+| Paid cleaners clean on a schedule automatically | **Automatic cleanup**, free: low-risk rules only, while you're away, on mains power, skipping open apps |
+| Wise Care's "System Slimming" and others clear old driver and installer leftovers | Rules for old AMD and NVIDIA driver installers, crash dumps, Store app temp files; Windows' own Disk Cleanup already handles Windows.old and update leftovers |
+| Laptop users get nothing from most cleaners | **Battery mode** with Windows Energy Saver, battery health and cycles, game-on-battery warning, quiet background work on battery |
+| Long jobs show a spinner or a fake bar | Live progress from DISM, SFC and Optimize drives, Disk Cleanup tracked by freed space, honest "taking longer than usual" |
+| Cleaners compete with your work for the disk | All heavy work in Windows' background mode |
+
+Still deliberately left out: registry cleaning and registry "defrag", free-space and MFT wiping (heavy SSD writes for privacy gains most users don't need), and third-party driver downloads.
+
 ## 4. Things NEXORA deliberately does not do
 
 - Registry "cleaning". The gains are unmeasurable and the risk is real.

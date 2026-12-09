@@ -5,7 +5,7 @@
 <h1 align="center">NEXORA</h1>
 
 <p align="center"><b>A cleaner PC. Nothing broken.</b><br/>
-A free, open-source PC cleaner, health check and reversible Game Mode for Windows 10 and 11.</p>
+The free, open-source PC cleaner, optimizer, battery helper and reversible Game Mode for Windows 10 and 11.</p>
 
 <p align="center">
   <a href="https://nexorabeta.vercel.app/download"><img alt="Download for Windows" src="https://img.shields.io/badge/Download%20for%20Windows-free-B04CFF?style=for-the-badge&logo=windows&logoColor=white" /></a>
@@ -21,7 +21,7 @@ A free, open-source PC cleaner, health check and reversible Game Mode for Window
 </p>
 
 <p align="center">
-  <img alt="version 2.7.0" src="https://img.shields.io/badge/version-2.7.0-B04CFF?style=flat-square" />
+  <img alt="version 2.9.0" src="https://img.shields.io/badge/version-2.9.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -33,41 +33,31 @@ A free, open-source PC cleaner, health check and reversible Game Mode for Window
   <br/><sub><b>▶ <a href="https://nexorabeta.vercel.app/#film">Watch the full one-minute film with sound</a></b> · <a href="website/media/nexora-promo.mp4">Download the MP4</a></sub>
 </p>
 
-## What's new in 2.8
+## What's new in 2.9
 
-- **Speed tweaks with undo:** turn off animations and transparency, background Store apps and Game DVR, turn on Storage Sense, free space by turning off hibernation. Each one is a standard Windows setting with its own Undo.
-- **Smart background throttling:** when your PC is maxed out, heavy background apps are slowed for a moment using Windows' own Efficiency mode, so the app in front of you stays smooth. Nothing is closed.
-- **Your PC over time:** daily charts of free space, memory, boot time and startup apps, so you can see the difference.
-- **Ultra-light tray:** closing the window closes the interface completely, leaving only a tiny background helper.
+- **Battery mode for laptops.** Unplug and Windows' own Energy Saver turns on by itself, then off again when you plug back in, even when NEXORA isn't running. On battery NEXORA goes quiet: no background cleanup or memory care, busy background apps are slowed sooner, long Full scan jobs wait for the charger, and you get a heads-up if you start a game.
+- **Battery health.** Charge, time left, health as a percentage of the battery's original capacity, charge cycles, and practical tips that make it last longer. On a desktop the page simply says there's no battery.
+- **Automatic cleanup.** Once a week (you pick), safe junk is cleaned in the background while you're away from the PC, plugged in and not gaming. It skips the cache of any app that's open, keeps restorable copies, and tells you how much it freed.
+- **Low disk warning** when the Windows drive is nearly full.
+- **Wider cleaning.** 44 built-in rules now, adding old AMD and NVIDIA driver installers (often several GB), Windows crash dumps and update logs, Microsoft Store app temp files, the new Teams, Opera and Opera GX, more browser shader caches, Steam logs and dumps, Battle.net, GOG and Ubisoft caches, VS Code leftovers, Zoom logs and the Java cache.
+- **Time estimates you can trust.** Repairs and drive optimizing now report their own progress, and deep disk cleanup is tracked by the space it frees, so the countdown follows the real work. You always see time left, how far along the run is and how long it has taken. If something runs longer than usual, NEXORA says so instead of showing "a few seconds" forever.
+- **Lighter on your PC.** Scans and cleanups run in Windows' background mode, so they only use spare disk and CPU time. Windows repairs and drive optimizing run at low priority.
 
-### 2.7
+<details>
+<summary><b>Earlier releases</b></summary>
 
-- **Safety audit:** a last check before every deletion keeps Windows' own folders, boot and paging files and profile folders off limits, whatever feature asks. Nothing is ever deleted for good without Windows asking.
-- **Duplicates:** checked again byte for byte right before removal, and one copy of every file always stays.
-- **Game Mode for any game,** including fullscreen games NEXORA has never seen, and it clears cached memory for the game.
-- **Memory care on by default** (every 30 minutes), clearing idle and cached memory only when RAM gets busy.
+**2.8:** Speed tweaks with one-click Undo, smart background throttling with Windows Efficiency mode, "Your PC over time" charts, and an ultra-light tray that closes the interface completely.
 
-### 2.6
+**2.7:** A last safety check before every deletion, duplicates re-checked byte for byte with one copy always kept, Game Mode for any fullscreen game, and memory care on by default.
 
+**2.6:** One-click updates that restart NEXORA, the system tray, start with Windows, memory care, notifications and silent deep disk cleanup.
 
-- **Updates like any modern app:** one click downloads, verifies, installs quietly and restarts NEXORA.
-- **Lives in the tray:** Game Mode starts by itself when you launch a game, optional memory care frees idle RAM on your schedule, and notifications tell you when scans finish.
-- **Smarter Smart Care:** keeps running while you browse other pages, pauses other buttons so nothing clashes, learns real durations for better estimates and ends with a full report.
-- **Silent deep disk cleanup** and Store app updates without opening other apps.
+**2.5:** Deep disk cleanup with Windows' own Disk Cleanup, Optimize drives, driver updates from Windows Update and Microsoft Store app updates.
 
-### 2.5
-
-- **Deep disk cleanup.** Windows' own Disk Cleanup, system files included: update leftovers, Delivery Optimization files, crash dumps and more, often several GB. Full scan runs it for you.
-- **Optimize drives** (TRIM or defrag) as part of Full scan.
-- **Driver updates** from Windows Update only, with a restore point first, and **Microsoft Store app updates** next to your desktop app updates.
-
-### 2.4
-
-- **Measured FPS.** Record your game with Game Mode off, then on, and see the real difference in average FPS, 1% lows and hitches, measured with Microsoft's open-source PresentMon.
-- **Restart as administrator.** One click for the tools that need it: Windows repairs, drive optimizing, restore points, system-wide startup apps and the FPS meter. Windows asks first.
-- **Restore points** from Health, and **Weekly care**, an optional scan once a week at the time you pick.
+**2.4:** Measured FPS with PresentMon, Restart as administrator, restore points and Weekly care.
 
 See the [changelog](CHANGELOG.md) for everything.
+</details>
 
 <table>
   <tr>
@@ -75,8 +65,8 @@ See the [changelog](CHANGELOG.md) for everything.
     <td width="50%"><img src="website/media/screens/fps.webp" alt="Measured FPS comparing Game Mode off and on" /><p align="center"><sub><b>Measured FPS</b>: Game Mode off vs on</sub></p></td>
   </tr>
   <tr>
-    <td width="50%"><img src="website/media/screens/deep-uninstall.webp" alt="Deep Uninstall listing leftover folders and registry keys to remove" /><p align="center"><sub><b>Deep Uninstall</b>: leftovers included</sub></p></td>
-    <td width="50%"><img src="website/media/screens/cleaner.webp" alt="Cleanup showing every category and file before anything moves" /><p align="center"><sub><b>Cleanup</b>: see every file first</sub></p></td>
+    <td width="50%"><img src="website/media/screens/battery.webp" alt="Battery page with charge, health, charge cycles and battery mode" /><p align="center"><sub><b>Battery</b>: health, cycles and battery mode</sub></p></td>
+    <td width="50%"><img src="website/media/screens/trends.webp" alt="Your PC over time: free space, memory, boot time and startup apps" /><p align="center"><sub><b>Your PC over time</b>: proof it works</sub></p></td>
   </tr>
 </table>
 
@@ -84,31 +74,33 @@ See the [changelog](CHANGELOG.md) for everything.
 
 ## Why NEXORA
 
-Most PC cleaners ask you to trust one big button. NEXORA shows its work.
+Most PC cleaners ask you to trust one big button. NEXORA shows its work, and it's built to be the safest one on your PC.
 
-- **One scan, one button.** Smart Care checks junk, Windows Security, memory, app updates and old installers together. Nothing changes until you press Run, and you can stop at any time.
-- **See every file before anything moves.** Scans are read-only. You review each category, its files and what happens after cleaning.
-- **Undo anything for 14 days.** Cleaned files go to a quarantine you can restore from, and a restore never overwrites a newer file.
-- **Game Mode that cleans up after itself.** Every tweak is journaled before it happens and undone when your game closes, when NEXORA closes, or on the next start after a crash.
-- **Light on older PCs.** A native Rust core, a Lite interface for PCs with 8 GB of RAM or less, and nothing running in the background.
-- **Proof, not promises.** The built-in FPS meter shows what Game Mode actually changes on your PC.
-- **No account, no telemetry, no registry cleaning.**
+- **One scan, one button.** Smart Care checks junk, Windows Security, memory, app updates and old installers together. Full scan adds Windows' own deep disk cleanup, drive optimizing, a virus scan and repairs. Nothing changes until you press Run, and you can stop at any time.
+- **See every file before anything moves.** Scans are read-only. Every category says what it is and what happens after cleaning.
+- **Undo almost everything.** Cleaned files stay restorable for 14 days, speed tweaks have an Undo button, Game Mode puts everything back when your game closes (even after a crash), and battery mode restores your old Energy Saver setting when you turn it off.
+- **It can't break Windows.** A last check before every deletion refuses Windows' own folders, boot and paging files, program folders and profile folders, whatever feature asks. No registry cleaning, no services stopped, no driver of its own.
+- **Light on any PC.** A native Rust core. In the tray the interface closes completely and the background helper checks a few numbers every 30 seconds. Heavy work only runs in Windows' background mode, while you're away, on mains power.
+- **Proof, not promises.** Measured FPS shows what Game Mode really changes, and "Your PC over time" charts free space, memory, boot time and startup apps day by day.
+- **Free and private.** No account, no ads, no upsell and no telemetry. MIT licensed.
 
 ## Features
 
 | | |
 |---|---|
-| **Smart Care** | Smart scan (about 30 s) or Full scan, which adds a Defender virus scan, deep disk cleanup, drive optimizing (TRIM/defrag), Windows health checks, the Recycle Bin, startup apps and optional Windows repair. Tick what to run, see how long it will take, watch live progress, stop whenever you like. |
-| **Cleanup** | **Deep disk cleanup** runs Windows' own Disk Cleanup for system files (Windows Update cleanup, Delivery Optimization, crash dumps, upgrade leftovers; Windows.old only if you tick it). Plus 27 built-in rules: Windows temp and update leftovers, thumbnail cache, crash dumps and error reports, every Chrome, Edge, Brave, Vivaldi and Firefox profile cache, Discord, Slack, Teams, VS Code, Steam and Epic web caches, GPU shader caches (opt-in) and developer caches (opt-in). Plus 4,000+ optional community rules from [Winapp2](https://github.com/MoscaDotTo/Winapp2), never ticked for you. |
-| **Protection** | Reads Microsoft Defender and any other antivirus from Windows Security, and runs Defender's own quick or full virus scan, with a time estimate from your last scan. Never changes security settings. |
-| **Performance** | Startup apps switched on or off the same way Task Manager does it, a power plan switcher, and live processes (protected Windows processes can't be ended). |
-| **Game Mode** | Balanced, Performance and Maximum presets. Pauses Game Bar background recording, makes sure Windows Game Mode is on, and NEXORA itself drops to low priority while you play. Picks up your game even if you start it later. Streaming mode raises OBS, Streamlabs and XSplit and keeps the game at Above normal so the encoder never starves. Auto start for 36 known games and anything in Steam, Epic, Xbox, GOG, Riot, EA, Ubisoft, Rockstar or Battle.net folders. **Measured FPS** records your real average FPS, 1% lows and hitches with Microsoft's PresentMon, with Game Mode off and on, so you see the actual difference on your PC. |
-| **Applications** | Desktop app updates through Microsoft's `winget`, Microsoft Store app updates, driver updates from Windows Update only (picked by you, restore point first), and **Deep Uninstall**: the app's own uninstaller, then the folders and registry keys it left behind, matched by exact name, with folders sent to the Recycle Bin and registry keys backed up to a `.reg` file first. |
-| **My Clutter** | Old installers in Downloads, largest files and file types in any folder, and a SHA-256 duplicate finder. Everything you tick goes to the Recycle Bin, and one copy of every file is always kept. |
-| **Health** | Measured checks with recommendations, plus fixes with a time estimate on each: flush DNS, empty Recycle Bin, clear clipboard, free idle memory, refresh icon cache, check for Windows updates, repair Windows system files (DISM + SFC), fix stuck Windows Update downloads, optimize drives (TRIM/defrag), create a restore point, ARP, component cleanup and Winsock (labelled when they need admin or a restart). Tools that need administrator rights offer a one-click **Restart as administrator**. |
-| **History** | Totals, quarantine with restore and delete, and a log of every clean-up. |
-| **Weekly care** | Optional and off by default. Windows Task Scheduler opens NEXORA once a week and starts a Smart scan; nothing is cleaned until you review it. No NEXORA process runs in between. |
-| **Updates** | Checks NEXORA's GitHub releases when it opens and shows an Update button in the title bar. The installer is downloaded from GitHub releases only and checked against the published SHA-256 before it runs. |
+| **Smart Care** | Smart scan (about 30 s) or Full scan, which adds a Defender virus scan, Windows' own deep disk cleanup, drive optimizing (TRIM/defrag), Windows health checks, the Recycle Bin, startup apps and Windows repair. Full scan asks for administrator rights when you press Scan. A live countdown follows each task's real progress and learns how long things take on your PC. |
+| **Cleanup** | 44 built-in rules: Windows temp, update and setup leftovers, old AMD and NVIDIA driver installers, crash dumps, error reports and update logs, thumbnail cache, Microsoft Store app temp files, every Chrome, Edge, Brave, Vivaldi, Opera and Firefox profile, Discord, Slack, Teams, Zoom, VS Code, Java, Steam, Epic, Battle.net, GOG and Ubisoft caches, GPU shader caches (opt-in) and developer caches (opt-in). **Deep disk cleanup** runs Windows' own Disk Cleanup for system files. Plus 4,000+ optional community rules from [Winapp2](https://github.com/MoscaDotTo/Winapp2), never ticked for you. |
+| **Automatic cleanup** | Every day to every month (weekly by default). Only low-risk rules, only while you're away, plugged in and not gaming, skipping any app that's open. Restorable copies, and a notification with what it freed. |
+| **Protection** | Reads Microsoft Defender and any other antivirus from Windows Security and runs Defender's own quick or full scan. Never changes security settings. |
+| **Performance** | Startup apps (switched the same way Task Manager does), **Speed tweaks** with Undo (animations, transparency, background Store apps, Game DVR, Storage Sense, hibernation), **smart background throttling** with Windows Efficiency mode, live processes and a power plan switcher. |
+| **Battery** | Laptop battery charge, time left, health, charge cycles and tips. **Battery mode** turns on Windows Energy Saver when you unplug (or below 50, 30 or 20%) and keeps NEXORA quiet on battery. |
+| **Game Mode** | Balanced, Performance and Maximum presets, started automatically for known games, anything in a game store's folder and any fullscreen 3D game. Streaming mode for OBS, Streamlabs and XSplit. **Measured FPS** records average FPS, 1% lows and hitches with Microsoft's PresentMon, Game Mode off vs on. A heads-up if you're gaming on battery. |
+| **Applications** | Desktop app updates through `winget`, Microsoft Store app updates, driver updates from Windows Update only (restore point first), and **Deep Uninstall**: the app's own uninstaller, then leftovers matched by exact name, folders to the Recycle Bin and registry keys backed up first. |
+| **My Clutter** | Old installers in Downloads, largest files and file types, and a SHA-256 duplicate finder that re-checks byte for byte before removing a copy and always keeps one. |
+| **Health** | Measured checks with fixes: DNS, Recycle Bin, clipboard, idle memory, icon cache, Windows Update, DISM + SFC repair, stuck update downloads, drive optimizing, restore points, ARP, component cleanup and Winsock. |
+| **History** | Totals, quarantine with restore, a log of every clean-up, and **Your PC over time** charts. |
+| **In the background** | Tray icon, start with Windows, memory care, low disk warning, automatic cleanup, battery mode, Game Mode auto start and notifications. All optional, all light. |
+| **Updates** | One click downloads from GitHub releases, checks the SHA-256, installs quietly and restarts NEXORA. |
 
 ## Game Mode in detail
 
@@ -129,14 +121,14 @@ FPS gains depend on the PC. They're largest on machines with many background app
 
 The full rules are in [SECURITY.md](SECURITY.md). In short:
 
-1. The interface picks built-in rules by id. It can't send folders or paths to clean.
-2. Cleaning only accepts files from the latest scan, and re-checks each one right before removal (size, modified time, real folder after resolving links).
-3. System, program and personal locations are worked out from Windows itself, on any drive.
-4. Symlinks, junctions and OneDrive cloud-only files are never followed or downloaded.
-5. Browser logins, cookies, password vaults, mail archives, keys and virtual disks are blocked everywhere.
-6. Community rules are off by default, never pre-selected, can't target personal folders or whole drives, and ignore registry entries.
+1. The interface picks built-in rules, tasks, tweaks and Settings pages by id from fixed lists. It can't send folders, paths or commands of its own.
+2. Cleaning only accepts files from the latest scan and re-checks each one right before removal (size, modified time, real folder after resolving links). A file that changed since the scan is kept.
+3. A hard floor refuses Windows' own folders, boot and paging files, program folders and profile folders for every feature and every role.
+4. Symlinks, junctions and OneDrive cloud-only files are never followed or downloaded. Browser logins, cookies, password vaults, mail archives, keys and virtual disks are blocked everywhere.
+5. Two roles, Windows' own: a normal user cleans their own junk and changes their own settings; anything that changes Windows for everyone needs administrator rights, which only Windows can grant.
+6. Unattended work (automatic cleanup, memory care, throttling) uses only low-risk actions and stops on battery, during games and while you're using the PC.
 
-These rules are covered by Rust tests that run on Windows for every change, including real junction, locked-file and `%SystemRoot%` tests.
+Every rule is covered by tests that run on Windows for every change, including integration tests for both roles, real junction and locked-file tests, and a full scan, clean and restore round trip.
 
 ## Download
 
@@ -168,7 +160,7 @@ docs/                Architecture, build guide, competitive audit
 
 ## How NEXORA compares
 
-We studied CCleaner, Microsoft PC Manager, Razer Cortex and open-source projects such as BleachBit, Czkawka, WinUtil and Bulk Crap Uninstaller. The findings, including what we deliberately don't do, are in [docs/competitive-audit-2026.md](docs/competitive-audit-2026.md). NEXORA's code is its own; no GPL code is included.
+We studied CCleaner, Wise Care 365, PrivaZer, Advanced SystemCare, Microsoft PC Manager, Razer Cortex and open-source projects such as BleachBit, Czkawka, WinUtil and Bulk Crap Uninstaller. The findings, including what we deliberately don't do, are in [docs/competitive-audit-2026.md](docs/competitive-audit-2026.md). NEXORA's code is its own; no GPL code is included.
 
 ## Contributing
 

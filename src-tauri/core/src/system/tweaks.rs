@@ -153,7 +153,7 @@ fn write(key: &str, name: &str, v: Option<u32>) -> bool {
 }
 
 fn hiberfil() -> PathBuf {
-    PathBuf::from(format!("{}\\hiberfil.sys", std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())))
+    PathBuf::from(format!("{}\\hiberfil.sys", crate::platform::system_drive()))
 }
 
 fn hibernation_on() -> bool {

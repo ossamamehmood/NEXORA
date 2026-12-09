@@ -130,7 +130,10 @@ fn battery_mode_does_nothing_without_a_battery() {
 fn every_built_in_rule_stays_out_of_protected_places() {
     for r in CleanerRule::get_default_rules() {
         for p in &r.target_paths {
-            assert!(hard_floor(p).is_ok(), "rule {} targets a protected place: {}", r.id, p.display());
+            // Rules clean what is inside their folders (the folder itself, such as
+            // C:\Windows\Temp, always stays), so check a file within each one.
+            let inside = p.join("nexora-example.tmp");
+            assert!(hard_floor(&inside).is_ok(), "rule {} targets a protected place: {}", r.id, p.display());
         }
         assert!(!r.after_effect.is_empty(), "rule {} must say what happens after cleaning", r.id);
     }

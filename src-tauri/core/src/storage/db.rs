@@ -308,6 +308,11 @@ impl AppDatabase {
         if fs::symlink_metadata(dst).is_ok() {
             return Err(format!("A file already exists at {}. Move it first if you want the old one back.", record.original_path));
         }
+        // The folder it came from must still be a real folder: if any part of the way
+        // there became a junction or link, restoring could put the file somewhere else.
+        if crate::security::hard_floor(dst).is_err() || crate::platform::exact::link_in_chain(dst, None) {
+            return Err(format!("The folder {} came from has changed into a link, so it wasn't restored there.", record.original_path));
+        }
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("Could not recreate the folder: {}", e))?;
         }

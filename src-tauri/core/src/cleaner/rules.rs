@@ -109,7 +109,7 @@ impl CleanerRule {
         let roaming = dirs::config_dir();
         let home = dirs::home_dir();
         let local_low = home.as_ref().map(|h| h.join("AppData").join("LocalLow"));
-        let windir = PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()));
+        let windir = PathBuf::from(crate::platform::windows_dir());
         let program_data = PathBuf::from(std::env::var("ProgramData").unwrap_or_else(|_| "C:\\ProgramData".into()));
 
         // ---------------- System ----------------
@@ -155,7 +155,7 @@ impl CleanerRule {
             .age(168)
             .admin()
             .after("Older update logs are gone. Windows keeps writing new ones.");
-        let system_drive = PathBuf::from(format!("{}\\", std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())));
+        let system_drive = PathBuf::from(format!("{}\\", crate::platform::system_drive()));
         b.add("driver_installer_leftovers", "Old Graphics Driver Installers", "Setup files AMD and NVIDIA unpack or download when you install a driver", "System", RiskLevel::Low)
             .paths([
                 system_drive.join("AMD"),

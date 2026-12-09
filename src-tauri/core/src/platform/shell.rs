@@ -135,7 +135,7 @@ pub fn reveal_in_explorer(path: &str) -> Result<(), String> {
     if !p.is_absolute() || !p.exists() || path.contains('"') {
         return Err("That file no longer exists".into());
     }
-    let windir = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+    let windir = super::windows_dir();
     shell_open(&format!("{}\\explorer.exe", windir), &format!("/select,\"{}\"", path))
 }
 

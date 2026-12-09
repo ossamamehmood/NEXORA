@@ -210,12 +210,13 @@ fn auto_clean_now(app: &AppHandle) -> (u64, usize) {
     use nexora_core::cleaner::CleanerEngine;
     let Some(db) = app.try_state::<Db>() else { return (0, 0) };
     let settings = db.get_settings();
-    let elevated = nexora_core::platform::elevation::is_elevated();
     // Skip caches of apps that are open right now: they may be writing to them.
     let running: std::collections::HashSet<String> = TelemetryEngine::process_facts().into_iter().map(|f| f.name.to_ascii_lowercase()).collect();
     let rules: Vec<CleanerRule> = CleanerRule::all_rules(false)
         .into_iter()
-        .filter(|r| r.enabled_by_default && r.risk_level == RiskLevel::Low && (!r.requires_admin || elevated))
+        // Never admin-only rules unattended: those folders (Windows Temp, C:\\AMD, ...)
+        // can be shared with other accounts, so they're only cleaned when you press Run.
+        .filter(|r| r.enabled_by_default && r.risk_level == RiskLevel::Low && !r.requires_admin)
         .filter(|r| !nexora_core::cleaner::rules::owner_processes(&r.id).iter().any(|p| running.contains(*p)))
         .collect();
     let _bg = nexora_core::platform::process::BackgroundMode::enter();

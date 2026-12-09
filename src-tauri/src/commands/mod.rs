@@ -108,8 +108,16 @@ pub fn get_app_version() -> String {
 /// Checks GitHub for a newer release. `None` means you're up to date.
 #[tauri::command]
 pub async fn check_for_update() -> Result<Option<nexora_core::update::UpdateInfo>, String> {
-    blocking(|| nexora_core::update::check(nexora_core::APP_VERSION)).await?
+    let found = blocking(|| nexora_core::update::check(nexora_core::APP_VERSION)).await??;
+    if let Ok(mut last) = LAST_UPDATE.lock() {
+        *last = found.clone();
+    }
+    Ok(found)
 }
+
+/// The update NEXORA itself found on GitHub. Installing always uses this copy,
+/// never the one the page sends back.
+static LAST_UPDATE: Mutex<Option<nexora_core::update::UpdateInfo>> = Mutex::new(None);
 
 #[derive(Clone, serde::Serialize)]
 struct UpdateProgress {
@@ -124,6 +132,13 @@ pub async fn install_update(app: AppHandle, info: nexora_core::update::UpdateInf
     if !nexora_core::update::installed_with_setup() {
         return Err("This copy wasn't installed with NEXORA's setup (portable or MSI), so it can't update itself. Download the new version from GitHub.".into());
     }
+    // The page only says which version it means; the details come from NEXORA's own check.
+    let info = LAST_UPDATE
+        .lock()
+        .ok()
+        .and_then(|l| l.clone())
+        .filter(|l| l.version == info.version)
+        .ok_or("Check for updates again, then install.")?;
     let emitter = app.clone();
     let path = blocking(move || {
         let dir = std::env::temp_dir().join("NEXORA-update");

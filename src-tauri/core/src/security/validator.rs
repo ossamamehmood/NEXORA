@@ -40,7 +40,7 @@ pub struct WinRoots {
 impl WinRoots {
     pub fn detect() -> Self {
         let env = |k: &str, d: &str| normalize(&std::env::var(k).unwrap_or_else(|_| d.to_string())).unwrap_or_else(|| d.to_uppercase());
-        let windir = env("SystemRoot", "C:\\Windows");
+        let windir = normalize(&crate::platform::windows_dir()).unwrap_or_else(|| "C:\\WINDOWS".into());
         let mut program_files = vec![
             env("ProgramFiles", "C:\\Program Files"),
             env("ProgramFiles(x86)", "C:\\Program Files (x86)"),
@@ -136,6 +136,12 @@ pub fn hard_floor(path: &Path) -> Result<(), String> {
         return Err("a drive root".into());
     }
     let rest = &p[3..]; // after "C:\"
+    // Windows ignores trailing dots and spaces in folder names and resolves "..",
+    // so "C:\Windows.\System32" or "C:\Temp\..\Windows" would slip past the
+    // name checks below. Such paths never come from NEXORA's own scans.
+    if rest.split('\\').any(|c| c == ".." || c == "." || (c.len() > 1 && (c.ends_with('.') || c.ends_with(' ')))) {
+        return Err("an unusual path form".into());
+    }
     const NEVER_UNDER: &[&str] = &[
         "WINDOWS\\SYSTEM32", "WINDOWS\\SYSWOW64", "WINDOWS\\WINSXS", "WINDOWS\\BOOT", "WINDOWS\\SYSTEM", "WINDOWS\\SERVICING",
         "WINDOWS\\ASSEMBLY", "WINDOWS\\MICROSOFT.NET", "WINDOWS\\FONTS", "WINDOWS\\INF", "WINDOWS\\SYSTEMAPPS", "WINDOWS\\SYSTEMRESOURCES",

@@ -64,11 +64,11 @@ pub fn allowed(id: &str) -> bool {
 }
 
 fn windir() -> PathBuf {
-    PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()))
+    PathBuf::from(crate::platform::windows_dir())
 }
 
 fn system_drive() -> PathBuf {
-    PathBuf::from(format!("{}\\", std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())))
+    PathBuf::from(format!("{}\\", crate::platform::system_drive()))
 }
 
 /// Total size of a folder, not following links, stopping after `limit` entries.
@@ -239,7 +239,7 @@ pub fn run(ids: &[String]) -> DiskCleanupResult {
             clear_marks();
             return fail("None of those items exist on this PC.");
         }
-        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        let drive = crate::platform::system_drive();
         // Run Disk Cleanup out of sight: as a one-off SYSTEM task it has no window on
         // your desktop. If Task Scheduler refuses, run it directly instead.
         let status = match run_hidden(&drive) {

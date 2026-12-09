@@ -58,9 +58,11 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           $v = (Get-Content package.json | ConvertFrom-Json).version
-          if ("${{ github.ref_type }}" -eq "tag" -and "v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} does not match package.json version $v" }
+          if ($env:REF_TYPE -eq "tag" -and "v$v" -ne $env:REF_NAME) { throw "Tag $($env:REF_NAME) does not match package.json version $v" }
           gh release view "v$v" --repo "${{ github.repository }}" *> $null
           $exists = $LASTEXITCODE -eq 0
           $global:LASTEXITCODE = 0

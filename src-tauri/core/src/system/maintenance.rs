@@ -282,7 +282,7 @@ fn reset_update_downloads(id: &str) -> MaintenanceExecutionResult {
     if update_in_progress() {
         return res(id, false, "Windows is installing an update or waiting for a restart. Restart first, then try again.");
     }
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+    let root = crate::platform::windows_dir();
     let dir = std::path::PathBuf::from(&root).join("SoftwareDistribution").join("Download");
     let net = |verb: &str, svc: &str| hidden_command(&system_tool("net.exe")).args([verb, svc]).output().map(|o| o.status.success()).unwrap_or(false);
     // Stopping needs admin: if Windows Update won't stop, change nothing.

@@ -187,21 +187,6 @@ pub fn trim_working_set(pid: u32) -> bool {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn realtime_is_never_representable() {
-        assert_eq!(Priority::from_win(0x100), Some(Priority::High));
-        for p in [Priority::Idle, Priority::BelowNormal, Priority::Normal, Priority::AboveNormal, Priority::High] {
-            assert_ne!(p.to_win(), 0x100);
-            assert_eq!(Priority::from_win(p.to_win()), Some(p));
-        }
-        assert_eq!(Priority::parse("realtime"), Priority::Normal);
-        assert_eq!(Priority::parse("Above_Normal"), Priority::AboveNormal);
-    }
-}
 
 /// While alive, the current thread runs in Windows' background mode: low CPU,
 /// disk and memory priority. Scans and cleanups use it so they never compete
@@ -243,5 +228,21 @@ mod bg {
     extern "system" {
         pub fn GetCurrentThread() -> *mut c_void;
         pub fn SetThreadPriority(h: *mut c_void, priority: i32) -> i32;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn realtime_is_never_representable() {
+        assert_eq!(Priority::from_win(0x100), Some(Priority::High));
+        for p in [Priority::Idle, Priority::BelowNormal, Priority::Normal, Priority::AboveNormal, Priority::High] {
+            assert_ne!(p.to_win(), 0x100);
+            assert_eq!(Priority::from_win(p.to_win()), Some(p));
+        }
+        assert_eq!(Priority::parse("realtime"), Priority::Normal);
+        assert_eq!(Priority::parse("Above_Normal"), Priority::AboveNormal);
     }
 }

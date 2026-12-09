@@ -162,17 +162,6 @@ mod win {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn everyday_fullscreen_apps_are_not_games() {
-        assert!(is_not_game("Chrome.exe"));
-        assert!(is_not_game("vlc.exe"));
-        assert!(!is_not_game("eldenring.exe"));
-    }
-}
 
 /// Seconds since the last keyboard or mouse input (GetLastInputInfo).
 pub fn idle_seconds() -> u64 {
@@ -202,4 +191,16 @@ pub fn idle_seconds() -> u64 {
     }
     #[cfg(not(windows))]
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn everyday_fullscreen_apps_are_not_games() {
+        assert!(is_not_game("Chrome.exe"));
+        assert!(is_not_game("vlc.exe"));
+        assert!(!is_not_game("eldenring.exe"));
+    }
 }

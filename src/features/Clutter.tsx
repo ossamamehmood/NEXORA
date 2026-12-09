@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Copy, FolderOpen, FolderSearch, HardDrive, PackageOpen, Recycle } from 'lucide-react';
 import { api } from '../services/api';
-import { useAction } from '../lib/app-state';
+import { useAction, useApp } from '../lib/app-state';
 import { bytes, count, cx, shortPath } from '../lib/format';
 import { Empty, PageHeader, Spinner, Tabs } from '../components/ui';
 import type { ClutterScan, DiskAnalysisResult, DuplicateScanResult, KnownFolder } from '../types';
@@ -113,6 +113,7 @@ function LargeFiles({ path }: { path: string }) {
 }
 
 function Duplicates({ path }: { path: string }) {
+  const { toast } = useApp();
   const [res, setRes] = useState<DuplicateScanResult | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const { busy, run } = useAction();
@@ -136,16 +137,30 @@ function Duplicates({ path }: { path: string }) {
       setPicked(new Set());
     }
   };
-  const flip = (p: string) =>
+  // One copy of every file always stays: ticking the last unticked copy in a group isn't allowed.
+  const flip = (p: string) => {
+    const g = res?.duplicate_groups.find((x) => x.file_paths.includes(p));
+    if (g && !picked.has(p) && g.file_paths.filter((x) => !picked.has(x)).length <= 1) {
+      toast('One copy always stays, so this one is kept. Untick another copy first if you prefer to keep that one.', 'info');
+      return;
+    }
     setPicked((s) => {
       const n = new Set(s);
       if (n.has(p)) n.delete(p);
       else n.add(p);
       return n;
     });
+  };
+  const selectExtras = () => setPicked(new Set((res?.duplicate_groups ?? []).flatMap((g) => g.file_paths.slice(1))));
   return (
     <div className="space-y-5">
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        {res && res.duplicate_groups.length > 0 && (
+          <>
+            <button className="btn-ghost btn-sm" onClick={selectExtras}>Select all extra copies</button>
+            <button className="btn-ghost btn-sm" onClick={() => setPicked(new Set())}>Clear selection</button>
+          </>
+        )}
         <button className="btn-primary" disabled={!path || busy === 'scan'} onClick={scan}>
           {busy === 'scan' ? <Spinner /> : <Copy className="size-4" />} Find duplicates
         </button>
@@ -164,11 +179,11 @@ function Duplicates({ path }: { path: string }) {
                   <span className="num text-2xs text-ink-3">sha256 {g.sha256_hash.slice(0, 10)}</span>
                 </div>
                 <ul>
-                  {g.file_paths.map((p, i) => (
+                  {g.file_paths.map((p) => (
                     <li key={p} className="flex items-center gap-3 px-4 py-2 border-t hairline first:border-t-0 text-[13px]">
                       <input type="checkbox" checked={picked.has(p)} onChange={() => flip(p)} aria-label={`Remove ${p}`} />
                       <span className="num truncate flex-1 text-ink-2" title={p} data-selectable>{shortPath(p, 96)}</span>
-                      {i === 0 && !picked.has(p) && <span className="chip text-ok border-ok/30 bg-ok/10">keep</span>}
+                      {!picked.has(p) && g.file_paths.find((x) => !picked.has(x)) === p && <span className="chip text-ok border-ok/30 bg-ok/10">kept</span>}
                       <button className="text-ink-3 hover:text-ink" onClick={() => api.reveal(p).catch(() => undefined)} aria-label="Show in Explorer">
                         <FolderOpen className="size-3.5" />
                       </button>
@@ -187,7 +202,7 @@ function Duplicates({ path }: { path: string }) {
             <button className="btn-primary w-full" disabled={!picked.size || busy === 'recycle'} onClick={recycle}>
               {busy === 'recycle' ? <Spinner /> : <Recycle className="size-4" />} Move to Recycle Bin
             </button>
-            <p className="text-xs text-ink-3">You can restore them from the Recycle Bin. NEXORA always keeps at least one copy of every file, even if you tick them all.</p>
+            <p className="text-xs text-ink-3">Only the extra copies go, to the Recycle Bin where you can restore them. One copy of every file always stays, and NEXORA checks each file again byte for byte right before removing anything.</p>
           </aside>
         </div>
       )}

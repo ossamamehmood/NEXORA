@@ -77,7 +77,7 @@ export function GameModeView() {
                 <div className="text-ink-2 text-[13px] mt-0.5">
                   {active
                     ? state?.active_game
-                      ? `${state.active_game.executable} · ${bytes(state.active_game.memory_bytes)} · found ${state.active_game.source === 'library' ? 'in your game library' : 'by profile'}`
+                      ? `${state.active_game.executable} · ${bytes(state.active_game.memory_bytes)} · found ${state.active_game.source === 'library' ? 'in your game library' : state.active_game.source === 'fullscreen' ? 'as a fullscreen 3D game' : 'by profile'}`
                       : 'No game detected yet. Launch it, then press Apply again to prioritise it.'
                     : 'Pick a preset, start your game, then turn it on. Or let Auto start do it.'}
                 </div>
@@ -155,7 +155,7 @@ export function GameModeView() {
               <Toggle checked={settings?.auto_game_mode ?? false} onChange={(v) => updateSettings({ auto_game_mode: v })} label="Auto start" />
               <span className="text-[13px] leading-snug">
                 <span className="font-medium">Auto start</span>
-                <span className="block text-ink-3 text-xs mt-0.5">Turns on when a known game launches, while NEXORA is open. Uses your last preset.</span>
+                <span className="block text-ink-3 text-xs mt-0.5">Turns on when any game starts, even fullscreen games NEXORA has never seen, while NEXORA is open or in the tray. Uses your last preset.</span>
               </span>
             </label>
             <label className="flex items-start gap-3 cursor-pointer">

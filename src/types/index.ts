@@ -320,7 +320,7 @@ export interface DetectedGame {
   pid: number;
   cpu_usage: number;
   memory_bytes: number;
-  source: 'profile' | 'library';
+  source: 'profile' | 'library' | 'fullscreen';
   start_time: number;
 }
 

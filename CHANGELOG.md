@@ -2,6 +2,21 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.7.0] - 2026-12-09
+
+### Safety audit
+Every place NEXORA deletes, moves or changes anything was reviewed again. Changes from the audit:
+- **A last line of defence before every deletion.** Whatever feature asks (Cleanup, duplicates, clutter, Deep Uninstall), NEXORA now refuses at the last moment to touch drive roots, `Windows\System32`, `SysWOW64`, `WinSxS`, `Boot`, `Fonts`, `INF`, `servicing`, the .NET and assembly folders, boot and paging files (`bootmgr`, `pagefile.sys`, `hiberfil.sys`, `swapfile.sys`), `System Volume Information`, the Recycle Bin, EFI and Recovery folders, the top of Program Files, ProgramData and Users, and anyone's profile or AppData folder itself.
+- **No silent permanent deletes.** If a file is too big for the Recycle Bin, Windows now asks first instead of deleting it for good.
+- **Duplicates can never lose your last copy.** Right before removing a copy, NEXORA checks again, byte for byte (SHA-256), that the copy being removed and at least one copy being kept are still identical. If either changed, nothing in that group is removed. The page won't let you tick every copy, shows which one is kept, and has "Select all extra copies" and "Clear selection".
+
+### Added
+- **Game Mode for any game.** Besides known games and anything in a game store's folder, Auto Game Mode now recognises any fullscreen 3D game it has never seen (an app filling the screen with Direct3D, Vulkan or OpenGL loaded). Browsers, video players and other everyday fullscreen apps are excluded. Nothing is injected into the game.
+- **Cached memory.** With administrator rights, "Free idle memory", memory care and Game Mode (Performance and Maximum) also clear Windows' standby (cached) memory, the same call Sysinternals RAMMap uses.
+
+### Changed
+- Memory care is on by default for new installs, every 30 minutes (recommended). The guide asks how often you'd like it.
+
 ## [2.6.0] - 2026-12-09
 
 ### Added

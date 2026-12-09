@@ -174,6 +174,37 @@ run on Windows for every change.
   (`MDM_EnterpriseModernAppManagement_AppManagement01.UpdateScanMethod`) in the
   background. It needs administrator rights and never opens the Store.
 
+## Safety audit (2.7.0)
+
+Every path that deletes, moves or changes something was reviewed:
+
+| Feature | Where it acts | How it's kept safe |
+|---|---|---|
+| Cleanup | Known cache, temp and log folders | Path allowlist per rule, re-checked right before removal (size, date, links, real parent folder), the last-line floor below, quarantine for 14 days by default |
+| Duplicates, My Clutter | Folders you pick | Recycle Bin only, files must be from the last scan, SHA-256 re-check, one copy always kept, floor below |
+| Deep Uninstall | Folders and registry keys named after the removed app | Only after its own uninstaller ran, exact-name matches, Recycle Bin, `.reg` backup first, never shared folders or Windows |
+| Deep disk cleanup | Windows' own Disk Cleanup handlers | Windows does the deleting; fixed handler list; marks and task removed afterwards |
+| Game Mode | Process priorities, power plan, a few per-user settings | Journal written first, undone when the game closes, on exit, or after a crash; Windows and security processes are never touched |
+| Memory care | Memory of idle apps of your own account, Windows' standby cache | Nothing is closed; Windows pages data back in on demand |
+| Repairs, drivers | DISM, SFC, defrag, Windows Update | Windows' own tools only, restore point before drivers |
+
+**The last-line floor** (`security::hard_floor`) is checked right before any file
+or folder is deleted or sent to the Recycle Bin, by every feature. It refuses
+drive roots; `Windows\System32`, `SysWOW64`, `WinSxS`, `Boot`, `System`,
+`servicing`, `assembly`, `Microsoft.NET`, `Fonts`, `INF`, `SystemApps`,
+`SystemResources` and other core Windows folders; `bootmgr`, `pagefile.sys`,
+`hiberfil.sys` and `swapfile.sys`; `System Volume Information`, `$Recycle.Bin`,
+`EFI`, `Recovery` and Windows upgrade folders; the top of `Windows`,
+`Program Files`, `ProgramData` and `Users`; and any user's profile or AppData
+folder itself. Paths with wildcards, network shares and device paths are refused.
+
+Recycle Bin moves use `FOF_WANTNUKEWARNING`, so Windows asks before anything
+too large for the Recycle Bin would be deleted permanently.
+
+NEXORA has no kernel driver, installs no service and never edits boot
+configuration, drivers' files, Windows Update settings, Defender settings or
+system-wide registry policies, so it has no way to cause a blue screen.
+
 ## What NEXORA does not do
 
 Registry cleaning, driver downloads, disabling Defender or Windows Update,

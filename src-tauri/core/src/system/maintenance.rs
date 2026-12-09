@@ -146,8 +146,10 @@ impl MaintenanceRoutines {
                         n += 1;
                     }
                 }
+                // With administrator rights, also clear Windows' standby (cached) memory.
+                let cache = crate::platform::memory::purge_standby_list().is_ok();
                 if cfg!(windows) {
-                    res(task_id, true, format!("Released unused memory from {} idle apps. Active apps were left alone.", n))
+                    res(task_id, true, format!("Released unused memory from {} idle apps{}. Active apps were left alone.", n, if cache { " and cleared cached memory" } else { "" }))
                 } else {
                     res(task_id, false, "Only available on Windows")
                 }

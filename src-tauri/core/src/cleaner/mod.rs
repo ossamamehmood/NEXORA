@@ -457,6 +457,9 @@ impl CleanerEngine {
         if let crate::security::ValidationResult::Blocked(r) = SecurityValidator::validate_target_path(p) {
             return Verify::Blocked(r);
         }
+        if let Err(r) = crate::security::hard_floor(p) {
+            return Verify::Blocked(r);
+        }
         // Resolve the real parent folder: if any folder on the way was swapped for
         // a junction or symlink since the scan, it will resolve outside the root.
         let root_real = roots.entry(fp.root.clone()).or_insert_with(|| fp.root.canonicalize().ok()).clone();

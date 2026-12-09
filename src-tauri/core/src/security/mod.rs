@@ -1,3 +1,3 @@
 pub mod validator;
 
-pub use validator::{FileFlags, SecurityValidator, ValidationResult};
+pub use validator::{hard_floor, FileFlags, SecurityValidator, ValidationResult};

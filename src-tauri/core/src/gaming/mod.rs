@@ -272,6 +272,19 @@ const SELF_THROTTLING: &[&str] = &["msedge.exe", "chrome.exe", "brave.exe", "fir
 
 /// NEXORA's own process plus everything it started (the WebView2 processes that
 /// draw the window), found by walking parent links.
+/// Any game NEXORA has no profile for: the fullscreen 3D app in front, unless it's
+/// a browser, player or other everyday app, a Windows component, or protected.
+fn detect_fullscreen(facts: &[ProcessFacts], pid: Option<u32>) -> Option<DetectedGame> {
+    let pid = pid?;
+    let f = facts.iter().find(|f| f.pid == pid)?;
+    let exe = f.exe.to_ascii_lowercase().replace('/', "\\");
+    if !f.same_user || is_protected_for_gaming(&f.name) || crate::platform::foreground::is_not_game(&f.name) || exe.contains("\\windows\\") || exe.contains("\\windowsapps\\microsoft.") {
+        return None;
+    }
+    let pretty = f.name.trim_end_matches(".exe").trim_end_matches(".EXE").replace(['-', '_'], " ");
+    Some(DetectedGame { name: pretty, executable: f.name.clone(), pid: f.pid, cpu_usage: f.cpu_usage, memory_bytes: f.memory_bytes, source: "fullscreen".into(), start_time: f.start_time })
+}
+
 /// Releases memory NEXORA itself (and its WebView2 helpers) isn't using, e.g. when
 /// its window goes to the tray. Windows pages back in whatever is needed later.
 pub fn trim_own_memory() -> usize {
@@ -531,7 +544,7 @@ impl GamingEngine {
     /// Finds a running game: known profiles first, then anything launched from a game library folder.
     pub fn detect_active_game(&self) -> Option<DetectedGame> {
         let facts = TelemetryEngine::process_facts();
-        self.detect_in(&facts)
+        self.detect_in(&facts).or_else(|| detect_fullscreen(&facts, crate::platform::foreground::fullscreen_3d_pid()))
     }
 
     fn detect_in(&self, facts: &[ProcessFacts]) -> Option<DetectedGame> {
@@ -838,6 +851,18 @@ impl GamingEngine {
         drop(rt);
         let mut out = out;
         out.current_power_scheme_name = self.power_scheme_name(true);
+        // Performance and Maximum: with administrator rights, also clear Windows'
+        // standby (cached) memory so the game starts with the most free RAM.
+        // Nothing to undo: Windows refills the cache as files are read again.
+        if !matches!(preset, Preset::Balanced) && crate::platform::memory::purge_standby_list().is_ok() {
+            let name = out.current_power_scheme_name.clone();
+            {
+                let mut rt = self.rt();
+                log(&mut rt.state, "Memory", "Cleared cached memory for the game");
+                out = rt.state.clone();
+            }
+            out.current_power_scheme_name = name;
+        }
         Ok(out)
     }
 
@@ -1138,6 +1163,20 @@ mod tests {
     fn library_detection_ignores_helpers() {
         assert!(!looks_like_library_game(&fact(1, "EpicWebHelper.exe", "C:\\Program Files\\Epic Games\\Launcher\\EpicWebHelper.exe", 1)));
         assert!(looks_like_library_game(&fact(1, "Hades2.exe", "C:\\Program Files\\Epic Games\\Hades2\\Hades2.exe", 1)));
+    }
+
+    #[test]
+    fn fullscreen_detection_skips_everyday_apps() {
+        let game = fact(10, "Hollow_Knight.exe", "D:\\Games\\HK\\Hollow_Knight.exe", 900);
+        let browser = fact(11, "chrome.exe", "C:\\Program Files\\Google\\Chrome\\chrome.exe", 900);
+        let win = fact(12, "Magnify.exe", "C:\\Windows\\System32\\Magnify.exe", 50);
+        let facts = vec![game, browser, win];
+        let g = detect_fullscreen(&facts, Some(10)).unwrap();
+        assert_eq!(g.name, "Hollow Knight");
+        assert_eq!(g.source, "fullscreen");
+        assert!(detect_fullscreen(&facts, Some(11)).is_none());
+        assert!(detect_fullscreen(&facts, Some(12)).is_none());
+        assert!(detect_fullscreen(&facts, None).is_none());
     }
 
     #[test]

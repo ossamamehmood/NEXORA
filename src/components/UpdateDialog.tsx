@@ -72,18 +72,30 @@ export function UpdateDialog() {
             </div>
           </div>
         )}
-        {u.phase === 'starting' && <p className="mt-5 text-[13px] text-ok">Verified. The installer is starting and NEXORA will close.</p>}
+        {u.phase === 'starting' && (
+          <p className="mt-5 text-[13px] text-ok">Verified. Installing quietly in the same folder. NEXORA closes for a few seconds and opens again by itself.</p>
+        )}
         {u.phase === 'error' && <p className="mt-5 text-[13px] text-warn">{u.error}</p>}
 
         <div className="mt-6 flex items-center gap-3">
-          <button className="btn-primary" onClick={installUpdate} disabled={busy}>
-            <ArrowDownToLine className="size-4" /> {u.phase === 'error' ? 'Try again' : busy ? 'Updating…' : 'Update now'}
-          </button>
+          {u.info.in_place === false ? (
+            <button className="btn-primary" onClick={() => openExternal(u.info!.page_url)}>
+              <ArrowDownToLine className="size-4" /> Download from GitHub
+            </button>
+          ) : (
+            <button className="btn-primary" onClick={installUpdate} disabled={busy}>
+              <ArrowDownToLine className="size-4" /> {u.phase === 'error' ? 'Try again' : busy ? 'Updating…' : 'Update and restart'}
+            </button>
+          )}
           <button className="btn-ghost" onClick={() => openExternal(u.info!.page_url)} disabled={busy}>
             Release notes <ExternalLink className="size-3.5" />
           </button>
         </div>
-        <p className="text-xs text-ink-3 mt-4">If Game Mode is on, everything it changed is put back before NEXORA closes.</p>
+        <p className="text-xs text-ink-3 mt-4">
+          {u.info.in_place === false
+            ? "This is a portable copy, so it can't replace itself. Download the new version and use it in place of this one."
+            : 'No setup screens or questions. If Game Mode is on, everything it changed is put back first.'}
+        </p>
       </div>
     </div>
   );

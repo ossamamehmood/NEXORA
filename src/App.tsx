@@ -19,6 +19,11 @@ import { HealthView } from './features/Health';
 import { HistoryView } from './features/History';
 import { SettingsView } from './features/Settings';
 import type { Section } from './types';
+import { useBusy } from './lib/busy';
+import { Spinner } from './components/ui';
+import { Guide } from './components/Guide';
+
+const KEEP_ALIVE: Section[] = ['care', 'cleaner'];
 
 const VIEWS = {
   care: SmartCareView,
@@ -89,7 +94,15 @@ function Main() {
     };
   }, [go]);
 
-  const View = VIEWS[section];
+  // Smart Care and Cleanup stay alive in the background once opened, so a scan
+  // keeps running (and its results stay) while you look at other pages.
+  const [kept, setKept] = useState<Section[]>([]);
+  useEffect(() => {
+    if (KEEP_ALIVE.includes(section) && !kept.includes(section)) setKept((k) => [...k, section]);
+  }, [section, kept]);
+  const busy = useBusy();
+  const locked = busy && busy.owner !== section;
+  const View = KEEP_ALIVE.includes(section) ? null : VIEWS[section];
   const title = NAV.find((n) => n.id === section)?.label ?? '';
   const firstRun = settings !== null && !settings.onboarded;
 
@@ -103,14 +116,38 @@ function Main() {
         <div className="flex-1 min-h-0 flex relative">
           <Sidebar onPalette={() => setPalette(true)} />
           <main className="flex-1 min-w-0 overflow-y-auto">
-            <div className="max-w-[1180px] mx-auto px-8 pt-4 pb-8 min-h-full flex flex-col" key={section}>
-              <View />
-            </div>
+            {locked && (
+              <div className="sticky top-0 z-20 max-w-[1180px] mx-auto px-8 pt-3">
+                <div className="panel !rounded-2xl px-4 py-3 flex items-center gap-3 text-[13px]" role="status">
+                  <Spinner className="size-4" />
+                  <p className="flex-1">
+                    <span className="font-medium">{busy.label}</span> <span className="text-ink-2">Buttons on this page are paused until it finishes, so nothing clashes.</span>
+                  </p>
+                  <button className="btn-ghost btn-sm" onClick={() => go(busy.owner)}>
+                    Back to {NAV.find((n) => n.id === busy.owner)?.label}
+                  </button>
+                </div>
+              </div>
+            )}
+            {kept.map((id) => {
+              const Kept = VIEWS[id];
+              return (
+                <div key={id} {...(busy && busy.owner !== id ? { inert: '' } : {})} className="max-w-[1180px] mx-auto px-8 pt-4 pb-8 min-h-full flex-col" style={{ display: section === id ? 'flex' : 'none' }}>
+                  <Kept />
+                </div>
+              );
+            })}
+            {View && (
+              <div className="max-w-[1180px] mx-auto px-8 pt-4 pb-8 min-h-full flex flex-col" key={section} {...(locked ? { inert: '' } : {})} aria-disabled={locked || undefined}>
+                <View />
+              </div>
+            )}
           </main>
         </div>
       )}
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
       <UpdateDialog />
+      {!firstRun && settings && <Guide />}
       <Toasts />
     </div>
   );

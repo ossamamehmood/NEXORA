@@ -21,7 +21,7 @@ A free, open-source PC cleaner, health check and reversible Game Mode for Window
 </p>
 
 <p align="center">
-  <img alt="version 2.5.0" src="https://img.shields.io/badge/version-2.5.0-B04CFF?style=flat-square" />
+  <img alt="version 2.6.0" src="https://img.shields.io/badge/version-2.6.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -33,7 +33,14 @@ A free, open-source PC cleaner, health check and reversible Game Mode for Window
   <br/><sub><b>▶ <a href="https://nexorabeta.vercel.app/#film">Watch the full one-minute film with sound</a></b> · <a href="website/media/nexora-promo.mp4">Download the MP4</a></sub>
 </p>
 
-## What's new in 2.5
+## What's new in 2.6
+
+- **Updates like any modern app:** one click downloads, verifies, installs quietly and restarts NEXORA.
+- **Lives in the tray:** Game Mode starts by itself when you launch a game, optional memory care frees idle RAM on your schedule, and notifications tell you when scans finish.
+- **Smarter Smart Care:** keeps running while you browse other pages, pauses other buttons so nothing clashes, learns real durations for better estimates and ends with a full report.
+- **Silent deep disk cleanup** and Store app updates without opening other apps.
+
+### 2.5
 
 - **Deep disk cleanup.** Windows' own Disk Cleanup, system files included: update leftovers, Delivery Optimization files, crash dumps and more, often several GB. Full scan runs it for you.
 - **Optimize drives** (TRIM or defrag) as part of Full scan.

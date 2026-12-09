@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Activity, Gauge, Trash2 } from 'lucide-react';
 import { api } from '../services/api';
+import { notifyAway } from '../lib/notify';
 import { useApp, usePoll } from '../lib/app-state';
 import { useElevated } from '../lib/admin';
 import { cx, relativeTime } from '../lib/format';
@@ -75,6 +76,7 @@ export function FpsMeter({ gameModeOn }: { gameModeOn: boolean }) {
     try {
       const m = await api.measureFps(DELAY, seconds);
       setList((l) => [m, ...(l ?? [])]);
+      notifyAway('FPS measured', `${m.game}: ${Math.round(m.stats.avg_fps)} FPS average, ${Math.round(m.stats.low1_fps)} 1% low.`);
       toast(`${m.game}: ${Math.round(m.stats.avg_fps)} FPS average, ${Math.round(m.stats.low1_fps)} 1% low`);
     } catch (e) {
       toast((e as Error).message, 'error');

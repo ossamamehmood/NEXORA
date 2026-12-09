@@ -3,6 +3,8 @@ import { ArrowUpCircle, Package, RefreshCw, Search, ShoppingBag } from 'lucide-r
 import { api } from '../services/api';
 import { DeepUninstall } from './DeepUninstall';
 import { Drivers } from './Drivers';
+import { AdminButton } from '../components/AdminNotice';
+import { useElevated } from '../lib/admin';
 import { useAction } from '../lib/app-state';
 import { bytes } from '../lib/format';
 import { Empty, PageHeader, SkeletonRows, Spinner, Tabs } from '../components/ui';
@@ -51,16 +53,21 @@ export function AppsView() {
 
 function StoreApps() {
   const { busy, run } = useAction();
+  const elevated = useElevated();
   return (
     <div className="panel mt-4 px-4 py-3 flex items-center gap-4">
       <ShoppingBag className="size-5 text-ink-2 shrink-0" />
       <div className="flex-1 min-w-0">
         <div className="font-medium">Microsoft Store apps</div>
-        <div className="text-xs text-ink-3">Calculator, Photos, Xbox, WhatsApp and every other app from the Store. The Store updates them itself; this starts it now.</div>
+        <div className="text-xs text-ink-3">Calculator, Photos, Xbox, WhatsApp and every other app from the Store. NEXORA asks the Store to update them all in the background, without opening it.</div>
       </div>
-      <button className="btn-ghost btn-sm" disabled={!!busy} onClick={() => run('store', () => api.updateStoreApps(), (m) => m as string)}>
-        {busy === 'store' ? <Spinner className="size-3.5" /> : <ArrowUpCircle className="size-3.5" />} Update Store apps
-      </button>
+      {elevated ? (
+        <button className="btn-ghost btn-sm" disabled={!!busy} onClick={() => run('store', () => api.updateStoreApps(), (m) => m as string)}>
+          {busy === 'store' ? <Spinner className="size-3.5" /> : <ArrowUpCircle className="size-3.5" />} Update Store apps
+        </button>
+      ) : (
+        <AdminButton />
+      )}
     </div>
   );
 }

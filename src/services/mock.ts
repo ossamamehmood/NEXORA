@@ -30,6 +30,13 @@ let settings: AppSettings = {
   weekly_care: false,
   weekly_care_day: 'SUN',
   weekly_care_hour: 19,
+  close_to_tray: true,
+  start_with_windows: false,
+  memory_care_minutes: 0,
+  notifications: true,
+  guide_seen: '',
+  // Screenshots (?capture) skip the guide unless ?guide is added.
+  guide_hidden: typeof location !== 'undefined' && location.search.includes('capture') && !location.search.includes('guide'),
 };
 
 const fpsStat = (avg: number, low: number, hitches: number) => ({ frames: Math.round(avg * 60), seconds: 60, avg_fps: avg, low1_fps: low, median_ms: Math.round(100000 / avg) / 100, p99_ms: Math.round(100000 / low) / 100, hitches });
@@ -209,7 +216,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.5.0');
+      return r('2.6.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -460,6 +467,12 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'update_store_apps':
       await wait(800);
       return r('The Microsoft Store is updating your Store apps now. You can follow it on the Store page that just opened.');
+    case 'notify':
+    case 'hide_to_tray':
+      return r(undefined);
+    case 'free_memory_now':
+      await wait(1500);
+      return r(1_288_000_000);
     case 'is_elevated':
       return r(typeof location !== 'undefined' && location.search.includes('admin'));
     case 'restart_as_admin':

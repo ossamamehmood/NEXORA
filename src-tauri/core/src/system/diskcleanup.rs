@@ -1,6 +1,7 @@
 //! Windows Disk Cleanup, driven by Windows itself. NEXORA marks the cleanup
 //! handlers you picked (the same list Disk Cleanup's "Clean up system files"
-//! shows), runs `cleanmgr /sagerun`, then removes its marks again. Windows does
+//! shows), runs `cleanmgr /sagerun` out of sight as a one-off SYSTEM task, then
+//! removes its marks and the task again. Windows does
 //! the deleting, so it's exactly as safe as the built-in tool. Needs administrator rights.
 
 use std::path::{Path, PathBuf};
@@ -154,6 +155,44 @@ fn clear_marks() {
     }
 }
 
+const HIDDEN_TASK: &str = "NEXORA\\Disk cleanup";
+
+fn cleanmgr_running() -> bool {
+    crate::monitoring::TelemetryEngine::process_facts().iter().any(|f| f.name.eq_ignore_ascii_case("cleanmgr.exe"))
+}
+
+/// Runs `cleanmgr /sagerun` as a one-off SYSTEM task (no window anywhere on the
+/// desktop), waits for it to finish (at most 90 minutes) and deletes the task.
+#[cfg(windows)]
+fn run_hidden(drive: &str) -> Result<(), String> {
+    let schtasks = system_tool("schtasks.exe");
+    let tr = format!("\"{}\" /sagerun:{} /d {}", system_tool("cleanmgr.exe").to_string_lossy(), SLOT, drive);
+    let created = hidden_command(&schtasks)
+        .args(["/Create", "/TN", HIDDEN_TASK, "/TR", &tr, "/SC", "ONCE", "/ST", "00:00", "/RU", "SYSTEM", "/RL", "HIGHEST", "/F"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !created.status.success() {
+        return Err("Task Scheduler refused".into());
+    }
+    let ran = hidden_command(&schtasks).args(["/Run", "/TN", HIDDEN_TASK]).output();
+    let result = match ran {
+        Ok(o) if o.status.success() => {
+            // Wait for Disk Cleanup to appear, then to finish.
+            let start = std::time::Instant::now();
+            while !cleanmgr_running() && start.elapsed().as_secs() < 30 {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+            while cleanmgr_running() && start.elapsed().as_secs() < 90 * 60 {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
+            Ok(())
+        }
+        _ => Err("Task Scheduler couldn't start Disk Cleanup".to_string()),
+    };
+    let _ = hidden_command(&schtasks).args(["/Delete", "/TN", HIDDEN_TASK, "/F"]).output();
+    result
+}
+
 /// Runs Windows Disk Cleanup for the chosen handlers. Must run as administrator.
 pub fn run(ids: &[String]) -> DiskCleanupResult {
     let fail = |m: &str| DiskCleanupResult { success: false, freed_bytes: 0, message: m.into() };
@@ -188,7 +227,13 @@ pub fn run(ids: &[String]) -> DiskCleanupResult {
             clear_marks();
             return fail("None of those items exist on this PC.");
         }
-        let status = hidden_command(&system_tool("cleanmgr.exe")).args([format!("/sagerun:{}", SLOT), "/d".into(), std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())]).status();
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        // Run Disk Cleanup out of sight: as a one-off SYSTEM task it has no window on
+        // your desktop. If Task Scheduler refuses, run it directly instead.
+        let status = match run_hidden(&drive) {
+            Ok(()) => Ok(()),
+            Err(_) => hidden_command(&system_tool("cleanmgr.exe")).args([format!("/sagerun:{}", SLOT), "/d".into(), drive]).status().map(|_| ()),
+        };
         clear_marks();
         let after = free_space();
         let freed = after.saturating_sub(before);
@@ -199,7 +244,7 @@ pub fn run(ids: &[String]) -> DiskCleanupResult {
     }
     #[cfg(not(windows))]
     {
-        let _ = (hidden_command, system_tool);
+        let _ = (hidden_command, system_tool, cleanmgr_running, HIDDEN_TASK);
         fail("Only available on Windows.")
     }
 }

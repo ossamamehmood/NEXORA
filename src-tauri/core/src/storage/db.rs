@@ -41,6 +41,18 @@ pub struct AppSettings {
     pub weekly_care_day: String,
     /// 0..23, local time.
     pub weekly_care_hour: u8,
+    /// Closing the window keeps NEXORA in the system tray (Game Mode auto start and memory care keep working).
+    pub close_to_tray: bool,
+    /// Start NEXORA in the tray when you sign in to Windows.
+    pub start_with_windows: bool,
+    /// Memory care: release memory held by idle apps every N minutes when RAM is busy. 0 = off.
+    pub memory_care_minutes: u32,
+    /// Windows notifications for finished scans, Game Mode and updates.
+    pub notifications: bool,
+    /// The version whose "how to use" guide was last shown.
+    pub guide_seen: String,
+    /// "Don't show this again" in the guide.
+    pub guide_hidden: bool,
 }
 
 impl Default for AppSettings {
@@ -52,7 +64,7 @@ impl Default for AppSettings {
             auto_check_updates: false,
             telemetry_enabled: false,
             lite_mode: None,
-            auto_game_mode: false,
+            auto_game_mode: true,
             game_preset: "Performance".into(),
             reduce_motion: false,
             onboarded: false,
@@ -62,6 +74,12 @@ impl Default for AppSettings {
             weekly_care: false,
             weekly_care_day: "SUN".into(),
             weekly_care_hour: 19,
+            close_to_tray: true,
+            start_with_windows: false,
+            memory_care_minutes: 0,
+            notifications: true,
+            guide_seen: String::new(),
+            guide_hidden: false,
         }
     }
 }

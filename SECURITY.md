@@ -149,6 +149,21 @@ run on Windows for every change.
 - Windows.old (Previous Installations), reset files (ESD) and old driver
   packages are never ticked by default and carry a warning.
 
+### Background, tray and updates
+
+- Closing the window can keep NEXORA in the tray. Nothing new runs: the existing
+  game watcher (every 4 s) and, if you turn it on, memory care. Memory care only
+  asks idle apps of your own account to release unused memory (the same as
+  "Free idle memory"), only when RAM is at least 70% used and no game runs.
+- "Start with Windows" writes one value, `NEXORA`, under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Uninstalling removes it.
+- Deep disk cleanup runs `cleanmgr /sagerun` as a one-off SYSTEM task named
+  `NEXORA\Disk cleanup` (no window on your desktop) and deletes the task when
+  it finishes.
+- Updates install with the release's own setup in silent update mode
+  (`/S /UPDATE /R`) only after the SHA-256 check passes, into the folder the
+  previous setup recorded, then restart NEXORA.
+
 ### Drivers and Store apps
 
 - Driver updates come only from Windows Update's own API, for update IDs that
@@ -156,8 +171,8 @@ run on Windows for every change.
   first. NEXORA never downloads drivers from other websites and doesn't remove
   or roll back drivers.
 - "Update Store apps" calls the Microsoft Store's documented update scan
-  (`MDM_EnterpriseModernAppManagement_AppManagement01.UpdateScanMethod`), or just
-  opens the Store's updates page without administrator rights.
+  (`MDM_EnterpriseModernAppManagement_AppManagement01.UpdateScanMethod`) in the
+  background. It needs administrator rights and never opens the Store.
 
 ## What NEXORA does not do
 

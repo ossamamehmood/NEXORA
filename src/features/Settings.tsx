@@ -2,10 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ExternalLink, Moon, Plus, RotateCcw, Sparkles, Sun, X } from 'lucide-react';
 import { api, openExternal } from '../services/api';
 import { useApp } from '../lib/app-state';
-import { cx } from '../lib/format';
-import { PageHeader, SectionTitle, Toggle } from '../components/ui';
+import { bytes, cx } from '../lib/format';
+import { PageHeader, SectionTitle, Spinner, Toggle } from '../components/ui';
 import type { CommunityInfo, Theme, WeekDay } from '../types';
 import { AdminButton } from '../components/AdminNotice';
+import { MEMORY_CARE } from '../components/Guide';
 import { useElevated } from '../lib/admin';
 
 const DAYS: Array<[WeekDay, string]> = [['MON', 'Monday'], ['TUE', 'Tuesday'], ['WED', 'Wednesday'], ['THU', 'Thursday'], ['FRI', 'Friday'], ['SAT', 'Saturday'], ['SUN', 'Sunday']];
@@ -31,6 +32,18 @@ export function SettingsView() {
   const [version, setVersion] = useState('');
   const update = useUpdates();
   const elevated = useElevated();
+  const [freeing, setFreeing] = useState(false);
+  const freeNow = async () => {
+    setFreeing(true);
+    try {
+      const b = await api.freeMemoryNow();
+      toast(b > 50 * 1024 * 1024 ? `${bytes(b)} more memory is free for your apps` : 'Your apps were already using memory well.');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setFreeing(false);
+    }
+  };
   const [community, setCommunity] = useState<CommunityInfo | null>(null);
   useEffect(() => {
     api.communityInfo().then(setCommunity).catch(() => undefined);
@@ -113,6 +126,36 @@ export function SettingsView() {
               </ul>
             )}
           </div>
+        </div>
+      </section>
+
+      <section>
+        <SectionTitle>In the background</SectionTitle>
+        <div className="panel">
+          <Row title="Keep NEXORA in the tray when I close the window" body="Game Mode auto start and memory care keep working. While the window is closed NEXORA stops refreshing and releases its own memory, so it uses very little. Right-click the tray icon to quit.">
+            <Toggle checked={settings.close_to_tray} onChange={(v) => updateSettings({ close_to_tray: v })} label="Close to tray" />
+          </Row>
+          <Row title="Start with Windows" body="Opens quietly in the tray when you sign in, so Game Mode is ready when you start a game.">
+            <Toggle checked={settings.start_with_windows} onChange={(v) => updateSettings({ start_with_windows: v })} label="Start with Windows" />
+          </Row>
+          <Row title="Memory care" body="Releases memory that idle background apps are holding, only when RAM is at least 70% used and no game is running. Apps you're using are never touched.">
+            <div className="flex items-center gap-2">
+              <select className="field w-40" value={settings.memory_care_minutes} onChange={(e) => updateSettings({ memory_care_minutes: Number(e.target.value) })} aria-label="Memory care">
+                {MEMORY_CARE.map(([v, l]) => (
+                  <option key={v} value={v}>{l}</option>
+                ))}
+              </select>
+              <button className="btn-ghost btn-sm" disabled={freeing} onClick={freeNow}>
+                {freeing ? <Spinner className="size-3.5" /> : null} Free memory now
+              </button>
+            </div>
+          </Row>
+          <Row title="Notifications" body="A Windows notification when a scan or cleanup finishes while you're in another app, and when Game Mode turns on or off by itself.">
+            <Toggle checked={settings.notifications} onChange={(v) => updateSettings({ notifications: v })} label="Notifications" />
+          </Row>
+          <Row title="How to use NEXORA" body="The short guide shown after install and updates.">
+            <button className="btn-ghost btn-sm" onClick={() => window.dispatchEvent(new Event('nexora:guide'))}>Show the guide</button>
+          </Row>
         </div>
       </section>
 

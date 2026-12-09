@@ -157,7 +157,7 @@ export function DeepUninstall({ app, onClose }: { app: InstalledApp; onClose: (c
               {scan.items.map((i) => (
                 <li key={i.id}>
                   <label className="flex items-start gap-3 px-4 py-3 cursor-pointer">
-                    <input type="checkbox" className="size-4 mt-0.5" checked={picked.has(i.id)} onChange={() => flip(i.id)} aria-label={`Remove ${i.path}`} />
+                    <input type="checkbox" className="mt-0.5" checked={picked.has(i.id)} onChange={() => flip(i.id)} aria-label={`Remove ${i.path}`} />
                     {i.kind === 'folder' ? <FolderOpen className="size-4 mt-0.5 text-ink-3 shrink-0" /> : <KeyRound className="size-4 mt-0.5 text-ink-3 shrink-0" />}
                     <div className="flex-1 min-w-0">
                       <div className="text-[13px] font-mono break-all" data-selectable>{i.path}</div>

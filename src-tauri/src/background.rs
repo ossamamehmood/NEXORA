@@ -17,6 +17,10 @@ use crate::commands::Db;
 
 /// Unix seconds of the last memory care run (0 = never).
 static LAST_CARE: AtomicU64 = AtomicU64::new(0);
+/// The page has a job running (a scan, a cleanup), so its window must stay alive.
+pub static UI_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Set when the user really quits, so closing the last window may end the app.
+pub static QUITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Shows a Windows notification if the user hasn't turned them off.
 pub fn notify(app: &AppHandle, title: &str, body: &str) {
@@ -27,6 +31,12 @@ pub fn notify(app: &AppHandle, title: &str, body: &str) {
 }
 
 pub fn show_window(app: &AppHandle) {
+    if app.get_webview_window("main").is_none() {
+        // The interface was fully closed in ultra-light tray mode: build it again.
+        if let Some(cfg) = app.config().app.windows.first() {
+            let _ = tauri::WebviewWindowBuilder::from_config(app, cfg).and_then(|b| b.build());
+        }
+    }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
@@ -35,9 +45,21 @@ pub fn show_window(app: &AppHandle) {
     }
 }
 
-/// Hides the window to the tray, tells the page to go quiet and trims NEXORA's memory.
+/// Goes to the tray. Ultra-light mode: when nothing is running in the window, the
+/// whole interface (and its WebView2 helpers) is closed, leaving only NEXORA's
+/// small engine for Game Mode, memory care and smart throttling. Clicking the tray
+/// icon builds it again in about a second. If a scan or cleanup is running, the
+/// window is only hidden so the job carries on.
 pub fn hide_to_tray(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
+        if !UI_BUSY.load(Ordering::Relaxed) {
+            let _ = w.destroy();
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(2));
+                nexora_core::gaming::trim_own_memory();
+            });
+            return;
+        }
         let _ = w.hide();
         let _ = app.emit("window-visible", false);
         std::thread::spawn(|| {
@@ -89,7 +111,10 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                     }
                 });
             }
-            "quit" => app.exit(0),
+            "quit" => {
+                QUITTING.store(true, Ordering::Relaxed);
+                app.exit(0)
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, e| {

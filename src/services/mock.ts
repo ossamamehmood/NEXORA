@@ -36,8 +36,29 @@ let settings: AppSettings = {
   notifications: true,
   guide_seen: '',
   // Screenshots (?capture) skip the guide unless ?guide is added.
+  smart_throttle: true,
   guide_hidden: typeof location !== 'undefined' && location.search.includes('capture') && !location.search.includes('guide'),
 };
+
+let tweaks: import('../types').TweakStatus[] = [
+  { id: 'visual_effects', title: 'Visual effects for best performance', body: 'Turns off window animations, fades and shadows that cost a slow PC the most. Text stays smooth.', effect: 'Takes full effect after you sign out and back in.', admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'transparency', title: 'Transparency effects off', body: 'The see-through Start menu and taskbar use the graphics chip all the time. Solid colours are lighter.', effect: 'Right away.', admin: false, applied: true, undoable: true, frees_bytes: null },
+  { id: 'background_apps', title: 'Stop Store apps running in the background', body: "Store apps like Weather, News or Photos stop working in the background when you're not using them. Notifications from apps you open still work.", effect: 'Right away.', admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'game_dvr', title: 'Background game recording off', body: "Xbox Game Bar's always-on recording quietly costs FPS. You can still record clips with OBS or turn this back on.", effect: 'Next time a game starts.', admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'storage_sense', title: 'Storage Sense on', body: "Windows' own cleaner empties temp files automatically when space runs low, so the disk doesn't fill up between scans.", effect: 'Right away.', admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'hibernation', title: 'Hibernation off', body: 'Deletes hiberfil.sys, often 3 to 13 GB. Sleep keeps working, but Hibernate and Fast Startup stop until you undo this.', effect: 'Right away. Needs administrator rights.', admin: true, applied: false, undoable: false, frees_bytes: 6_400_000_000 },
+];
+const trends: import('../types').TrendSnapshot[] = Array.from({ length: 30 }, (_, i) => {
+  const d = new Date(Date.now() - (29 - i) * 864e5);
+  return {
+    date: d.toISOString().slice(0, 10),
+    disk_free: (38 + i * 0.55 + (i > 12 ? 9 : 0) + Math.sin(i) * 0.8) * 1e9,
+    disk_total: 256e9,
+    ram_used_pct: Math.round((78 - i * 0.6 + Math.cos(i) * 3) * 10) / 10,
+    startup_apps: i < 12 ? 14 : 8,
+    boot_seconds: i % 3 === 0 ? Math.round((52 - i * 0.7) * 10) / 10 : null,
+  };
+});
 
 const fpsStat = (avg: number, low: number, hitches: number) => ({ frames: Math.round(avg * 60), seconds: 60, avg_fps: avg, low1_fps: low, median_ms: Math.round(100000 / avg) / 100, p99_ms: Math.round(100000 / low) / 100, hitches });
 let fps: import('../types').FpsMeasurement[] = [
@@ -216,7 +237,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.7.0');
+      return r('2.8.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -467,6 +488,21 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'update_store_apps':
       await wait(800);
       return r('The Microsoft Store is updating your Store apps now. You can follow it on the Store page that just opened.');
+    case 'set_ui_busy':
+      return r(undefined);
+    case 'throttle_status':
+      return r({ enabled: settings.smart_throttle, slowed_now: [], times_helped: 37 });
+    case 'list_tweaks':
+      return r(tweaks);
+    case 'apply_tweak':
+    case 'undo_tweak': {
+      await wait(500);
+      const on = cmd === 'apply_tweak';
+      tweaks = tweaks.map((t) => (t.id === args.id ? { ...t, applied: on, undoable: on } : t));
+      return r(tweaks);
+    }
+    case 'list_trends':
+      return r(trends);
     case 'notify':
     case 'hide_to_tray':
       return r(undefined);

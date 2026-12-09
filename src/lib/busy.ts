@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Section } from '../types';
+import { api } from '../services/api';
 
 /**
  * One long job at a time. While Smart Care (or a cleanup) is scanning or working,
@@ -17,6 +18,8 @@ const listeners = new Set<() => void>();
 export function setBusy(b: Busy | null) {
   if (busy?.owner === b?.owner && busy?.label === b?.label) return;
   busy = b;
+  // While a job runs, going to the tray keeps the window alive instead of closing it.
+  api.setUiBusy(Boolean(b)).catch(() => undefined);
   listeners.forEach((l) => l());
 }
 

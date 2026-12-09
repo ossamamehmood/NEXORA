@@ -53,6 +53,8 @@ pub struct AppSettings {
     pub guide_seen: String,
     /// "Don't show this again" in the guide.
     pub guide_hidden: bool,
+    /// Smart background throttling when the PC is overloaded.
+    pub smart_throttle: bool,
 }
 
 impl Default for AppSettings {
@@ -80,6 +82,7 @@ impl Default for AppSettings {
             notifications: true,
             guide_seen: String::new(),
             guide_hidden: false,
+            smart_throttle: true,
         }
     }
 }

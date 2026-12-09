@@ -27,7 +27,7 @@ import type {
   ScanLog,
   ScanSummary,
   StartupEntry,
-  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section, CleanupHandler, DiskCleanupResult, DriverUpdate, DriverInstallResult,
+  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section, CleanupHandler, DiskCleanupResult, DriverUpdate, DriverInstallResult, TweakStatus, ThrottleStatus, TrendSnapshot,
 } from '../types';
 import { mockInvoke } from './mock';
 
@@ -58,6 +58,12 @@ export const api = {
   checkUpdate: () => call<UpdateInfo | null>('check_for_update'),
   installUpdate: (info: UpdateInfo) => call<void>('install_update', { info }),
   isElevated: () => call<boolean>('is_elevated'),
+  setUiBusy: (busy: boolean) => call<void>('set_ui_busy', { busy }),
+  throttleStatus: () => call<ThrottleStatus>('throttle_status'),
+  tweaks: () => call<TweakStatus[]>('list_tweaks'),
+  applyTweak: (id: string) => call<TweakStatus[]>('apply_tweak', { id }),
+  undoTweak: (id: string) => call<TweakStatus[]>('undo_tweak', { id }),
+  trends: () => call<TrendSnapshot[]>('list_trends'),
   notify: (title: string, body: string) => call<void>('notify', { title, body }),
   hideToTray: () => call<void>('hide_to_tray'),
   freeMemoryNow: () => call<number>('free_memory_now'),

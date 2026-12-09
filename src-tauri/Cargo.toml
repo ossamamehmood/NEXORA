@@ -1,6 +1,6 @@
 [package]
 name = "nexora"
-version = "2.7.0"
+version = "2.8.0"
 description = "NEXORA: Smart Care, safe PC cleaning and reversible Game Mode for Windows"
 authors = ["NEXORA Engineering Team"]
 edition = "2021"

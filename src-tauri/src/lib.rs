@@ -16,6 +16,7 @@ pub fn run() {
         nexora_core::platform::elevation::wait_for_exit(pid, 8000);
     }
     let start_hidden = intent.tray;
+    let throttle = nexora_core::system::throttle::Throttle::default();
     let launch: commands::Launch = Arc::new(std::sync::Mutex::new(Some(intent)));
 
     let database: commands::Db = Arc::new(AppDatabase::init());
@@ -41,6 +42,16 @@ pub fn run() {
             },
         );
     }
+    throttle.set_enabled(settings.smart_throttle);
+    {
+        let g = gaming.clone();
+        throttle.start(move || g.get_state().is_enabled);
+    }
+    // Today's "PC over time" snapshot, off the start-up path.
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(20));
+        let _ = nexora_core::system::trends::record_today();
+    });
     if settings.start_with_windows {
         // Keep the sign-in entry pointing at this copy (it may have moved or been updated).
         std::thread::spawn(|| {
@@ -103,6 +114,7 @@ pub fn run() {
         .manage::<commands::Clutter>(Arc::new(ClutterService::default()))
         .manage::<commands::Leftovers>(Arc::new(nexora_core::system::leftovers::LeftoverService::default()))
         .manage(gaming.clone())
+        .manage(throttle.clone())
         .manage(launch)
         .invoke_handler(tauri::generate_handler![
             commands::get_system_overview,
@@ -167,6 +179,12 @@ pub fn run() {
             commands::add_custom_game_profile,
             commands::remove_custom_game_profile,
             commands::is_elevated,
+            commands::set_ui_busy,
+            commands::throttle_status,
+            commands::list_tweaks,
+            commands::apply_tweak,
+            commands::undo_tweak,
+            commands::list_trends,
             commands::notify,
             commands::hide_to_tray,
             commands::free_memory_now,
@@ -185,9 +203,17 @@ pub fn run() {
         .expect("error while building NEXORA");
 
     app.run(move |_handle, event| {
+        // Closing the last window in ultra-light tray mode must not end NEXORA.
+        if let tauri::RunEvent::ExitRequested { api, code, .. } = &event {
+            let to_tray = _handle.try_state::<commands::Db>().map(|db| db.get_settings().close_to_tray).unwrap_or(false);
+            if code.is_none() && to_tray && !background::QUITTING.load(std::sync::atomic::Ordering::Relaxed) {
+                api.prevent_exit();
+            }
+        }
         if let tauri::RunEvent::Exit = event {
             // Put every Game Mode change back before the process ends.
             gaming.shutdown();
+            throttle.restore_all();
         }
     });
 }

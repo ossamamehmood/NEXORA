@@ -220,6 +220,10 @@ system-wide registry policies, so it has no way to cause a blue screen.
 - **Automatic cleanup** uses only built-in rules that are low risk and ticked by default (never community rules, developer caches or GPU shader caches), applies every cleaning safeguard, keeps restorable copies when Quarantine is on, runs only after 5 minutes without input, on mains power, with no game running and nothing else in progress, and skips a rule while the app that owns its cache is open.
 - **Background mode.** Heavy disk work runs with `THREAD_MODE_BACKGROUND_BEGIN`, so Windows gives it only spare CPU, disk and memory time.
 
+## Security audit (December 2026)
+
+NEXORA 2.9.0 was audited with [Cloudflare's security-audit skill](https://github.com/cloudflare/security-audit-skill) (quick profile, source only). The full report, findings and coverage ledger are in [docs/security-audit-2026-12](docs/security-audit-2026-12/REPORT.md). The webview bridge and the UI rendering held up. Seven leads about the elevated app acting on shared, writable folders, update download links and tool paths were fixed before release. The remaining hardening items and the two areas the quick pass deferred are listed in the report.
+
 ## What NEXORA does not do
 
 Registry cleaning, driver downloads, disabling Defender or Windows Update,

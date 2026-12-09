@@ -1,0 +1,812 @@
+[
+  {
+    "coverage_id": "src%2F%23React%20views%20rendering%20system-provided%20strings::src-tauri%2Ftauri.conf.json%23app.security.csp::profile%2Fquick%2Fall-in-scope-subsystems::CLIENT-SIDE.md%23DOM-based%20XSS",
+    "canonical_refs": {
+      "surface": "src/#React views rendering system-provided strings",
+      "boundary": "src-tauri/tauri.conf.json#app.security.csp",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "CLIENT-SIDE.md#DOM-based XSS"
+    },
+    "surface": "Webview rendering of file names, app names, winget output and update notes; CSP and freezePrototype",
+    "boundary": "app.security.csp",
+    "subsystem": "All in-scope subsystems (quick profile)",
+    "attack_class": "DOM-based XSS",
+    "starting_paths": [
+      "src",
+      "src-tauri/tauri.conf.json",
+      "index.html"
+    ],
+    "ordinary_attack_class_block": null,
+    "selected_companion_blocks": [
+      "CLIENT-SIDE.md#Core discipline",
+      "CLIENT-SIDE.md#DOM-based XSS",
+      "CLIENT-SIDE.md#Prototype pollution and gadget chain",
+      "CLIENT-SIDE.md#Universal moves",
+      "CLIENT-SIDE.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+        "reason": "No HTTP server or authentication in the app; the only network use is outbound HTTPS to GitHub for updates"
+      },
+      {
+        "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+        "reason": "Desktop app; the static website has no backend"
+      },
+      {
+        "block": "AI-AND-LLM.md#Core discipline",
+        "reason": "No model or tool-calling surface in the product"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunter-webview",
+    "reviewed_paths": [
+      "dist-app/index.html",
+      "index.html",
+      "src",
+      "src-tauri/capabilities/default.json",
+      "src-tauri/core/src/update.rs",
+      "src-tauri/src/lib.rs",
+      "src-tauri/tauri.conf.json",
+      "src/components/UpdateDialog.tsx",
+      "src/features/Settings.tsx",
+      "src/lib/app-state.tsx",
+      "src/lib/learn.ts",
+      "src/lib/updates.ts",
+      "src/main.tsx",
+      "src/services/api.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-webview",
+        "reviewed_paths": [
+          "src",
+          "index.html",
+          "src/main.tsx",
+          "dist-app/index.html"
+        ],
+        "invariant": "No system-provided string reaches an HTML-parsing or code-evaluating sink",
+        "method": "source",
+        "result": "No innerHTML/dangerouslySetInnerHTML/eval/new Function or data-built href/src in src/.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-webview",
+        "reviewed_paths": [
+          "src/components/UpdateDialog.tsx",
+          "src/lib/updates.ts",
+          "src-tauri/core/src/update.rs"
+        ],
+        "invariant": "Release notes rendered as text; page_url constrained",
+        "method": "source",
+        "result": "Notes rendered as React text; page_url pinned to the repository.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-webview",
+        "reviewed_paths": [
+          "src/services/api.ts",
+          "src/features/Settings.tsx",
+          "src/components/UpdateDialog.tsx",
+          "src-tauri/capabilities/default.json",
+          "src-tauri/src/lib.rs"
+        ],
+        "invariant": "openExternal opens https only from constant or Rust-constrained URLs",
+        "method": "source",
+        "result": "Confirmed.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-webview",
+        "reviewed_paths": [
+          "src/lib/learn.ts",
+          "src/lib/app-state.tsx",
+          "src/lib/updates.ts"
+        ],
+        "invariant": "No prototype pollution gadget",
+        "method": "source",
+        "result": "Only shallow spreads and fixed keys; freezePrototype on.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-webview",
+        "reviewed_paths": [
+          "src-tauri/tauri.conf.json"
+        ],
+        "invariant": "CSP contains injection",
+        "method": "source",
+        "result": "script-src 'self', object-src 'none', base-uri 'none', freezePrototype true.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "src-tauri%2Fcore%2Fsrc%2Fcleaner%2Fmod.rs%23CleanerEngine%3A%3Aclean_with_progress::src-tauri%2Fcore%2Fsrc%2Fsecurity%2Fvalidator.rs%23hard_floor::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Resource%20and%20file%20handling",
+    "canonical_refs": {
+      "surface": "src-tauri/core/src/cleaner/mod.rs#CleanerEngine::clean_with_progress",
+      "boundary": "src-tauri/core/src/security/validator.rs#hard_floor",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "ATTACK-CLASSES.md#Resource and file handling"
+    },
+    "surface": "Deletion paths: cleaner, quarantine restore, duplicates, clutter, Deep Uninstall leftovers, especially when NEXORA runs elevated over user-writable folders",
+    "boundary": "hard_floor",
+    "subsystem": "All in-scope subsystems (quick profile)",
+    "attack_class": "Resource and file handling",
+    "starting_paths": [
+      "src-tauri/core/src/cleaner",
+      "src-tauri/core/src/security/validator.rs",
+      "src-tauri/core/src/storage",
+      "src-tauri/core/src/system/leftovers.rs",
+      "src-tauri/core/src/fsutil.rs",
+      "src-tauri/core/src/platform/shell.rs"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Resource and file handling",
+    "selected_companion_blocks": [
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Local file ownership and TOCTOU",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Privileged helper as confused deputy",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Core discipline",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Restore reintroduces invalid state",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Universal moves",
+      "DATA-ISOLATION-AND-LIFECYCLE.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+        "reason": "No HTTP server or authentication in the app; the only network use is outbound HTTPS to GitHub for updates"
+      },
+      {
+        "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+        "reason": "Desktop app; the static website has no backend"
+      },
+      {
+        "block": "AI-AND-LLM.md#Core discipline",
+        "reason": "No model or tool-calling surface in the product"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-files",
+    "reviewed_paths": [
+      "src-tauri/core/src/cleaner/mod.rs",
+      "src-tauri/core/src/cleaner/rules.rs",
+      "src-tauri/core/src/cleaner/winapp2.rs",
+      "src-tauri/core/src/fsutil.rs",
+      "src-tauri/core/src/platform/shell.rs",
+      "src-tauri/core/src/security/validator.rs",
+      "src-tauri/core/src/storage/clutter.rs",
+      "src-tauri/core/src/storage/db.rs",
+      "src-tauri/core/src/storage/duplicates.rs",
+      "src-tauri/core/src/system/leftovers.rs",
+      "src-tauri/src/background.rs",
+      "src-tauri/src/commands/mod.rs"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-files",
+        "reviewed_paths": [
+          "src-tauri/core/src/cleaner/mod.rs",
+          "src-tauri/core/src/cleaner/rules.rs",
+          "src-tauri/core/src/cleaner/winapp2.rs",
+          "src-tauri/src/commands/mod.rs",
+          "src-tauri/src/background.rs"
+        ],
+        "invariant": "A removed file is the same object under the same real folder the scan approved",
+        "method": "source",
+        "result": "Root canonicalized only at clean time and path-based delete (two candidates).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-files",
+        "reviewed_paths": [
+          "src-tauri/core/src/security/validator.rs"
+        ],
+        "invariant": "hard_floor not bypassable by normalization",
+        "method": "source",
+        "result": "'..', trailing dots and 8.3 names not resolved (hardening).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-files",
+        "reviewed_paths": [
+          "src-tauri/core/src/storage/db.rs",
+          "src-tauri/core/src/fsutil.rs"
+        ],
+        "invariant": "Restore writes only where intended",
+        "method": "source",
+        "result": "Destination unvalidated (candidate).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-files",
+        "reviewed_paths": [
+          "src-tauri/core/src/storage/duplicates.rs",
+          "src-tauri/core/src/storage/clutter.rs",
+          "src-tauri/core/src/platform/shell.rs"
+        ],
+        "invariant": "Recycle affects only the scanned file",
+        "method": "source",
+        "result": "No final-path containment (candidate).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-files",
+        "reviewed_paths": [
+          "src-tauri/core/src/system/leftovers.rs"
+        ],
+        "invariant": "Deep Uninstall removes only app-owned folders",
+        "method": "source",
+        "result": "Links refused; '..' in InstallLocation (hardening).",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "nexora/cleaner/containment-root-canonicalized-at-clean-time",
+      "nexora/quarantine/restore-follows-reparse-in-original-path",
+      "nexora/storage/duplicates-recycle-no-final-path-containment",
+      "nexora/cleaner/path-based-remove-after-check-race"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "src-tauri%2Fcore%2Fsrc%2Fcleaner%2Frules.rs%23deletion%20root%20derivation%20from%20environment%20and%20HKCU::src-tauri%2Fcore%2Fsrc%2Fcleaner%2Frules.rs%23elevated%20root%20provenance::profile%2Fquick%2Fall-in-scope-subsystems::DESKTOP-MOBILE-AND-LOCAL-IPC.md%23Privileged%20helper%20as%20confused%20deputy",
+    "canonical_refs": {
+      "surface": "src-tauri/core/src/cleaner/rules.rs#deletion root derivation from environment and HKCU",
+      "boundary": "src-tauri/core/src/cleaner/rules.rs#elevated root provenance",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Privileged helper as confused deputy"
+    },
+    "surface": "Deletion roots and launched-tool paths derived from environment variables and HKCU (TEMP, ProgramData, ProgramFiles, SteamPath, Winapp2 variables, MpCmdRun path)",
+    "boundary": "elevated root provenance",
+    "subsystem": "All in-scope subsystems (quick profile)",
+    "attack_class": "Privileged helper as confused deputy",
+    "starting_paths": [
+      "src-tauri/core/src/cleaner/rules.rs",
+      "src-tauri/core/src/cleaner/winapp2.rs",
+      "src-tauri/core/src/system/protection.rs",
+      "src-tauri/core/src/platform/mod.rs"
+    ],
+    "ordinary_attack_class_block": null,
+    "selected_companion_blocks": [
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Privileged helper as confused deputy",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+        "reason": "No HTTP server or authentication"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "deferred",
+    "agent_id": null,
+    "reviewed_paths": [],
+    "local_checks": [],
+    "result_fingerprints": [],
+    "unresolved": [
+      "quick_profile_final_critic"
+    ]
+  },
+  {
+    "coverage_id": "src-tauri%2Fcore%2Fsrc%2Fplatform%23unsafe%20Win32%20FFI::src-tauri%2Fcore%2Fsrc%2Fplatform%23Rust%20safe-unsafe%20boundary::profile%2Fquick%2Fall-in-scope-subsystems::MEMORY-SAFETY-AND-BINARY.md%23Core%20discipline",
+    "canonical_refs": {
+      "surface": "src-tauri/core/src/platform#unsafe Win32 FFI",
+      "boundary": "src-tauri/core/src/platform#Rust safe-unsafe boundary",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "MEMORY-SAFETY-AND-BINARY.md#Core discipline"
+    },
+    "surface": "Unsafe Win32 FFI in platform, monitoring and system modules (buffers, SHFileOperationW double-null strings, module enumeration of other processes)",
+    "boundary": "Rust safe-unsafe boundary",
+    "subsystem": "All in-scope subsystems (quick profile)",
+    "attack_class": "Core discipline",
+    "starting_paths": [
+      "src-tauri/core/src/platform",
+      "src-tauri/core/src/monitoring/mod.rs",
+      "src-tauri/core/src/system/apps.rs"
+    ],
+    "ordinary_attack_class_block": null,
+    "selected_companion_blocks": [
+      "MEMORY-SAFETY-AND-BINARY.md#Core discipline",
+      "MEMORY-SAFETY-AND-BINARY.md#Universal moves",
+      "MEMORY-SAFETY-AND-BINARY.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+        "reason": "No HTTP server or authentication"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "deferred",
+    "agent_id": null,
+    "reviewed_paths": [],
+    "local_checks": [],
+    "result_fingerprints": [],
+    "unresolved": [
+      "quick_profile_final_critic"
+    ]
+  },
+  {
+    "coverage_id": "src-tauri%2Fcore%2Fsrc%2Fupdate.rs%23installer%20download%20and%20launch::src-tauri%2Fcore%2Fsrc%2Fupdate.rs%23SHA-256%20check::profile%2Fquick%2Fall-in-scope-subsystems::DESKTOP-MOBILE-AND-LOCAL-IPC.md%23Install%2C%20update%2C%20and%20repair%20path%20trust",
+    "canonical_refs": {
+      "surface": "src-tauri/core/src/update.rs#installer download and launch",
+      "boundary": "src-tauri/core/src/update.rs#SHA-256 check",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Install, update, and repair path trust"
+    },
+    "surface": "Self-update, relaunch as administrator, PresentMon launch, release workflow",
+    "boundary": "SHA-256 check",
+    "subsystem": "All in-scope subsystems (quick profile)",
+    "attack_class": "Install, update, and repair path trust",
+    "starting_paths": [
+      "src-tauri/core/src/update.rs",
+      "src-tauri/core/src/platform/elevation.rs",
+      "src-tauri/core/src/gaming/fps.rs",
+      "scripts",
+      ".github/workflows/release.yml",
+      ".github/workflows/ci.yml"
+    ],
+    "ordinary_attack_class_block": null,
+    "selected_companion_blocks": [
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Install, update, and repair path trust",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Core discipline",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Update metadata and rollback confusion",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Untrusted code in a privileged workflow",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Universal moves",
+      "SUPPLY-CHAIN-AND-RELEASE.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+        "reason": "No HTTP server or authentication in the app; the only network use is outbound HTTPS to GitHub for updates"
+      },
+      {
+        "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+        "reason": "Desktop app; the static website has no backend"
+      },
+      {
+        "block": "AI-AND-LLM.md#Core discipline",
+        "reason": "No model or tool-calling surface in the product"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-update",
+    "reviewed_paths": [
+      ".github/workflows/ci.yml",
+      ".github/workflows/release.yml",
+      "package.json",
+      "scripts/fetch-tools.mjs",
+      "src-tauri/Cargo.lock",
+      "src-tauri/capabilities/default.json",
+      "src-tauri/core/src/gaming/fps.rs",
+      "src-tauri/core/src/platform/elevation.rs",
+      "src-tauri/core/src/platform/mod.rs",
+      "src-tauri/core/src/system/diskcleanup.rs",
+      "src-tauri/core/src/update.rs",
+      "src-tauri/installer-hooks.nsh",
+      "src-tauri/src/commands/mod.rs",
+      "src-tauri/src/lib.rs",
+      "src-tauri/tauri.conf.json",
+      "src/lib/updates.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-update",
+        "reviewed_paths": [
+          "src-tauri/core/src/update.rs",
+          "src-tauri/src/commands/mod.rs",
+          "src-tauri/src/lib.rs",
+          "src/lib/updates.ts",
+          "src-tauri/capabilities/default.json",
+          "src-tauri/Cargo.lock"
+        ],
+        "invariant": "install_update only runs a newer first-party installer derived by Rust",
+        "method": "source",
+        "result": "Webview UpdateInfo trusted; %2e%2e passes prefix check; no freshness check (candidate).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-update",
+        "reviewed_paths": [
+          "src-tauri/core/src/update.rs",
+          "src-tauri/src/commands/mod.rs"
+        ],
+        "invariant": "Hash covers executed bytes; installer location not cross-user writable",
+        "method": "source",
+        "result": "Per-user TEMP; same-user swap only (hardening).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-update",
+        "reviewed_paths": [
+          "src-tauri/core/src/platform/elevation.rs",
+          "src-tauri/src/commands/mod.rs",
+          "src-tauri/tauri.conf.json"
+        ],
+        "invariant": "Elevated relaunch target not swappable by another user",
+        "method": "source",
+        "result": "Per-user install folder; same-account only.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-update",
+        "reviewed_paths": [
+          "src-tauri/core/src/gaming/fps.rs",
+          "src-tauri/src/commands/mod.rs"
+        ],
+        "invariant": "PresentMon run only after hash check without cross-user window",
+        "method": "source",
+        "result": "Same-account TOCTOU only (hardening).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-update",
+        "reviewed_paths": [
+          "src-tauri/core/src/system/diskcleanup.rs",
+          "src-tauri/core/src/platform/mod.rs",
+          "src-tauri/installer-hooks.nsh"
+        ],
+        "invariant": "SYSTEM task command line has no lower-privileged part",
+        "method": "source",
+        "result": "Env-derived tool path (overlaps background candidate).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-update",
+        "reviewed_paths": [
+          ".github/workflows/ci.yml",
+          ".github/workflows/release.yml",
+          "scripts/fetch-tools.mjs",
+          "package.json"
+        ],
+        "invariant": "PR code never runs with release secrets; bundled tools pinned",
+        "method": "source",
+        "result": "pull_request with read token; PresentMon hash-pinned; mutable action tags (hardening).",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "nexora:update:install_update-trusts-webview-updateinfo"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "src-tauri%2Fsrc%2Fbackground.rs%23start_background_care::src-tauri%2Fsrc%2Fbackground.rs%23unattended%20gating::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Business%20logic",
+    "canonical_refs": {
+      "surface": "src-tauri/src/background.rs#start_background_care",
+      "boundary": "src-tauri/src/background.rs#unattended gating",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "ATTACK-CLASSES.md#Business logic"
+    },
+    "surface": "Unattended and system-changing work: automatic cleanup, throttling, Game Mode, tweaks, battery mode, Disk Cleanup SYSTEM task, external tool runs",
+    "boundary": "unattended gating",
+    "subsystem": "All in-scope subsystems (quick profile)",
+    "attack_class": "Business logic",
+    "starting_paths": [
+      "src-tauri/src/background.rs",
+      "src-tauri/core/src/system/throttle.rs",
+      "src-tauri/core/src/system/tweaks.rs",
+      "src-tauri/core/src/system/battery.rs",
+      "src-tauri/core/src/system/diskcleanup.rs",
+      "src-tauri/core/src/system/progress.rs",
+      "src-tauri/core/src/gaming/mod.rs",
+      "src-tauri/core/src/platform"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Business logic",
+    "selected_companion_blocks": [
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Privileged helper as confused deputy",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Pending-action and user-presence confusion",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+        "reason": "No HTTP server or authentication in the app; the only network use is outbound HTTPS to GitHub for updates"
+      },
+      {
+        "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+        "reason": "Desktop app; the static website has no backend"
+      },
+      {
+        "block": "AI-AND-LLM.md#Core discipline",
+        "reason": "No model or tool-calling surface in the product"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "candidate",
+    "agent_id": "hunter-background",
+    "reviewed_paths": [
+      "src-tauri/core/src/cleaner/mod.rs",
+      "src-tauri/core/src/cleaner/rules.rs",
+      "src-tauri/core/src/gaming/mod.rs",
+      "src-tauri/core/src/platform/autostart.rs",
+      "src-tauri/core/src/platform/elevation.rs",
+      "src-tauri/core/src/platform/gamebar.rs",
+      "src-tauri/core/src/platform/mod.rs",
+      "src-tauri/core/src/platform/notify.rs",
+      "src-tauri/core/src/platform/power.rs",
+      "src-tauri/core/src/platform/process.rs",
+      "src-tauri/core/src/storage/db.rs",
+      "src-tauri/core/src/system/battery.rs",
+      "src-tauri/core/src/system/diskcleanup.rs",
+      "src-tauri/core/src/system/maintenance.rs",
+      "src-tauri/core/src/system/progress.rs",
+      "src-tauri/core/src/system/schedule.rs",
+      "src-tauri/core/src/system/throttle.rs",
+      "src-tauri/core/src/system/tweaks.rs",
+      "src-tauri/src/background.rs",
+      "src-tauri/src/lib.rs"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-background",
+        "reviewed_paths": [
+          "src-tauri/src/background.rs",
+          "src-tauri/src/lib.rs",
+          "src-tauri/core/src/cleaner/rules.rs",
+          "src-tauri/core/src/cleaner/mod.rs",
+          "src-tauri/core/src/storage/db.rs"
+        ],
+        "invariant": "Automatic cleanup must not perform privileged deletions over shared writable folders without user presence",
+        "method": "source",
+        "result": "auto_clean_now admitted requires_admin rules when elevated (candidate).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-background",
+        "reviewed_paths": [
+          "src-tauri/core/src/platform/mod.rs",
+          "src-tauri/core/src/system/diskcleanup.rs",
+          "src-tauri/core/src/platform/elevation.rs",
+          "src-tauri/core/src/system/maintenance.rs",
+          "src-tauri/core/src/system/battery.rs"
+        ],
+        "invariant": "Elevated tool paths are not environment-controlled",
+        "method": "source",
+        "result": "system_tool used SystemRoot env (candidate).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-background",
+        "reviewed_paths": [
+          "src-tauri/core/src/system/tweaks.rs",
+          "src-tauri/core/src/platform/gamebar.rs",
+          "src-tauri/core/src/platform/notify.rs"
+        ],
+        "invariant": "Undo cannot write attacker-chosen keys",
+        "method": "source",
+        "result": "Keys from static tables; HKCU only.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-background",
+        "reviewed_paths": [
+          "src-tauri/core/src/gaming/mod.rs",
+          "src-tauri/core/src/platform/power.rs",
+          "src-tauri/core/src/platform/process.rs"
+        ],
+        "invariant": "Journal replay acts only on changed processes",
+        "method": "source",
+        "result": "pid+name+start_time checked; no Realtime.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-background",
+        "reviewed_paths": [
+          "src-tauri/core/src/system/throttle.rs",
+          "src-tauri/src/lib.rs"
+        ],
+        "invariant": "Throttle touches only own non-system processes and restores",
+        "method": "source",
+        "result": "Filters present; restore on exit; no crash journal (hardening).",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-background",
+        "reviewed_paths": [
+          "src-tauri/core/src/system/battery.rs",
+          "src-tauri/core/src/system/progress.rs",
+          "src-tauri/core/src/system/schedule.rs",
+          "src-tauri/core/src/platform/autostart.rs",
+          "src-tauri/core/src/storage/db.rs"
+        ],
+        "invariant": "Persisted state cannot widen privileged arguments",
+        "method": "source",
+        "result": "Clamped values; weekly task /RL LIMITED; autostart not elevated.",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [
+      "nexora/background/auto-clean-runs-admin-rules-unattended-when-elevated",
+      "nexora/platform/system_tool-path-from-SystemRoot-env"
+    ],
+    "unresolved": []
+  },
+  {
+    "coverage_id": "src-tauri%2Fsrc%2Fcommands%2Fmod.rs%23tauri%3A%3Acommand%20handlers::src-tauri%2Fcapabilities%2Fdefault.json%23default::profile%2Fquick%2Fall-in-scope-subsystems::ATTACK-CLASSES.md%23Access%20control",
+    "canonical_refs": {
+      "surface": "src-tauri/src/commands/mod.rs#tauri::command handlers",
+      "boundary": "src-tauri/capabilities/default.json#default",
+      "subsystem": "profile/quick/all-in-scope-subsystems",
+      "attack_class": "ATTACK-CLASSES.md#Access control"
+    },
+    "surface": "Webview to Rust IPC: the 86 Tauri commands and their allowlists",
+    "boundary": "default",
+    "subsystem": "All in-scope subsystems (quick profile)",
+    "attack_class": "Access control",
+    "starting_paths": [
+      "src-tauri/src/commands/mod.rs",
+      "src-tauri/src/lib.rs",
+      "src-tauri/capabilities/default.json",
+      "src-tauri/tauri.conf.json",
+      "src-tauri/core/src/platform/elevation.rs",
+      "src-tauri/core/src/system/maintenance.rs",
+      "src-tauri/core/src/system/tweaks.rs"
+    ],
+    "ordinary_attack_class_block": "ATTACK-CLASSES.md#Access control",
+    "selected_companion_blocks": [
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Core discipline",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Over-broad native bridge capabilities",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Privileged helper as confused deputy",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Universal moves",
+      "DESKTOP-MOBILE-AND-LOCAL-IPC.md#Validation rules"
+    ],
+    "excluded_blocks": [
+      {
+        "block": "WEB-PROTOCOL-AND-AUTH.md#Core discipline",
+        "reason": "No HTTP server or authentication in the app; the only network use is outbound HTTPS to GitHub for updates"
+      },
+      {
+        "block": "CLOUD-AND-DEPLOYMENT.md#Core discipline",
+        "reason": "Desktop app; the static website has no backend"
+      },
+      {
+        "block": "AI-AND-LLM.md#Core discipline",
+        "reason": "No model or tool-calling surface in the product"
+      }
+    ],
+    "prior_status": "none",
+    "attempts": [],
+    "wave": 1,
+    "status": "covered",
+    "agent_id": "hunter-ipc",
+    "reviewed_paths": [
+      "src-tauri/Cargo.lock",
+      "src-tauri/capabilities/default.json",
+      "src-tauri/core/src/cleaner/mod.rs",
+      "src-tauri/core/src/gaming/mod.rs",
+      "src-tauri/core/src/monitoring/mod.rs",
+      "src-tauri/core/src/platform/elevation.rs",
+      "src-tauri/core/src/platform/shell.rs",
+      "src-tauri/core/src/storage/clutter.rs",
+      "src-tauri/core/src/storage/db.rs",
+      "src-tauri/core/src/storage/duplicates.rs",
+      "src-tauri/core/src/system/apps.rs",
+      "src-tauri/core/src/system/diskcleanup.rs",
+      "src-tauri/core/src/system/drivers.rs",
+      "src-tauri/core/src/system/leftovers.rs",
+      "src-tauri/core/src/system/maintenance.rs",
+      "src-tauri/core/src/system/startup.rs",
+      "src-tauri/core/src/system/tweaks.rs",
+      "src-tauri/core/src/system/updates.rs",
+      "src-tauri/core/src/update.rs",
+      "src-tauri/src/commands/mod.rs",
+      "src-tauri/src/lib.rs",
+      "src-tauri/tauri.conf.json",
+      "src/App.tsx",
+      "src/services/api.ts"
+    ],
+    "local_checks": [
+      {
+        "agent_id": "hunter-ipc",
+        "reviewed_paths": [
+          "src-tauri/capabilities/default.json",
+          "src-tauri/tauri.conf.json",
+          "src-tauri/Cargo.lock",
+          "src/services/api.ts"
+        ],
+        "invariant": "Capabilities grant only window controls, core:default and shell open with the default open scope; no remote origin reaches the bridge",
+        "method": "source",
+        "result": "Capability 'default' bound to window main; no fs/http/shell-execute permissions; default shell open regex; CSP script-src 'self'; frontend opens only https URLs.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-ipc",
+        "reviewed_paths": [
+          "src-tauri/src/commands/mod.rs",
+          "src-tauri/core/src/cleaner/mod.rs",
+          "src-tauri/core/src/storage/clutter.rs",
+          "src-tauri/core/src/storage/duplicates.rs",
+          "src-tauri/core/src/system/leftovers.rs"
+        ],
+        "invariant": "Destructive file commands act only on items from the engine's own last scan",
+        "method": "source",
+        "result": "execute_cleaner, recycle_clutter, recycle_duplicates and remove_leftovers are bound to stored scan sessions; page paths only feed read-only scans.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-ipc",
+        "reviewed_paths": [
+          "src-tauri/src/commands/mod.rs",
+          "src-tauri/core/src/storage/db.rs"
+        ],
+        "invariant": "Quarantine and settings commands cannot choose arbitrary destinations or inject privileged arguments",
+        "method": "source",
+        "result": "Restore takes a record id only; settings sanitized; schedule args validated.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-ipc",
+        "reviewed_paths": [
+          "src-tauri/src/commands/mod.rs",
+          "src-tauri/core/src/system/apps.rs",
+          "src-tauri/core/src/system/updates.rs",
+          "src-tauri/core/src/system/maintenance.rs",
+          "src-tauri/core/src/system/tweaks.rs",
+          "src-tauri/core/src/system/diskcleanup.rs",
+          "src-tauri/core/src/system/drivers.rs",
+          "src-tauri/core/src/system/startup.rs",
+          "src-tauri/core/src/platform/shell.rs",
+          "src-tauri/core/src/monitoring/mod.rs",
+          "src-tauri/core/src/gaming/mod.rs"
+        ],
+        "invariant": "Tool-running and system-changing commands select only from fixed allowlists or OS-enumerated items",
+        "method": "source",
+        "result": "No page-controlled argument injection found.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-ipc",
+        "reviewed_paths": [
+          "src-tauri/src/lib.rs",
+          "src-tauri/core/src/platform/elevation.rs",
+          "src-tauri/src/commands/mod.rs",
+          "src/App.tsx",
+          "src-tauri/Cargo.lock"
+        ],
+        "invariant": "Elevation relaunch and single-instance arguments cannot be steered into a privileged action",
+        "method": "source",
+        "result": "Allowlisted pages and numeric pid only; single-instance channel same-session and UIPI-protected.",
+        "artifact": null
+      },
+      {
+        "agent_id": "hunter-ipc",
+        "reviewed_paths": [
+          "src-tauri/src/commands/mod.rs",
+          "src-tauri/core/src/update.rs"
+        ],
+        "invariant": "install_update cannot be pointed at a non-repository download",
+        "method": "source",
+        "result": "Prefix check present; deeper analysis owned by hunter-update (which raised a candidate).",
+        "artifact": null
+      }
+    ],
+    "result_fingerprints": [],
+    "unresolved": []
+  }
+]

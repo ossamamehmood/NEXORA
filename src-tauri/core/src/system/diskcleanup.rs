@@ -166,9 +166,9 @@ fn cleanmgr_running() -> bool {
 #[cfg(windows)]
 fn run_hidden(drive: &str) -> Result<(), String> {
     let schtasks = system_tool("schtasks.exe");
-    let tr = format!("\"{}\" /sagerun:{} /d {}", system_tool("cleanmgr.exe").to_string_lossy(), SLOT, drive);
+    let tr = format!("\"{}\" /sagerun:{} /d {}", system_tool("cleanmgr.exe"), SLOT, drive);
     let created = hidden_command(&schtasks)
-        .args(["/Create", "/TN", HIDDEN_TASK, "/TR", &tr, "/SC", "ONCE", "/ST", "00:00", "/RU", "SYSTEM", "/RL", "HIGHEST", "/F"])
+        .args(["/Create", "/TN", HIDDEN_TASK, "/TR", tr.as_str(), "/SC", "ONCE", "/ST", "00:00", "/RU", "SYSTEM", "/RL", "HIGHEST", "/F"])
         .output()
         .map_err(|e| e.to_string())?;
     if !created.status.success() {

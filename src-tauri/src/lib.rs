@@ -124,6 +124,7 @@ pub fn run() {
         .manage(cleaner)
         .manage::<commands::Dupes>(Arc::new(DuplicateService::default()))
         .manage::<commands::Clutter>(Arc::new(ClutterService::default()))
+        .manage::<commands::Shortcuts>(Arc::new(nexora_core::storage::shortcuts::ShortcutService::default()))
         .manage::<commands::Leftovers>(Arc::new(nexora_core::system::leftovers::LeftoverService::default()))
         .manage(gaming.clone())
         .manage(throttle.clone())
@@ -156,6 +157,8 @@ pub fn run() {
             commands::open_windows_security,
             commands::find_clutter,
             commands::recycle_clutter,
+            commands::find_broken_shortcuts,
+            commands::recycle_shortcuts,
             commands::get_quarantine_records,
             commands::restore_quarantine_record,
             commands::delete_quarantine_record,

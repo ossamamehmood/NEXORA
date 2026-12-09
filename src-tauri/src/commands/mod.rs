@@ -30,6 +30,7 @@ pub type Db = Arc<AppDatabase>;
 pub type Cleaner = Arc<CleanerService>;
 pub type Dupes = Arc<DuplicateService>;
 pub type Clutter = Arc<ClutterService>;
+pub type Shortcuts = Arc<nexora_core::storage::shortcuts::ShortcutService>;
 
 /// Heavy disk work (scans, cleanups, duplicate search): runs in Windows' background
 /// mode so it uses only spare CPU and disk time and never makes the PC feel slow.
@@ -325,6 +326,25 @@ pub async fn find_clutter(clutter: State<'_, Clutter>) -> Result<ClutterScan, St
 pub async fn recycle_clutter(paths: Vec<String>, clutter: State<'_, Clutter>) -> Result<RecycleResult, String> {
     let clutter = clutter.inner().clone();
     blocking(move || clutter.recycle(&paths)).await
+}
+
+/// Shortcuts on the Desktop and in the Start menu whose program or file is gone.
+#[tauri::command]
+pub async fn find_broken_shortcuts(shortcuts: State<'_, Shortcuts>) -> Result<nexora_core::storage::shortcuts::ShortcutScan, String> {
+    let shortcuts = shortcuts.inner().clone();
+    gentle(move || {
+        let scan = nexora_core::storage::shortcuts::find();
+        shortcuts.remember(&scan);
+        scan
+    })
+    .await
+}
+
+/// Sends chosen broken shortcuts from the last scan to the Recycle Bin.
+#[tauri::command]
+pub async fn recycle_shortcuts(paths: Vec<String>, shortcuts: State<'_, Shortcuts>) -> Result<RecycleResult, String> {
+    let shortcuts = shortcuts.inner().clone();
+    blocking(move || shortcuts.recycle(&paths)).await
 }
 
 fn dirs_downloads() -> Option<std::path::PathBuf> {

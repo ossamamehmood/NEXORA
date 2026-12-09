@@ -82,6 +82,11 @@ These are leads, not confirmed vulnerabilities, and carry no severity.
 - HKCU-only speed tweaks taken from a static table.
 - The weekly task runs with `/RL LIMITED`.
 
+## 6b. Owner follow-up on deferred units (2.9.1, not audited)
+
+- Environment-derived roots: Program Files and ProgramData now come from `SHGetKnownFolderPath` (environment values can only add protected roots), the user temp rule requires TEMP to resolve inside the profile, Steam's HKCU path must be named like Steam and pass the hard floor, and MpCmdRun is located through the known Program Files folder.
+- FFI layer: owner spot-check of `platform/foreground.rs` module enumeration (buffer counts clamped to allocations) and `platform/shell.rs` double-null `pFrom`. A full `MEMORY-SAFETY-AND-BINARY` pass remains open for a future run.
+
 ## 7. Coverage summary
 
 | Status | Units |

@@ -24,6 +24,7 @@ interface Found {
   updates?: AppUpdate[];
   updatesError?: string;
   clutter?: ClutterScan;
+  shortcuts?: number;
   recycle?: RecycleBinInfo | null;
   checks?: DiagnosticCheckResult[];
   startupApps?: number;
@@ -156,6 +157,8 @@ export function SmartCareView() {
   const cleanupRules = (found.scan?.categories ?? []).filter((c) => c.enabled_by_default && c.file_count > 0);
   const cleanupBytes = cleanupRules.reduce((a, c) => a + c.total_size, 0);
   const cleanupFiles = cleanupRules.reduce((a, c) => a + c.file_count, 0);
+  // Apps whose caches are being cleaned while they're open (their in-use files are skipped).
+  const openApps = cleanupRules.filter((c) => c.app_open).map((c) => c.name.replace(/ (Cache|Logs.*|Leftovers|Web Cache)$/i, ''));
   const full = mode === 'full';
   const inMode = (t: TaskId) => full || !FULL_ONLY.includes(t);
   const diskDefaults = (found.disk ?? []).filter((h) => h.default_on);
@@ -191,7 +194,10 @@ export function SmartCareView() {
         .catch(() => undefined)
         .finally(() => done('protection')),
       api.updates().then((u) => { setFound((f) => ({ ...f, updates: u })); setChecked((c) => ({ ...c, apps: u.length > 0 })); }).catch((e) => setFound((f) => ({ ...f, updatesError: e.message }))).finally(() => done('apps')),
-      api.clutter().then((c) => setFound((f) => ({ ...f, clutter: c }))).catch(() => undefined).finally(() => done('clutter')),
+      Promise.all([
+        api.clutter().then((c) => setFound((f) => ({ ...f, clutter: c }))).catch(() => undefined),
+        api.brokenShortcuts().then((b) => setFound((f) => ({ ...f, shortcuts: b.items.length }))).catch(() => undefined),
+      ]).finally(() => done('clutter')),
     ];
     if (full) {
       jobs.push(
@@ -475,7 +481,7 @@ export function SmartCareView() {
               onCheck={(v) => setChecked((c) => ({ ...c, cleanup: v }))}
               loading={!found.scan}
               value={found.scan ? bytes(cleanupBytes) : ''}
-              sub={quarantine ? `of junk in ${count(cleanupFiles, 'file')}, restorable for ${settings?.keep_quarantine_days ?? 14} days` : 'of junk to remove for good. Restorable copies are off in Settings.'}
+              sub={`${quarantine ? `of junk in ${count(cleanupFiles, 'file')}, restorable for ${settings?.keep_quarantine_days ?? 14} days.` : 'of junk to remove for good. Restorable copies are off in Settings.'}${openApps.length ? ` ${openApps.slice(0, 2).join(' and ')} ${openApps.length > 1 ? 'are' : 'is'} open: close ${openApps.length > 1 ? 'them' : 'it'} first for a full clean.` : ''}`}
               onReview={() => go('cleaner')}
             />
           </div>
@@ -536,7 +542,7 @@ export function SmartCareView() {
               title="My Clutter"
               loading={!found.clutter}
               value={found.clutter ? (found.clutter.items.length ? bytes(found.clutter.total_bytes) : 'Tidy') : ''}
-              sub={found.clutter?.items.length ? `in ${count(found.clutter.items.length, 'old installer')}. You decide what goes.` : 'No old installers in Downloads'}
+              sub={`${found.clutter?.items.length ? `in ${count(found.clutter.items.length, 'old installer')}.` : 'No old installers in Downloads.'}${found.shortcuts ? ` ${count(found.shortcuts, 'broken shortcut')} to tidy too.` : ''} You decide what goes.`}
               onReview={() => go('clutter')}
             />
           </div>

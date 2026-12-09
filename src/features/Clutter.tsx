@@ -4,12 +4,12 @@ import { api } from '../services/api';
 import { useAction, useApp } from '../lib/app-state';
 import { bytes, count, cx, shortPath } from '../lib/format';
 import { Empty, PageHeader, Spinner, Tabs } from '../components/ui';
-import type { ClutterScan, DiskAnalysisResult, DuplicateScanResult, KnownFolder } from '../types';
+import type { ClutterScan, DiskAnalysisResult, DuplicateScanResult, KnownFolder, ShortcutScan } from '../types';
 
 const PALETTE = ['bg-indigo', 'bg-mint', 'bg-magenta', 'bg-warn', 'bg-ok', 'bg-ink-3', 'bg-bad', 'bg-ink-2'];
 
 export function ClutterView() {
-  const [tab, setTab] = useState<'installers' | 'large' | 'dupes'>('installers');
+  const [tab, setTab] = useState<'installers' | 'shortcuts' | 'large' | 'dupes'>('installers');
   const [folders, setFolders] = useState<KnownFolder[]>([]);
   const [path, setPath] = useState('');
   useEffect(() => {
@@ -22,9 +22,9 @@ export function ClutterView() {
   return (
     <div className="animate-fade-up">
       <PageHeader module="clutter" eyebrow="My Clutter" title="Find what's taking your space" description="Read-only scans. Nothing in your personal folders is removed unless you tick it, and it goes to the Recycle Bin.">
-        <Tabs value={tab} onChange={setTab} items={[{ id: 'installers', label: 'Old installers' }, { id: 'large', label: 'Large files' }, { id: 'dupes', label: 'Duplicates' }]} />
+        <Tabs value={tab} onChange={setTab} items={[{ id: 'installers', label: 'Old installers' }, { id: 'shortcuts', label: 'Broken shortcuts' }, { id: 'large', label: 'Large files' }, { id: 'dupes', label: 'Duplicates' }]} />
       </PageHeader>
-      {tab === 'installers' ? <Installers /> : <>
+      {tab === 'installers' ? <Installers /> : tab === 'shortcuts' ? <Shortcuts /> : <>
       <div className="panel p-3 flex items-center gap-2 mb-5">
         <FolderSearch className="size-4 text-ink-3 ml-1" />
         <input className="field num flex-1" value={path} onChange={(e) => setPath(e.target.value)} aria-label="Folder to scan" placeholder="C:\Users\you\Downloads" />
@@ -262,6 +262,61 @@ function Installers() {
           {busy === 'recycle' ? <Spinner /> : <Recycle className="size-4" />} Move to Recycle Bin
         </button>
         <p className="text-xs text-ink-3">Installers are usually safe to remove once the app is set up. Each file is checked again before it moves, and you can restore it from the Recycle Bin.</p>
+      </aside>
+    </div>
+  );
+}
+
+function Shortcuts() {
+  const [res, setRes] = useState<ShortcutScan | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const { busy, run } = useAction();
+  const load = () => {
+    setRes(null);
+    api.brokenShortcuts().then((r) => { setRes(r); setPicked(new Set(r.items.map((i) => i.path))); }).catch(() => setRes({ items: [], checked: 0 }));
+  };
+  useEffect(load, []);
+  const recycle = async () => {
+    const r = await run('recycle', () => api.recycleShortcuts([...picked]), (x) => `${count(x.recycled, 'shortcut')} moved to the Recycle Bin`);
+    if (r) load();
+  };
+  const flip = (p: string) => setPicked((s) => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n; });
+  if (!res) return <div className="panel p-8 flex justify-center"><Spinner /></div>;
+  if (!res.items.length) return <div className="panel"><Empty icon={<PackageOpen className="size-5" />} title="No broken shortcuts" body={`All ${count(res.checked, 'shortcut')} on your Desktop and in your Start menu still open something.`} /></div>;
+  return (
+    <div className="grid grid-cols-[1fr_280px] gap-5 items-start">
+      <section className="panel">
+        <div className="px-4 py-3 border-b hairline flex justify-between">
+          <span className="eyebrow">Their program or file is gone</span>
+          <button className="text-xs text-ink-2 hover:text-ink" onClick={() => setPicked(picked.size === res.items.length ? new Set() : new Set(res.items.map((i) => i.path)))}>
+            {picked.size === res.items.length ? 'Clear' : 'Select all'}
+          </button>
+        </div>
+        <ul>
+          {res.items.map((f) => (
+            <li key={f.path} className="flex items-center gap-3 px-4 py-2.5 border-t hairline first:border-t-0">
+              <input type="checkbox" checked={picked.has(f.path)} onChange={() => flip(f.path)} aria-label={`Select ${f.name}`} />
+              <div className="flex-1 min-w-0">
+                <div className="font-medium truncate">{f.name}</div>
+                <div className="text-2xs text-ink-3 truncate">{f.place} · pointed to {shortPath(f.target, 70)}</div>
+              </div>
+              <button className="text-ink-3 hover:text-ink" onClick={() => api.reveal(f.path).catch(() => undefined)} aria-label="Show in Explorer">
+                <FolderOpen className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <aside className="panel p-5 sticky top-0 space-y-4">
+        <div>
+          <div className="eyebrow">Selected</div>
+          <div className="num text-3xl mt-2">{picked.size}</div>
+          <div className="text-xs text-ink-3 mt-1">of {count(res.items.length, 'broken shortcut')}</div>
+        </div>
+        <button className="btn-primary w-full" disabled={!picked.size || busy === 'recycle'} onClick={recycle}>
+          {busy === 'recycle' ? <Spinner /> : <Recycle className="size-4" />} Move to Recycle Bin
+        </button>
+        <p className="text-xs text-ink-3">Usually left behind by an uninstall. Shortcuts to network drives, USB drives, Store apps and Windows Installer entries are never listed. Each one is checked again before it moves.</p>
       </aside>
     </div>
   );

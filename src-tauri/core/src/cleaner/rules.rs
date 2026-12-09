@@ -110,10 +110,16 @@ impl CleanerRule {
         let home = dirs::home_dir();
         let local_low = home.as_ref().map(|h| h.join("AppData").join("LocalLow"));
         let windir = PathBuf::from(crate::platform::windows_dir());
-        let program_data = PathBuf::from(std::env::var("ProgramData").unwrap_or_else(|_| "C:\\ProgramData".into()));
+        let program_data = PathBuf::from(crate::platform::known_folder(crate::platform::Known::ProgramData));
 
         // ---------------- System ----------------
-        if let Ok(temp) = std::env::var("TEMP") {
+        // Your temp folder, only if it really is inside your own profile.
+        // (Resolved first, so a short 8.3 name such as C:\\Users\\OSSAMA~1 still matches.)
+        let inside_profile = |t: &String| match (PathBuf::from(t).canonicalize(), local.as_ref().and_then(|l| l.canonicalize().ok())) {
+            (Ok(t), Some(l)) => crate::platform::exact::is_within(&t.to_string_lossy(), &l.to_string_lossy()),
+            _ => false,
+        };
+        if let Some(temp) = std::env::var("TEMP").ok().filter(inside_profile) {
             b.add("user_temp", "User Temporary Files", "Leftovers that apps and installers write to your temp folder", "System", RiskLevel::Low)
                 .paths([PathBuf::from(temp)])
                 .age(24)
@@ -389,7 +395,10 @@ fn steam_dir() -> Option<PathBuf> {
         let k = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey("Software\\Valve\\Steam").ok()?;
         let p: String = k.get_value("SteamPath").ok()?;
         let p = PathBuf::from(p.replace('/', "\\"));
-        p.is_dir().then_some(p)
+        // HKCU is yours to change, so the folder must look like a Steam install and be
+        // allowed by the hard floor (never a drive root, Windows or a profile root).
+        let named_steam = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase().contains("steam")).unwrap_or(false);
+        (p.is_dir() && named_steam && crate::security::hard_floor(&p.join("logs").join("x.log")).is_ok()).then_some(p)
     }
     #[cfg(not(windows))]
     None

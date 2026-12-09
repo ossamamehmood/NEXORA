@@ -77,6 +77,8 @@ export interface ScanCategoryResult {
   skipped_protected: number;
   source: string;
   warning: string | null;
+  /** The app that owns this cache is open; files it's using are skipped. */
+  app_open?: boolean;
 }
 
 export interface ScanSummary {
@@ -508,6 +510,18 @@ export interface ThrottleStatus {
   enabled: boolean;
   slowed_now: string[];
   times_helped: number;
+}
+
+export interface BrokenShortcut {
+  path: string;
+  name: string;
+  target: string;
+  place: string;
+}
+
+export interface ShortcutScan {
+  items: BrokenShortcut[];
+  checked: number;
 }
 
 export interface BatteryStatus {

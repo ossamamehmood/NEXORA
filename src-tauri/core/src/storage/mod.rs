@@ -2,6 +2,7 @@ pub mod analyzer;
 pub mod clutter;
 pub mod db;
 pub mod duplicates;
+pub mod shortcuts;
 
 pub use clutter::{ClutterItem, ClutterScan, ClutterService};
 pub use analyzer::{DiskAnalysisResult, LargeFileItem, StorageAnalyzer};

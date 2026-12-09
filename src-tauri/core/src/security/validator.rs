@@ -41,14 +41,18 @@ impl WinRoots {
     pub fn detect() -> Self {
         let env = |k: &str, d: &str| normalize(&std::env::var(k).unwrap_or_else(|_| d.to_string())).unwrap_or_else(|| d.to_uppercase());
         let windir = normalize(&crate::platform::windows_dir()).unwrap_or_else(|| "C:\\WINDOWS".into());
-        let mut program_files = vec![
+        // Windows' own answer first; environment values are only added (never
+        // trusted alone), so a changed variable can only protect more, never less.
+        let known = |k| normalize(&crate::platform::known_folder(k));
+        let mut program_files: Vec<String> = [known(crate::platform::Known::ProgramFiles), known(crate::platform::Known::ProgramFilesX86)].into_iter().flatten().collect();
+        program_files.extend([
             env("ProgramFiles", "C:\\Program Files"),
             env("ProgramFiles(x86)", "C:\\Program Files (x86)"),
             env("ProgramW6432", "C:\\Program Files"),
-        ];
+        ]);
         program_files.sort();
         program_files.dedup();
-        let program_data = env("ProgramData", "C:\\ProgramData");
+        let program_data = known(crate::platform::Known::ProgramData).unwrap_or_else(|| env("ProgramData", "C:\\ProgramData"));
         let mut personal = Vec::new();
         for d in [
             dirs::document_dir(),

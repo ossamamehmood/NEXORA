@@ -135,7 +135,7 @@ fn defender_scan(full: bool) -> Result<String, String> {
     if !cfg!(windows) {
         return Err("Only available on Windows".into());
     }
-    let pf = std::env::var("ProgramFiles").unwrap_or_else(|_| "C:\\Program Files".into());
+    let pf = crate::platform::known_folder(crate::platform::Known::ProgramFiles);
     let tool = format!("{}\\Windows Defender\\MpCmdRun.exe", pf);
     if !std::path::Path::new(&tool).exists() {
         return Err("Microsoft Defender isn't available on this PC. Use your antivirus app to scan.".into());

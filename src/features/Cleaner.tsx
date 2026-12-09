@@ -295,6 +295,7 @@ function CategoryRow({ c, checked, onToggle, open, onOpen }: { c: ScanCategoryRe
               {c.risk_level !== 'Low' && <Chip tone="warn">review</Chip>}
               {c.source === 'winapp2' && <Chip><Users className="size-3" /> community</Chip>}
               {c.requires_admin && <Chip>admin</Chip>}
+              {c.app_open && <Chip tone="warn">app open</Chip>}
             </div>
             <div className="text-ink-3 text-xs mt-0.5 truncate">{c.description}</div>
           </div>
@@ -306,6 +307,11 @@ function CategoryRow({ c, checked, onToggle, open, onOpen }: { c: ScanCategoryRe
       </div>
       {open && (
         <div className="px-4 pb-4 pl-[52px] animate-fade-up">
+          {c.app_open && (
+            <p className="text-[13px] text-warn mb-3 flex gap-2">
+              <TriangleAlert className="size-4 shrink-0 mt-0.5" /> This app is open, so files it's using right now will be skipped. Close it first for a full clean.
+            </p>
+          )}
           {c.warning && (
             <p className="text-[13px] text-warn mb-3 flex gap-2">
               <TriangleAlert className="size-4 shrink-0 mt-0.5" /> {c.warning}

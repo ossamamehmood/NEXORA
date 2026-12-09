@@ -2,6 +2,14 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.5.0] - 2026-12-09
+
+### Added
+- **Deep disk cleanup.** Runs Windows' own Disk Cleanup ("Clean up system files") for the items you pick: Windows Update cleanup, Delivery Optimization files, temporary Windows installation files, crash dumps, upgrade logs, error reports and more, with sizes NEXORA can measure shown up front. Windows itself does the removing. Windows.old, reset files and old driver versions are listed but never ticked for you. NEXORA's marks in the registry are removed again after every run. Part of Full scan and the Cleanup page. Needs administrator rights.
+- **Optimize drives in Full scan.** TRIM for SSDs and defragment for hard drives with Windows' own `defrag`, the same as its weekly maintenance. Opt-in.
+- **Driver updates from Windows Update.** Applications > Drivers lists the drivers Windows Update offers for this PC (the same as Optional updates in Settings). Nothing is installed unless you tick it, a restore point is made first, and NEXORA never downloads drivers from anywhere else.
+- **Microsoft Store apps.** "Update Store apps" asks the Store to update every Store app now, alongside the winget updates for desktop apps.
+
 ## [2.4.0] - 2026-12-09
 
 ### Added

@@ -209,7 +209,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.4.0');
+      return r('2.5.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -432,6 +432,34 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       return r({ task_id: args.taskId, success: true, message: 'Done.' });
     case 'get_app_settings':
       return r(settings);
+    case 'list_disk_cleanup':
+      await wait(700);
+      return r([
+        { id: 'Update Cleanup', label: 'Windows Update cleanup', note: "Old versions of Windows components that newer updates replaced. You can't uninstall those older updates afterwards.", default_on: true, size_bytes: null },
+        { id: 'Delivery Optimization Files', label: 'Delivery Optimization files', note: 'Update pieces your PC kept to share with other PCs. Windows downloads them again if needed.', default_on: true, size_bytes: 2_412_000_000 },
+        { id: 'Temporary Windows installation files', label: 'Temporary Windows installation files', note: 'Leftovers from Windows feature updates.', default_on: true, size_bytes: 1_180_000_000 },
+        { id: 'System error memory dump files', label: 'Full crash dump file', note: 'The large MEMORY.DMP file saved after a blue screen.', default_on: true, size_bytes: 812_000_000 },
+        { id: 'Temporary Setup Files', label: 'Temporary setup files', note: 'Files left behind by app and Windows setups.', default_on: true, size_bytes: null },
+        { id: 'Windows Error Reporting Files', label: 'Windows error reports', note: 'Problem reports Windows already handled.', default_on: true, size_bytes: null },
+        { id: 'D3D Shader Cache', label: 'DirectX shader cache', note: 'Games rebuild shaders on next launch and may stutter briefly.', default_on: false, size_bytes: null },
+        { id: 'Previous Installations', label: 'Previous Windows installation (Windows.old)', note: 'Removes the option to go back to your previous version of Windows. Only pick this once you are happy with the update.', default_on: false, size_bytes: 21_400_000_000 },
+        { id: 'Device Driver Packages', label: 'Old driver versions', note: "Older copies of drivers. Current drivers stay, but you can't roll back to older ones.", default_on: false, size_bytes: null },
+      ]);
+    case 'run_disk_cleanup':
+      await wait(2500);
+      return r({ success: true, freed_bytes: 5_120_000_000, message: 'Windows Disk Cleanup finished.' });
+    case 'search_driver_updates':
+      await wait(1800);
+      return r([
+        { id: '0f8a6d3e-12ab-4cde-9f01-23456789abcd', title: 'Intel - Display - 31.0.101.5590', class: 'Display', manufacturer: 'Intel Corporation', date: '2024-06-10', size_bytes: 612_000_000 },
+        { id: '1a2b3c4d-12ab-4cde-9f01-23456789abcd', title: 'Realtek Semiconductor Corp. - Audio - 6.0.9600.1', class: 'MEDIA', manufacturer: 'Realtek', date: '2024-03-02', size_bytes: 48_000_000 },
+      ]);
+    case 'install_driver_updates':
+      await wait(2500);
+      return r({ success: true, installed: (args.ids as string[]).length, restart_needed: true, message: `${(args.ids as string[]).length} drivers installed. Restart your PC to finish.` });
+    case 'update_store_apps':
+      await wait(800);
+      return r('The Microsoft Store is updating your Store apps now. You can follow it on the Store page that just opened.');
     case 'is_elevated':
       return r(typeof location !== 'undefined' && location.search.includes('admin'));
     case 'restart_as_admin':

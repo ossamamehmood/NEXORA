@@ -446,3 +446,33 @@ export interface CommunityInfo {
   source: string;
   license: string;
 }
+
+export interface CleanupHandler {
+  id: string;
+  label: string;
+  note: string;
+  default_on: boolean;
+  size_bytes: number | null;
+}
+
+export interface DiskCleanupResult {
+  success: boolean;
+  freed_bytes: number;
+  message: string;
+}
+
+export interface DriverUpdate {
+  id: string;
+  title: string;
+  class: string;
+  manufacturer: string;
+  date: string;
+  size_bytes: number;
+}
+
+export interface DriverInstallResult {
+  success: boolean;
+  installed: number;
+  restart_needed: boolean;
+  message: string;
+}

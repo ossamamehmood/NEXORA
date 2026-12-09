@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpCircle, Package, RefreshCw, Search } from 'lucide-react';
+import { ArrowUpCircle, Package, RefreshCw, Search, ShoppingBag } from 'lucide-react';
 import { api } from '../services/api';
 import { DeepUninstall } from './DeepUninstall';
+import { Drivers } from './Drivers';
 import { useAction } from '../lib/app-state';
 import { bytes } from '../lib/format';
 import { Empty, PageHeader, SkeletonRows, Spinner, Tabs } from '../components/ui';
 import type { AppUpdate, InstalledApp } from '../types';
 
 export function AppsView() {
-  const [tab, setTab] = useState<'updates' | 'installed'>('updates');
+  const [tab, setTab] = useState<'updates' | 'installed' | 'drivers'>('updates');
   const [updates, setUpdates] = useState<AppUpdate[] | null>(null);
   const [checking, setChecking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -31,10 +32,35 @@ export function AppsView() {
 
   return (
     <div className="animate-fade-up">
-      <PageHeader module="apps" eyebrow="Applications" title="Keep apps current, remove what you don't use" description="Updates come from winget, Microsoft's official package manager. Deep Uninstall runs the app's own uninstaller, then removes only the leftovers that clearly belong to it.">
-        <Tabs value={tab} onChange={setTab} items={[{ id: 'updates', label: 'Updates', count: updates?.length }, { id: 'installed', label: 'Installed' }]} />
+      <PageHeader module="apps" eyebrow="Applications" title="Keep apps current, remove what you don't use" description="Desktop apps update through winget, Microsoft's official package manager, and Store apps through the Microsoft Store. Drivers come from Windows Update only. Deep Uninstall runs the app's own uninstaller, then removes only the leftovers that clearly belong to it.">
+        <Tabs value={tab} onChange={setTab} items={[{ id: 'updates', label: 'Updates', count: updates?.length }, { id: 'installed', label: 'Installed' }, { id: 'drivers', label: 'Drivers' }]} />
       </PageHeader>
-      {tab === 'updates' ? <Updates updates={updates} checking={checking} err={err} onCheck={check} onDone={(id) => setUpdates((u) => u?.filter((x) => x.id !== id) ?? null)} /> : <Installed />}
+      {tab === 'updates' ? (
+        <>
+          <Updates updates={updates} checking={checking} err={err} onCheck={check} onDone={(id) => setUpdates((u) => u?.filter((x) => x.id !== id) ?? null)} />
+          <StoreApps />
+        </>
+      ) : tab === 'drivers' ? (
+        <Drivers />
+      ) : (
+        <Installed />
+      )}
+    </div>
+  );
+}
+
+function StoreApps() {
+  const { busy, run } = useAction();
+  return (
+    <div className="panel mt-4 px-4 py-3 flex items-center gap-4">
+      <ShoppingBag className="size-5 text-ink-2 shrink-0" />
+      <div className="flex-1 min-w-0">
+        <div className="font-medium">Microsoft Store apps</div>
+        <div className="text-xs text-ink-3">Calculator, Photos, Xbox, WhatsApp and every other app from the Store. The Store updates them itself; this starts it now.</div>
+      </div>
+      <button className="btn-ghost btn-sm" disabled={!!busy} onClick={() => run('store', () => api.updateStoreApps(), (m) => m as string)}>
+        {busy === 'store' ? <Spinner className="size-3.5" /> : <ArrowUpCircle className="size-3.5" />} Update Store apps
+      </button>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, CheckCircle2, ChevronDown, ChevronRight, RotateCcw, ShieldAlert, Sparkles, Square, TriangleAlert, Users } from 'lucide-react';
+import { DiskCleanupPanel } from './DiskCleanup';
 import { api, onCleanProgress, onScanProgress } from '../services/api';
 import { etaLeft, remainingFromFraction, remainingFromRate, useClock } from '../lib/eta';
 import { useApp } from '../lib/app-state';
@@ -258,6 +259,7 @@ export function CleanerView() {
           </div>
         </div>
       )}
+      {phase !== 'scanning' && phase !== 'cleaning' && <DiskCleanupPanel />}
     </div>
   );
 }

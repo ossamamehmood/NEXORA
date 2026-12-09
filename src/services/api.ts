@@ -27,7 +27,7 @@ import type {
   ScanLog,
   ScanSummary,
   StartupEntry,
-  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section,
+  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section, CleanupHandler, DiskCleanupResult, DriverUpdate, DriverInstallResult,
 } from '../types';
 import { mockInvoke } from './mock';
 
@@ -58,6 +58,11 @@ export const api = {
   checkUpdate: () => call<UpdateInfo | null>('check_for_update'),
   installUpdate: (info: UpdateInfo) => call<void>('install_update', { info }),
   isElevated: () => call<boolean>('is_elevated'),
+  diskCleanupList: () => call<CleanupHandler[]>('list_disk_cleanup'),
+  runDiskCleanup: (ids: string[]) => call<DiskCleanupResult>('run_disk_cleanup', { ids }),
+  driverUpdates: () => call<DriverUpdate[]>('search_driver_updates'),
+  installDrivers: (ids: string[]) => call<DriverInstallResult>('install_driver_updates', { ids }),
+  updateStoreApps: () => call<string>('update_store_apps'),
   restartAsAdmin: (page: Section) => call<void>('restart_as_admin', { page }),
   takeLaunchIntent: () => call<LaunchIntent | null>('take_launch_intent'),
 

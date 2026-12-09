@@ -5,6 +5,8 @@ pub mod leftovers;
 pub mod maintenance;
 pub mod protection;
 pub mod schedule;
+pub mod diskcleanup;
+pub mod drivers;
 pub mod startup;
 pub mod updates;
 

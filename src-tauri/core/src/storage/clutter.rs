@@ -107,6 +107,10 @@ impl ClutterService {
                 r.refused.push(format!("{}: {}", p, why));
                 continue;
             }
+            if crate::platform::exact::link_in_chain(Path::new(p), None) {
+                r.refused.push(format!("{}: a folder on the way became a link since the scan", p));
+                continue;
+            }
             match crate::platform::shell::recycle_file(p) {
                 Ok(()) => {
                     r.recycled += 1;

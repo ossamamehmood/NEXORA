@@ -120,6 +120,9 @@ struct Fingerprint {
     modified_ms: u64,
     rule_id: String,
     root: PathBuf,
+    /// The rule folder as resolved at scan time. If it resolves anywhere else at
+    /// clean time (for example it was swapped for a junction), nothing in it is touched.
+    root_real: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -191,6 +194,7 @@ impl CleanerEngine {
                 if !SecurityValidator::validate_target_path(&root.join("probe.tmp")).is_safe() {
                     continue;
                 }
+                let root_real = root.canonicalize().ok();
 
                 let walker = WalkDir::new(root)
                     .max_depth(*depth)
@@ -253,7 +257,7 @@ impl CleanerEngine {
                     size_sum += size;
                     session_files.insert(
                         key.clone(),
-                        Fingerprint { size, modified_ms: modified_ms(&meta), rule_id: rule.id.clone(), root: root.clone() },
+                        Fingerprint { size, modified_ms: modified_ms(&meta), rule_id: rule.id.clone(), root: root.clone(), root_real: root_real.clone() },
                     );
                     all.push(CandidateFile { path: key, size, rule_id: rule.id.clone(), risk_level: rule.risk_level.clone() });
                 }
@@ -385,8 +389,8 @@ impl CleanerEngine {
                 progress(&CleanProgress { rule_id: fp.rule_id.clone(), files_done: done.0, bytes_done: done.1, total_files: n, total_bytes: b, finished: false });
             }
             let p = Path::new(path_str);
-            match Self::verify_before_removal(p, fp, &mut canonical_roots) {
-                Verify::Ok => {}
+            let root_real = match Self::verify_before_removal(p, fp, &mut canonical_roots) {
+                Verify::Ok(r) => r,
                 Verify::Gone => continue,
                 Verify::Changed => {
                     result.changed_since_scan += 1;
@@ -396,12 +400,12 @@ impl CleanerEngine {
                     result.errors.push(format!("Blocked {}: {}", path_str, reason));
                     continue;
                 }
-            }
+            };
 
             if let Some(dir) = &batch_dir {
                 let item_id = uuid::Uuid::new_v4().to_string();
                 let dest = dir.join(format!("{}.bin", item_id));
-                let moved = move_file(p, &dest);
+                let moved = crate::platform::exact::move_exact(p, &root_real, &dest).is_ok();
                 if moved {
                     result.cleaned_files += 1;
                     result.cleaned_bytes += fp.size;
@@ -415,7 +419,7 @@ impl CleanerEngine {
                     result.skipped_files += 1;
                 }
             } else {
-                match fs::remove_file(p) {
+                match crate::platform::exact::delete_exact(p, &root_real) {
                     Ok(_) => {
                         result.cleaned_files += 1;
                         result.cleaned_bytes += fp.size;
@@ -463,9 +467,13 @@ impl CleanerEngine {
         // Resolve the real parent folder: if any folder on the way was swapped for
         // a junction or symlink since the scan, it will resolve outside the root.
         let root_real = roots.entry(fp.root.clone()).or_insert_with(|| fp.root.canonicalize().ok()).clone();
+        // The rule folder must still resolve where it did during the scan.
+        if root_real.is_none() || root_real != fp.root_real {
+            return Verify::Blocked("the cleaning location changed since the scan".into());
+        }
         let parent_real = p.parent().and_then(|d| d.canonicalize().ok());
         match (root_real, parent_real) {
-            (Some(r), Some(d)) if d.starts_with(&r) => Verify::Ok,
+            (Some(r), Some(d)) if d.starts_with(&r) => Verify::Ok(r),
             _ => Verify::Blocked("resolves outside the cleaning location".into()),
         }
     }
@@ -489,7 +497,8 @@ pub(crate) fn move_file(src: &Path, dest: &Path) -> bool {
 }
 
 enum Verify {
-    Ok,
+    /// Safe to remove; carries the resolved rule folder for the final, exact check.
+    Ok(PathBuf),
     Gone,
     Changed,
     Blocked(String),
@@ -759,4 +768,23 @@ mod tests {
         assert_eq!(res.cleaned_files, 0);
         assert!(locked.exists());
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_rule_folder_swapped_for_a_link_after_the_scan_is_not_cleaned() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("AMD");
+        let victim_dir = base.path().join("victim");
+        write(&root.join("x.tmp"), b"same");
+        write(&victim_dir.join("x.tmp"), b"same");
+        let rule = test_rule(&root, &["tmp"]);
+        let (_, session) = CleanerEngine::scan(&[rule], &[]);
+        // Swap the whole rule folder for a link to the victim's folder.
+        std::fs::rename(&root, base.path().join("AMD_old")).unwrap();
+        std::os::unix::fs::symlink(&victim_dir, &root).unwrap();
+        let res = CleanerEngine::clean(&session, &["test_rule".into()], &[], None);
+        assert_eq!(res.cleaned_files, 0);
+        assert!(victim_dir.join("x.tmp").exists(), "the victim's file must survive");
+    }
+
 }

@@ -37,6 +37,10 @@ let settings: AppSettings = {
   guide_seen: '',
   // Screenshots (?capture) skip the guide unless ?guide is added.
   smart_throttle: true,
+  battery_mode: true,
+  battery_saver_at: 100,
+  auto_clean_days: 7,
+  low_disk_alert: true,
   guide_hidden: typeof location !== 'undefined' && location.search.includes('capture') && !location.search.includes('guide'),
 };
 
@@ -48,6 +52,7 @@ let tweaks: import('../types').TweakStatus[] = [
   { id: 'storage_sense', title: 'Storage Sense on', body: "Windows' own cleaner empties temp files automatically when space runs low, so the disk doesn't fill up between scans.", effect: 'Right away.', admin: false, applied: false, undoable: false, frees_bytes: null },
   { id: 'hibernation', title: 'Hibernation off', body: 'Deletes hiberfil.sys, often 3 to 13 GB. Sleep keeps working, but Hibernate and Fast Startup stop until you undo this.', effect: 'Right away. Needs administrator rights.', admin: true, applied: false, undoable: false, frees_bytes: 6_400_000_000 },
 ];
+const taskStarts: Record<string, number> = {};
 const trends: import('../types').TrendSnapshot[] = Array.from({ length: 30 }, (_, i) => {
   const d = new Date(Date.now() - (29 - i) * 864e5);
   return {
@@ -237,7 +242,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.8.0');
+      return r('2.9.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -456,8 +461,15 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
         { id: 'create_restore_point', title: 'Create a restore point', description: "Saves a Windows System Restore point, so you can roll Windows settings, drivers and installed apps back to right now. Your files aren't affected. Windows allows one a day.", requires_admin: true, requires_restart: false, reversible: true, estimate: 'about 1 min' },
         { id: 'reset_update_downloads', title: 'Fix stuck Windows Update downloads', description: 'Stops Windows Update, clears its download folder and starts it again, so stuck or corrupt downloads are fetched fresh. Skipped while an update is installing or waiting for a restart.', requires_admin: true, requires_restart: false, reversible: true, estimate: 'about 1 min' },
       ]);
-    case 'execute_maintenance_task':
-      return r({ task_id: args.taskId, success: true, message: 'Done.' });
+    case 'execute_maintenance_task': {
+      const id = args.taskId as string;
+      if (['repair_system_files', 'optimize_drives', 'clean_component_store'].includes(id)) {
+        taskStarts[id] = Date.now();
+        await wait(9000);
+        delete taskStarts[id];
+      }
+      return r({ task_id: id, success: true, message: 'Done.' });
+    }
     case 'get_app_settings':
       return r(settings);
     case 'list_disk_cleanup':
@@ -503,6 +515,23 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     }
     case 'list_trends':
       return r(trends);
+    case 'battery_status': {
+      // ?desktop previews a PC without a battery.
+      const desk = typeof location !== 'undefined' && location.search.includes('desktop');
+      const unplugged = typeof location !== 'undefined' && location.search.includes('unplugged');
+      return r(desk ? { present: false, on_battery: false, charging: false, percent: null, seconds_left: null, saver_on: false } : { present: true, on_battery: unplugged, charging: !unplugged, percent: unplugged ? 64 : 82, seconds_left: unplugged ? 3 * 3600 + 20 * 60 : null, saver_on: unplugged });
+    }
+    case 'battery_health':
+      await wait(700);
+      return r(typeof location !== 'undefined' && location.search.includes('desktop') ? null : { name: 'LGC 5B10W51867', chemistry: 'LiP', design_mwh: 57000, full_mwh: 48450, health_pct: 85, cycles: 212 });
+    case 'task_progress': {
+      const t0 = taskStarts[args.taskId as string];
+      return r(t0 ? Math.min(0.99, (Date.now() - t0) / 9000) : null);
+    }
+    case 'open_windows_settings':
+      return r(undefined);
+    case 'system_drive_free':
+      return r(58e9);
     case 'notify':
     case 'hide_to_tray':
       return r(undefined);

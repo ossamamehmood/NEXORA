@@ -1,8 +1,10 @@
 pub mod apps;
+pub mod battery;
 pub mod diagnostics;
 pub mod info;
 pub mod leftovers;
 pub mod maintenance;
+pub mod progress;
 pub mod protection;
 pub mod schedule;
 pub mod throttle;

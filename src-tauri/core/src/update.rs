@@ -75,9 +75,21 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
     matches!((parse_version(candidate), parse_version(current)), (Some(a), Some(b)) if a > b)
 }
 
-/// Only this repository's release downloads are ever fetched.
+/// Only this repository's release downloads are ever fetched. The URL must be
+/// exactly `<prefix><tag>/<file>` with plain characters, so encoded tricks such as
+/// `%2e%2e` (which URL parsers turn into `..`) or backslashes can never leave
+/// this repository.
 pub fn trusted_download(url: &str) -> bool {
-    url.starts_with(DOWNLOAD_PREFIX) && !url.contains("..") && !url.contains('?') && !url.contains('#')
+    let Some(rest) = url.strip_prefix(DOWNLOAD_PREFIX) else { return false };
+    let mut parts = rest.split('/');
+    let (Some(tag), Some(file), None) = (parts.next(), parts.next(), parts.next()) else { return false };
+    let plain = |s: &str| !s.is_empty() && s != "." && s != ".." && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+'));
+    plain(tag) && plain(file)
+}
+
+/// The download URL belongs to the release of `version` (tag `v<version>`).
+fn for_version(url: &str, version: &str) -> bool {
+    url.strip_prefix(DOWNLOAD_PREFIX).and_then(|r| r.split('/').next()).map(|t| t.trim_start_matches(['v', 'V']) == version).unwrap_or(false)
 }
 
 /// Turns the API response into an update, if it is newer and complete.
@@ -159,6 +171,10 @@ pub fn installed_with_setup() -> bool {
 pub fn download(info: &UpdateInfo, dir: &Path, progress: &mut dyn FnMut(u64, u64)) -> Result<PathBuf, String> {
     if !trusted_download(&info.installer_url) || !trusted_download(&info.sums_url) {
         return Err("Refusing to download from outside NEXORA's GitHub releases.".into());
+    }
+    // Only a newer release, and only that release's own installer and checksums.
+    if !is_newer(&info.version, crate::APP_VERSION) || !for_version(&info.installer_url, &info.version) || !for_version(&info.sums_url, &info.version) {
+        return Err("That isn't a newer NEXORA release, so nothing was downloaded.".into());
     }
     let file_name = format!("NEXORA_{}_x64-setup.exe", info.version);
     let sums = agent().get(&info.sums_url).call().map_err(|_| "Couldn't download the checksum list.".to_string())?.into_string().map_err(|_| "The checksum list couldn't be read.".to_string())?;
@@ -260,4 +276,41 @@ mod tests {
         assert_eq!(expected_hash(&sums, "NEXORA_2.4.0_x64-setup.ex"), None);
         assert_eq!(expected_hash("short  NEXORA_2.4.0_x64-setup.exe", "NEXORA_2.4.0_x64-setup.exe"), None);
     }
+
+    #[test]
+    fn download_urls_cannot_leave_the_repository() {
+        let p = DOWNLOAD_PREFIX;
+        assert!(trusted_download(&format!("{}v2.9.0/NEXORA_2.9.0_x64-setup.exe", p)));
+        for bad in [
+            format!("{}%2e%2e/%2e%2e/%2e%2e/%2e%2e/evil/repo/releases/download/v9/NEXORA_9.0.0_x64-setup.exe", p),
+            format!("{}v9/..%2fx/NEXORA_9.0.0_x64-setup.exe", p),
+            format!("{}v9\\..\\x/NEXORA_9.0.0_x64-setup.exe", p),
+            format!("{}v9/NEXORA.exe?x=1", p),
+            format!("{}v9/a/b", p),
+            "https://github.com/evil/NEXORA/releases/download/v9/NEXORA_9.0.0_x64-setup.exe".to_string(),
+        ] {
+            assert!(!trusted_download(&bad), "{} must be refused", bad);
+        }
+    }
+
+    #[test]
+    fn download_refuses_older_or_mismatched_releases() {
+        let mk = |v: &str, tag: &str| UpdateInfo {
+            version: v.into(),
+            current: crate::APP_VERSION.into(),
+            notes: String::new(),
+            page_url: String::new(),
+            installer_url: format!("{}{}/NEXORA_{}_x64-setup.exe", DOWNLOAD_PREFIX, tag, v),
+            installer_size: 1,
+            sums_url: format!("{}{}/SHA256SUMS.txt", DOWNLOAD_PREFIX, tag),
+            published_at: String::new(),
+            in_place: true,
+        };
+        let dir = std::env::temp_dir();
+        // An older release (rollback) is refused before any network access.
+        assert!(download(&mk("1.0.0", "v1.0.0"), &dir, &mut |_, _| {}).is_err());
+        // A version that doesn't match its download tag is refused too.
+        assert!(download(&mk("99.0.0", "v1.0.0"), &dir, &mut |_, _| {}).is_err());
+    }
+
 }

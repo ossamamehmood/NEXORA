@@ -212,6 +212,18 @@ system-wide registry policies, so it has no way to cause a blue screen.
 - **Trends** are stored only on your PC (`trends.json`, 180 days) and never sent anywhere.
 - **Ultra-light tray** destroys the WebView window when closed and rebuilds it from the same configuration when reopened; background features run in Rust only.
 
+## Roles, battery mode and automatic cleanup (2.9.0)
+
+- **Roles.** NEXORA has no accounts; its two roles are Windows' own. As a normal user it cleans your own junk and changes per-user settings. Tasks that change Windows for everyone (`clean_component_store`, `create_restore_point`, `flush_arp`, `optimize_drives`, `repair_system_files`, `reset_update_downloads`, `reset_winsock`, the hibernation tweak, Disk Cleanup, driver installs) need administrator rights and refuse cleanly without them. NEXORA never elevates itself: "Restart as administrator" asks Windows, which shows its own prompt. `src-tauri/core/tests/roles_and_permissions.rs` pins the exact admin-only set and every allowlist.
+- **Allowlists.** The page can only name maintenance tasks, tweaks, Disk Cleanup items, cleaning rules and Windows Settings pages (`display`, `batterysaver`, `powersleep`) from fixed lists. Unknown ids are refused before anything runs.
+- **Battery mode** runs `powercfg /setdcvalueindex SCHEME_CURRENT SUB_ENERGYSAVER ESBATTTHRESHOLD <n>` and `powercfg /setactive SCHEME_CURRENT` by full path. The previous value is saved to `battery.json` first and restored when battery mode is turned off. It does nothing on a PC without a battery. Battery health comes from `powercfg /batteryreport /xml`, written to a temporary file that is deleted right after reading.
+- **Automatic cleanup** uses only built-in rules that are low risk and ticked by default (never community rules, developer caches or GPU shader caches), applies every cleaning safeguard, keeps restorable copies when Quarantine is on, runs only after 5 minutes without input, on mains power, with no game running and nothing else in progress, and skips a rule while the app that owns its cache is open.
+- **Background mode.** Heavy disk work runs with `THREAD_MODE_BACKGROUND_BEGIN`, so Windows gives it only spare CPU, disk and memory time.
+
+## Security audit (December 2026)
+
+NEXORA 2.9.0 was audited with [Cloudflare's security-audit skill](https://github.com/cloudflare/security-audit-skill) (quick profile, source only). The full report, findings and coverage ledger are in [docs/security-audit-2026-12](docs/security-audit-2026-12/REPORT.md). The webview bridge and the UI rendering held up. Seven leads about the elevated app acting on shared, writable folders, update download links and tool paths were fixed before release. The remaining hardening items and the two areas the quick pass deferred are listed in the report.
+
 ## What NEXORA does not do
 
 Registry cleaning, driver downloads, disabling Defender or Windows Update,

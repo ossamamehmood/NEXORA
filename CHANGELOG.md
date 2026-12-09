@@ -2,6 +2,31 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.9.0] - 2026-12-09
+
+### Added
+- **Battery mode for laptops** (on by default). NEXORA sets Windows' own Energy Saver to turn on when you unplug (or below 50, 30 or 20%), so Windows switches it on and off by itself even when NEXORA isn't running. The previous value is saved and restored when you turn battery mode off. On battery NEXORA also pauses memory care and automatic cleanup, steps in sooner with smart throttling, leaves the long Full scan jobs unticked and warns you if you start a game. Nothing changes on a PC without a battery.
+- **Battery page** (Performance › Battery): charge and time left, health (today's full charge against the original capacity, from Windows' battery report), charge cycles and practical tips.
+- **Automatic cleanup** (weekly by default; daily to monthly or off). Only low-risk rules that are ticked by default, only while you're away (5 minutes without input), plugged in and not gaming, skipping the cache of any app that's open. Keeps restorable copies when Quarantine is on and notifies you with what it freed.
+- **Low disk warning**, at most once a day, when the Windows drive has less than 10% (and under 15 GB) free.
+- **17 new cleaning rules (44 built in):** old AMD and NVIDIA driver installers, Windows crash dumps and LiveKernelReports, Windows Update logs, Microsoft Store app temp files, the new Microsoft Teams, Opera and Opera GX, browser-wide shader caches and sent crash reports for Chromium browsers, Firefox startup cache, thumbnails and crash reports, Discord PTB and Canary, VS Code leftovers, Zoom logs, Java cache, Steam logs and dumps, Battle.net, GOG Galaxy and Ubisoft launcher caches, Go build cache and Gradle caches (opt-in).
+- **Live progress for long tasks.** Windows repairs (DISM and SFC), component cleanup and Optimize drives report their own progress; deep disk cleanup is tracked by the space it frees.
+- **Integration tests for both roles** (normal user and administrator): admin-only tasks, fixed allowlists for tasks, tweaks, Disk Cleanup items and Settings pages, the hard floor on every built-in rule, settings clamping, and a full scan, clean and restore round trip.
+
+### Security
+- Audited with Cloudflare's security-audit skill (quick profile, report in `docs/security-audit-2026-12/`). It found seven leads, all about NEXORA running as administrator over folders other accounts can write to. All seven are fixed:
+  - Cleanup deletes and quarantines through one verified handle (real final path, no link, a single hard link), and refuses a rule folder that resolves somewhere other than it did during the scan.
+  - Restore, duplicate removal and clutter removal refuse a path if any folder on the way has become a link.
+  - Updates install only the release NEXORA itself found on GitHub, with strictly checked download links, and never an older version.
+  - Windows tools and protected folders are located by asking Windows, not by reading environment variables.
+  - Automatic cleanup never runs admin-only rules.
+  - The last check before deletion also refuses `..` and trailing-dot path tricks.
+
+### Changed
+- **Time estimates** blend each task's own progress with how long it usually takes on your PC. You always see time left, percent done and time so far, and a task that runs past its usual time says so instead of showing "a few seconds".
+- **Lighter on the PC.** Scans, cleanups, duplicate search and Deep Uninstall scans run in Windows' background mode (low CPU, disk and memory priority). DISM, SFC and Optimize drives run at below-normal priority.
+- Background care runs in one light loop: a cheap check every 30 seconds, heavier checks once an hour.
+
 ## [2.8.0] - 2026-12-09
 
 ### Added

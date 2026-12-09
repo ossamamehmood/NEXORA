@@ -53,3 +53,29 @@ export function useClock(active: boolean): number {
   }, [active]);
   return now;
 }
+
+/**
+ * Time left for one task, mixing what the task itself reports (a fraction done)
+ * with how long it usually takes on this PC (`expected`, seconds). Early on the
+ * usual time counts most; as the tool reports more progress, its own rate takes
+ * over. If a task with no progress runs past its usual time, `late` is set and a
+ * modest estimate is shown instead of a misleading "a few seconds".
+ */
+export function blendRemaining(elapsed: number, fraction: number | null | undefined, expected: number): { left: number; late: boolean } {
+  const usualLeft = expected - elapsed;
+  if (fraction != null && fraction >= 0.02 && fraction < 1) {
+    const byRate = (elapsed * (1 - fraction)) / fraction;
+    const byUsual = Math.max(usualLeft, expected * (1 - fraction));
+    const w = Math.min(1, fraction / 0.3);
+    return { left: Math.max(1, w * byRate + (1 - w) * byUsual), late: false };
+  }
+  if (usualLeft > 3) return { left: usualLeft, late: false };
+  return { left: Math.max(20, expected * 0.15), late: true };
+}
+
+/** "4 min so far", shown next to longer estimates. */
+export function soFar(sec: number): string {
+  if (sec < 60) return `${Math.round(sec)} s so far`;
+  if (sec < 3600) return `${Math.round(sec / 60)} min so far`;
+  return `${Math.floor(sec / 3600)} h ${Math.round((sec % 3600) / 60)} min so far`;
+}

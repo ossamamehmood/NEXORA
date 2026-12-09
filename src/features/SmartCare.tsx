@@ -8,7 +8,7 @@ import { clearBusy, setBusy } from '../lib/busy';
 import { notifyAway } from '../lib/notify';
 import { learn, learned } from '../lib/learn';
 import { bytes, count, cx } from '../lib/format';
-import { about, etaLeft, remainingFromFraction, remainingFromRate } from '../lib/eta';
+import { about, blendRemaining, etaLeft, remainingFromRate, soFar } from '../lib/eta';
 import { Emblem, MODULES, type Module } from '../components/Emblem';
 import { Orb } from '../components/Orb';
 import type { Section, CleanupHandler, AppUpdate, CleanProgress, ClutterScan, DiagnosticCheckResult, ProtectionStatus, RecycleBinInfo, ScanProgress, ScanSummary } from '../types';
@@ -86,6 +86,11 @@ export function SmartCareView() {
   const taskStarted = useRef(0);
   const prevScanMs = useRef<number | undefined>(undefined);
   const stopped = useRef(false);
+  // Live progress for long tasks: the Windows tool running now and what it reports.
+  const liveTask = useRef<string | null>(null);
+  const diskFreeStart = useRef(0);
+  const [live, setLive] = useState<number | null>(null);
+  const [onBattery, setOnBattery] = useState(false);
 
   // A one-second clock drives the time estimates, only while something runs.
   useEffect(() => {
@@ -93,6 +98,32 @@ export function SmartCareView() {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [phase]);
+
+  // While a long task runs, ask what its Windows tool reports (every 2 s, cheap).
+  const runningTask = (Object.entries(state) as [TaskId, TaskState][]).find(([, v]) => v === 'running')?.[0];
+  useEffect(() => {
+    setLive(null);
+    if (phase !== 'running' || !runningTask || !['repair', 'optimize', 'disk'].includes(runningTask)) return;
+    const poll = async () => {
+      try {
+        if (runningTask === 'disk') {
+          const expected = Math.max(1, (found.disk ?? []).filter((h) => h.default_on).reduce((a, h) => a + (h.size_bytes ?? 0), 0));
+          const freed = (await api.systemDriveFree()) - diskFreeStart.current;
+          if (diskFreeStart.current > 0 && freed > 0) setLive(Math.min(0.95, freed / expected));
+        } else if (liveTask.current) {
+          const f = await api.taskProgress(liveTask.current);
+          if (f != null) {
+            // Repair is two tools in a row: component cleanup (about a third), then DISM + SFC.
+            setLive(runningTask === 'repair' ? (liveTask.current === 'clean_component_store' ? f * 0.35 : 0.35 + f * 0.65) : f);
+          }
+        }
+      } catch {
+        /* no progress available: the usual duration is used */
+      }
+    };
+    const id = window.setInterval(poll, 2000);
+    return () => window.clearInterval(id);
+  }, [phase, runningTask, found.disk]);
 
   useEffect(() => {
     api.scanHistory().then((h) => (prevScanMs.current = h[0]?.duration_ms)).catch(() => undefined);
@@ -178,7 +209,11 @@ export function SmartCareView() {
     unlisten();
     // Everything is ticked by default. Tasks that need administrator rights are ticked
     // when NEXORA has them. Emptying the Recycle Bin stays your call: it can't be undone.
-    setChecked((c) => ({ ...c, cleanup: true, performance: true, recycle: false, repair: full && elevated, optimize: full && elevated, disk: full && elevated }));
+    // On battery, the long jobs (deep disk cleanup, drive optimizing, repairs) wait for the charger.
+    const battery = await api.batteryStatus().then((b) => b.on_battery).catch(() => false);
+    setOnBattery(battery);
+    const heavy = full && elevated && !battery;
+    setChecked((c) => ({ ...c, cleanup: true, performance: true, recycle: false, repair: heavy, optimize: heavy, disk: heavy }));
     setPhase('results');
     learn(`scan.${full ? 'full' : 'smart'}`, (Date.now() - started.current) / 1000);
     notifyAway('Scan complete', 'Your results are ready to review in NEXORA. Nothing changes until you press Run.');
@@ -241,6 +276,7 @@ export function SmartCareView() {
             }
             result.outcome.apps = `${count(result.updated, 'app')} updated`;
           } else if (t === 'disk') {
+            diskFreeStart.current = await api.systemDriveFree().catch(() => 0);
             const r = await api.runDiskCleanup(diskDefaults.map((h) => h.id));
             if (r.success) {
               result.freed += r.freed_bytes;
@@ -248,6 +284,7 @@ export function SmartCareView() {
               result.outcome.disk = r.freed_bytes > 0 ? `${bytes(r.freed_bytes)} freed by Windows Disk Cleanup` : 'Done. Little was left to remove';
             } else result.notes.push(r.message);
           } else if (t === 'optimize') {
+            liveTask.current = 'optimize_drives';
             const r = await api.runTask('optimize_drives');
             if (r.success) {
               result.tasks += 1;
@@ -256,6 +293,7 @@ export function SmartCareView() {
           } else if (t === 'repair') {
             for (const id of REPAIR_TASKS) {
               if (stopped.current) break;
+              liveTask.current = id;
               const r = await api.runTask(id);
               if (r.success) result.tasks += 1;
               else {
@@ -265,6 +303,7 @@ export function SmartCareView() {
             }
             result.outcome.repair = 'Windows files checked and repaired';
           }
+          liveTask.current = null;
           setState((s) => ({ ...s, [t]: 'done' }));
           if (t !== 'cleanup' && t !== 'apps') learn(`task.${t}`, (Date.now() - taskStarted.current) / 1000);
         } catch (e) {
@@ -289,44 +328,55 @@ export function SmartCareView() {
   // ---- Time estimates ----
   const scanEta = (() => {
     if (phase !== 'scanning') return '';
-    const elapsed = now - started.current;
+    const elapsed = (now - started.current) / 1000;
     let left = 0;
     for (const k of pending) {
       if (k === 'cleanup') {
-        const f = scanProg ? scanProg.rules_done / Math.max(1, scanProg.rules_total) : 0;
-        left = Math.max(left, remainingFromFraction(elapsed, f, prevScanMs.current));
+        const f = scanProg ? scanProg.rules_done / Math.max(1, scanProg.rules_total) : null;
+        const usual = (prevScanMs.current ?? 0) / 1000 || learned(`scan.${full ? 'full' : 'smart'}`) || 30;
+        left = Math.max(left, blendRemaining(elapsed, f, usual).left);
       } else {
-        left = Math.max(left, Math.max(1, (CHECK_SECONDS[k] ?? 3) - elapsed / 1000));
+        left = Math.max(left, blendRemaining(elapsed, null, CHECK_SECONDS[k] ?? 3).left);
       }
     }
     return etaLeft(left);
   })();
 
-  const runEta = (() => {
-    if (phase !== 'running') return '';
+  // Time left for everything still to do, and how far along the whole run is.
+  const runTiming = (() => {
+    if (phase !== 'running') return { left: 0, late: false, fraction: 0 };
     let left = 0;
+    let late = false;
     for (const t of RUN_ORDER) {
       const s = state[t];
       if (s === 'waiting') left += taskEstimate(t, found, cleanupFiles);
       if (s === 'running') {
-        const inTask = now - taskStarted.current;
+        const inTask = (now - taskStarted.current) / 1000;
         if (t === 'cleanup') {
           const done = Object.values(progress).reduce((a, p) => a + p.files_done, 0);
-          left += remainingFromRate(done, cleanupFiles, inTask, 1500);
+          left += remainingFromRate(done, cleanupFiles, inTask * 1000, 1500);
         } else {
-          left += Math.max(3, taskEstimate(t, found, cleanupFiles) - inTask / 1000);
+          const r = blendRemaining(inTask, live, taskEstimate(t, found, cleanupFiles));
+          left += r.left;
+          late = r.late;
         }
       }
     }
-    return etaLeft(left);
+    const elapsed = (now - started.current) / 1000;
+    return { left, late, fraction: elapsed / Math.max(1, elapsed + left) };
   })();
+  const runElapsed = (now - started.current) / 1000;
+  const runEta = phase === 'running'
+    ? `${etaLeft(runTiming.left)} · ${Math.min(99, Math.round(runTiming.fraction * 100))}% done${runElapsed >= 60 ? ` · ${soFar(runElapsed)}` : ''}${runTiming.late ? ' · taking longer than usual' : ''}`
+    : '';
 
   // Estimate shown under the Run button before anything starts.
   const plannedSeconds = RUN_ORDER.filter((t) => checked[t] && inMode(t)).reduce((a, t) => a + taskEstimate(t, found, cleanupFiles), 0);
   const canRun = RUN_ORDER.some((t) => checked[t] && inMode(t));
 
   const steps = (Object.values(state) as TaskState[]).filter((s) => s !== 'skipped');
-  const overall = steps.length ? steps.filter((s) => s === 'done' || s === 'error').length / steps.length : 0;
+  // Weighted by time, so a 30-minute repair isn't counted like a 5-second step.
+  const overall = steps.length ? Math.max(steps.filter((s) => s === 'done' || s === 'error').length / steps.length / 4, runTiming.fraction) : 0;
   const scanFraction = phase === 'scanning' ? 1 - pending.size / (full ? 7 : 4) : 0;
   const warnings = found.checks?.filter((c) => c.status === 'Warning') ?? [];
 
@@ -360,6 +410,9 @@ export function SmartCareView() {
           {phase === 'running' && 'Taking care of your PC…'}
           {phase === 'done' && `${full ? 'Full scan' : 'Smart Care'} complete.${summary && summary.freed > 0 ? ` ${bytes(summary.freed)} freed.` : ''}`}
         </h1>
+        {phase === 'results' && onBattery && full && (
+          <p className="text-[13px] text-ink-2 mt-2">You're on battery, so the long jobs (deep disk cleanup, drive optimizing and repairs) are unticked. Plug in to run them, or tick them yourself.</p>
+        )}
       </div>
 
       {phase === 'done' && summary ? (

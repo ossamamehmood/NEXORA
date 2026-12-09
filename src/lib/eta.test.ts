@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { about, etaLeft, remainingFromFraction, remainingFromRate } from './eta';
+import { about, etaLeft, remainingFromFraction, remainingFromRate, blendRemaining } from './eta';
 
 describe('time estimates', () => {
   it('says plain things at every scale', () => {
@@ -24,5 +24,22 @@ describe('time estimates', () => {
     expect(remainingFromRate(0, 3000, 0, 1500)).toBe(2);
     expect(remainingFromRate(3000, 3000, 2000, 1500)).toBe(0);
     expect(Number.isFinite(remainingFromRate(10, 100, 0, 0))).toBe(true);
+  });
+});
+
+describe('blendRemaining', () => {
+  it('trusts the usual time early and the tool later', () => {
+    // 10% done after 60 s, usually 600 s: close to the usual 540 s left.
+    expect(blendRemaining(60, 0.1, 600).left).toBeGreaterThan(500);
+    // 80% done after 400 s: the tool's own rate (100 s) wins.
+    expect(Math.round(blendRemaining(400, 0.8, 600).left)).toBe(100);
+  });
+  it('never claims "seconds" for a task running late with no progress', () => {
+    const r = blendRemaining(900, null, 600);
+    expect(r.late).toBe(true);
+    expect(r.left).toBeGreaterThanOrEqual(90);
+  });
+  it('counts down the usual time without progress', () => {
+    expect(blendRemaining(100, null, 300)).toEqual({ left: 200, late: false });
   });
 });

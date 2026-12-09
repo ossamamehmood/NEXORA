@@ -55,6 +55,14 @@ pub struct AppSettings {
     pub guide_hidden: bool,
     /// Smart background throttling when the PC is overloaded.
     pub smart_throttle: bool,
+    /// Laptop battery mode: Windows Energy Saver on battery, NEXORA stays quiet.
+    pub battery_mode: bool,
+    /// Charge (%) at which Energy Saver turns on; 100 = as soon as you unplug.
+    pub battery_saver_at: u8,
+    /// Automatic junk cleanup in the background every N days (0 = off).
+    pub auto_clean_days: u32,
+    /// Warn when the Windows drive is nearly full.
+    pub low_disk_alert: bool,
 }
 
 impl Default for AppSettings {
@@ -83,6 +91,10 @@ impl Default for AppSettings {
             guide_seen: String::new(),
             guide_hidden: false,
             smart_throttle: true,
+            battery_mode: true,
+            battery_saver_at: 100,
+            auto_clean_days: 7,
+            low_disk_alert: true,
         }
     }
 }
@@ -97,6 +109,14 @@ impl AppSettings {
             _ => "aurora".into(),
         };
         self.keep_quarantine_days = self.keep_quarantine_days.clamp(1, 90);
+        self.battery_saver_at = match self.battery_saver_at {
+            100 | 50 | 30 | 20 => self.battery_saver_at,
+            _ => 100,
+        };
+        self.auto_clean_days = match self.auto_clean_days {
+            0 | 1 | 3 | 7 | 14 | 30 => self.auto_clean_days,
+            _ => 7,
+        };
         self.telemetry_enabled = false;
         if !["Balanced", "Performance", "Maximum"].contains(&self.game_preset.as_str()) {
             self.game_preset = "Performance".into();
@@ -287,6 +307,11 @@ impl AppDatabase {
         }
         if fs::symlink_metadata(dst).is_ok() {
             return Err(format!("A file already exists at {}. Move it first if you want the old one back.", record.original_path));
+        }
+        // The folder it came from must still be a real folder: if any part of the way
+        // there became a junction or link, restoring could put the file somewhere else.
+        if crate::security::hard_floor(dst).is_err() || crate::platform::exact::link_in_chain(dst, None) {
+            return Err(format!("The folder {} came from has changed into a link, so it wasn't restored there.", record.original_path));
         }
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("Could not recreate the folder: {}", e))?;

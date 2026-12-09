@@ -4,7 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::platform::{hidden_command, shell, system_tool};
+use crate::platform::{gentle_command, hidden_command, shell, system_tool};
+use super::progress;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MaintenanceExecutionResult {
@@ -50,7 +51,49 @@ fn run_tool(id: &str, exe: &str, args: &[&str], ok_msg: &str, admin_hint: bool) 
     }
 }
 
+/// Runs a long tool gently (below-normal priority) and reports its own progress
+/// as `task` between `from` and `to`.
+fn run_tracked(id: &str, task: &str, exe: &str, args: &[&str], from: f32, to: f32, ok_msg: &str) -> MaintenanceExecutionResult {
+    if !cfg!(windows) {
+        return res(id, false, "Only available on Windows");
+    }
+    let mut cmd = gentle_command(&system_tool(exe));
+    cmd.args(args);
+    let drives = fixed_drive_count().max(1) as f32;
+    let mut drive_index = 0f32;
+    let is_defrag = exe.eq_ignore_ascii_case("defrag.exe");
+    let outcome = progress::run_streaming(cmd, task, from, to, |line, p| {
+        if is_defrag {
+            // Optimize drives works one drive at a time and restarts its percentage for each.
+            if line.contains("Invoking") && line.contains("(") {
+                drive_index = (drive_index + 1.0).min(drives);
+            }
+            Some(((drive_index - 1.0).max(0.0) + p) / drives)
+        } else {
+            Some(p)
+        }
+    });
+    match outcome {
+        Ok((true, _)) => res(id, true, ok_msg),
+        Ok((false, out)) => {
+            let first = out.lines().map(str::trim).find(|l| !l.is_empty() && !l.contains('%')).unwrap_or("").chars().take(200).collect::<String>();
+            res(id, false, format!("Windows reported a problem. {}", first))
+        }
+        Err(e) => res(id, false, format!("Could not start {}: {}", exe, e)),
+    }
+}
+
+/// Hard drives and SSDs (not USB sticks or network drives), for Optimize drives progress.
+fn fixed_drive_count() -> usize {
+    sysinfo::Disks::new_with_refreshed_list().list().iter().filter(|d| !d.is_removable() && d.total_space() > 0).count()
+}
+
 impl MaintenanceRoutines {
+    /// Progress (0..=1) the tool behind a running task last reported, if it reports any.
+    pub fn task_progress(task_id: &str) -> Option<f32> {
+        progress::get(task_id)
+    }
+
     pub fn list_tasks() -> Vec<MaintenanceTask> {
         let t = |id: &str, title: &str, d: &str, admin: bool, restart: bool, rev: bool| MaintenanceTask {
             id: id.into(),
@@ -87,7 +130,10 @@ impl MaintenanceRoutines {
             "create_restore_point" => create_restore_point(task_id),
             "flush_dns" => run_tool(task_id, "ipconfig.exe", &["/flushdns"], "DNS cache flushed.", false),
             "flush_arp" => run_tool(task_id, "netsh.exe", &["interface", "ip", "delete", "arpcache"], "ARP cache cleared.", true),
-            "clean_component_store" => run_tool(task_id, "dism.exe", &["/online", "/cleanup-image", "/startcomponentcleanup"], "Windows component store cleaned.", true),
+            "clean_component_store" => {
+                progress::clear(task_id);
+                run_tracked(task_id, task_id, "dism.exe", &["/online", "/cleanup-image", "/startcomponentcleanup"], 0.0, 1.0, "Windows component store cleaned.")
+            }
             "reset_winsock" => run_tool(task_id, "netsh.exe", &["winsock", "reset"], "Winsock reset. Restart your PC to finish.", true),
             "check_windows_update" => {
                 if !cfg!(windows) {
@@ -101,11 +147,13 @@ impl MaintenanceRoutines {
                 }
             }
             "repair_system_files" => {
-                let dism = run_tool(task_id, "dism.exe", &["/online", "/cleanup-image", "/restorehealth"], "", true);
+                progress::clear(task_id);
+                // DISM usually takes about 60% of the time, System File Checker the rest.
+                let dism = run_tracked(task_id, task_id, "dism.exe", &["/online", "/cleanup-image", "/restorehealth"], 0.0, 0.6, "");
                 if !dism.success {
                     return dism;
                 }
-                let sfc = run_tool(task_id, "sfc.exe", &["/scannow"], "", true);
+                let sfc = run_tracked(task_id, task_id, "sfc.exe", &["/scannow"], 0.6, 1.0, "");
                 if sfc.success {
                     res(task_id, true, "Windows system files checked and repaired where needed. Details are in C:\\Windows\\Logs\\CBS\\CBS.log.")
                 } else {
@@ -113,7 +161,11 @@ impl MaintenanceRoutines {
                 }
             }
             "reset_update_downloads" => reset_update_downloads(task_id),
-            "optimize_drives" => run_tool(task_id, "defrag.exe", &["/C", "/O", "/H"], "Drives optimized: SSDs trimmed, hard drives defragmented where needed.", true),
+            "optimize_drives" => {
+                progress::clear(task_id);
+                // /U prints progress; no /H, so it runs at normal-for-defrag (low) priority.
+                run_tracked(task_id, task_id, "defrag.exe", &["/C", "/O", "/U"], 0.0, 1.0, "Drives optimized: SSDs trimmed, hard drives defragmented where needed.")
+            }
             "empty_recycle_bin" => {
                 let before = shell::recycle_bin_info();
                 match shell::empty_recycle_bin() {
@@ -230,7 +282,7 @@ fn reset_update_downloads(id: &str) -> MaintenanceExecutionResult {
     if update_in_progress() {
         return res(id, false, "Windows is installing an update or waiting for a restart. Restart first, then try again.");
     }
-    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+    let root = crate::platform::windows_dir();
     let dir = std::path::PathBuf::from(&root).join("SoftwareDistribution").join("Download");
     let net = |verb: &str, svc: &str| hidden_command(&system_tool("net.exe")).args([verb, svc]).output().map(|o| o.status.success()).unwrap_or(false);
     // Stopping needs admin: if Windows Update won't stop, change nothing.

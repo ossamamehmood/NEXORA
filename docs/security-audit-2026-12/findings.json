@@ -1,0 +1,423 @@
+[
+  {
+    "verdict": "needs_validation",
+    "fingerprint": "nexora/background/auto-clean-runs-admin-rules-unattended-when-elevated",
+    "title": "Automatic cleanup in an elevated tray instance deletes/moves files in all-users-writable folders with no user present",
+    "description": "An instance restarted as administrator and closed to the tray keeps running the background care loop elevated. When the weekly automatic cleanup is due (on by default) and the user is idle, auto_clean_now includes admin-only rules (win_temp, driver_installer_leftovers for C:\\AMD and C:\\NVIDIA) because the process is elevated, then scans and cleans them with no confirmation. The per-file check is path-based, so a local standard user who can write in those folders gets a predictable unattended elevated delete or move to race.",
+    "claimed_root_cause": "auto_clean_now filters rules with `!r.requires_admin || elevated`, so unattended scheduled cleanup runs admin-only rules over roots other local principals can write, gated only on idle, AC power and no game, and drives a check-then-act path-based deletion sink.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "src-tauri/src/lib.rs",
+        "line": 103,
+        "scope": "run() setup",
+        "description": "start_background_care is started for every instance, including an elevated one."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/src/background.rs",
+        "line": 276,
+        "scope": "start_background_care",
+        "description": "Due + idle + AC + no game gate; no prompt and no elevation check."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/src/background.rs",
+        "line": 218,
+        "scope": "auto_clean_now",
+        "description": "Rule filter keeps requires_admin rules when is_elevated() is true."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/cleaner/rules.rs",
+        "line": 159,
+        "scope": "get_default_rules",
+        "description": "driver_installer_leftovers (C:\\AMD, C:\\NVIDIA) and win_temp are Low risk, admin, default on."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/cleaner/mod.rs",
+        "line": 446,
+        "scope": "verify_before_removal",
+        "description": "Path-based checks with no handle kept."
+      },
+      {
+        "kind": "sink",
+        "file": "src-tauri/core/src/cleaner/mod.rs",
+        "line": 418,
+        "scope": "clean_with_progress",
+        "description": "fs::remove_file or move_file/fs::rename by path with the elevated token."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "src-tauri/src/background.rs",
+        "line": 213,
+        "description": "is_elevated() widens the automatic rule set."
+      },
+      {
+        "file": "src-tauri/core/src/storage/db.rs",
+        "line": 96,
+        "description": "auto_clean_days defaults to 7."
+      }
+    ],
+    "blockers": [
+      "No OS-enforced sandbox or Windows host was available, so no target code was built or run; the decisive Windows behaviour was not observed.",
+      "Exploitability depends on winning the deletion race tracked as nexora/cleaner/path-based-remove-after-check-race.",
+      "ACLs of C:\\AMD and C:\\NVIDIA and whether an elevated tray instance stays alive until the due time are environment facts."
+    ],
+    "validation_plan": {
+      "local": "Two-account Windows 11 VM: elevated NEXORA in the tray with the auto-clean stamp aged, the owner idle; a standard user swaps a planted subfolder of C:\\NVIDIA for a junction to a dummy admin-only folder timed with an oplock; check whether the dummy canary is removed or quarantined.",
+      "deployment": "Owner confirms icacls on C:\\AMD and C:\\NVIDIA on typical installs and whether unattended cleanup is meant to include admin-only rules."
+    }
+  },
+  {
+    "verdict": "needs_validation",
+    "fingerprint": "nexora/cleaner/containment-root-canonicalized-at-clean-time",
+    "title": "Cleaner containment check trusts a rule root that a standard user can swap for a junction between scan and clean (C:\\AMD, C:\\NVIDIA, Winapp2 %SystemDrive% roots)",
+    "description": "The scan stores each candidate's rule root as an unresolved path and canonicalizes it only at clean time. If the root folder is renamed away after the scan and replaced by a junction to a victim folder holding files with matching names, sizes and times, both the root and each parent resolve into the victim folder, the containment check passes, string-only validator and hard_floor checks pass, and the victim file is moved into quarantine or deleted by path.",
+    "claimed_root_cause": "Fingerprint.root is stored unresolved at scan time and canonicalized lazily in verify_before_removal; nothing checks that the root still resolves where it did during the scan.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "src-tauri/src/commands/mod.rs",
+        "line": 233,
+        "scope": "execute_cleaner",
+        "description": "Cleans a stored scan session."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/cleaner/mod.rs",
+        "line": 256,
+        "scope": "scan_with_progress",
+        "description": "Fingerprint stores root: root.clone() only."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/cleaner/mod.rs",
+        "line": 465,
+        "scope": "verify_before_removal",
+        "description": "Root canonicalized for the first time at clean time; parent starts_with root passes through the swapped junction."
+      },
+      {
+        "kind": "sink",
+        "file": "src-tauri/core/src/cleaner/mod.rs",
+        "line": 404,
+        "scope": "clean_with_progress",
+        "description": "move_file / fs::remove_file act on the victim through the junction."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "src-tauri/core/src/cleaner/mod.rs",
+        "line": 122,
+        "description": "Fingerprint.root is a plain PathBuf."
+      },
+      {
+        "file": "src-tauri/core/src/cleaner/rules.rs",
+        "line": 161,
+        "description": "C:\\AMD and C:\\NVIDIA roots at the drive root."
+      },
+      {
+        "file": "src-tauri/core/src/cleaner/mod.rs",
+        "line": 640,
+        "description": "Existing test swaps only a subfolder."
+      }
+    ],
+    "blockers": [
+      "No OS-enforced sandbox or Windows host was available, so no target code was built or run; the decisive Windows behaviour was not observed.",
+      "Whether a lower-trust principal can rename or create C:\\AMD / C:\\NVIDIA depends on each machine's ACLs."
+    ],
+    "validation_plan": {
+      "local": "#[cfg(windows)] test: scan tempdir R, rename R away, mklink /J R V where V holds a same-name, same-size, same-mtime file; clean and assert V's file survives."
+    }
+  },
+  {
+    "verdict": "needs_validation",
+    "fingerprint": "nexora/cleaner/path-based-remove-after-check-race",
+    "title": "Cleaner checks then deletes by path, leaving a parent-junction race inside user-writable cleaned folders",
+    "description": "All checks before a cleaner removal use path strings or short-lived handles, then fs::rename or fs::remove_file re-resolve the path. In roots where a standard user owns subfolders (C:\\Windows\\Temp via win_temp, possibly C:\\AMD / C:\\NVIDIA), swapping an owned subfolder for a junction between the check and the delete redirects an elevated delete or move to a file outside the rule root.",
+    "claimed_root_cause": "verify_before_removal keeps no handle; the removal is a separate path lookup instead of FILE_DISPOSITION_INFO / FILE_RENAME_INFO on a handle opened with FILE_FLAG_OPEN_REPARSE_POINT and verified by final path and link count.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "src-tauri/src/commands/mod.rs",
+        "line": 233,
+        "scope": "execute_cleaner",
+        "description": "Clean with the process token (elevated after Restart as administrator)."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/cleaner/rules.rs",
+        "line": 122,
+        "scope": "win_temp",
+        "description": "Admin rule over C:\\Windows\\Temp, where users can create subfolders."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/cleaner/mod.rs",
+        "line": 466,
+        "scope": "verify_before_removal",
+        "description": "Parent canonicalized once; handle closed."
+      },
+      {
+        "kind": "sink",
+        "file": "src-tauri/core/src/cleaner/mod.rs",
+        "line": 418,
+        "scope": "clean_with_progress",
+        "description": "fs::remove_file / fs::rename re-resolve the path."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "src-tauri/core/src/cleaner/mod.rs",
+        "line": 476,
+        "description": "move_file renames by path."
+      },
+      {
+        "file": "src-tauri/core/src/cleaner/mod.rs",
+        "line": 446,
+        "description": "Only path-based metadata calls."
+      }
+    ],
+    "blockers": [
+      "No OS-enforced sandbox or Windows host was available, so no target code was built or run; the decisive Windows behaviour was not observed.",
+      "Race win rate and real ACLs can only be measured on Windows."
+    ],
+    "validation_plan": {
+      "local": "Windows harness that injects a junction swap between verify_before_removal and the removal, in delete and quarantine modes; the fix check is a handle-based delete/rename leaving the victim untouched."
+    }
+  },
+  {
+    "verdict": "needs_validation",
+    "fingerprint": "nexora/platform/system_tool-path-from-SystemRoot-env",
+    "title": "Elevated tool launches, including the Disk Cleanup SYSTEM task, take the executable path from the SystemRoot environment variable",
+    "description": "platform::system_tool builds <SystemRoot env>\\System32\\<exe>. In an elevated NEXORA these paths run at high integrity, and diskcleanup::run_hidden writes the env-derived cleanmgr.exe path into a /RU SYSTEM scheduled task. If a same-user medium-integrity process can set SystemRoot for the UAC-elevated process (for example via HKCU\\Environment), elevated NEXORA and Task Scheduler as SYSTEM would run an attacker binary.",
+    "claimed_root_cause": "system_tool derives the system directory from std::env::var(\"SystemRoot\") instead of GetSystemDirectoryW/GetSystemWindowsDirectoryW.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "src-tauri/src/commands/mod.rs",
+        "line": 742,
+        "scope": "restart_as_admin",
+        "description": "User-requested elevated relaunch."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/platform/elevation.rs",
+        "line": 101,
+        "scope": "relaunch_as_admin",
+        "description": "ShellExecuteW runas; environment built by Windows."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/platform/mod.rs",
+        "line": 50,
+        "scope": "system_tool",
+        "description": "Root from SystemRoot env."
+      },
+      {
+        "kind": "sink",
+        "file": "src-tauri/core/src/system/diskcleanup.rs",
+        "line": 183,
+        "scope": "run_hidden",
+        "description": "schtasks /Create /TR <env path> /RU SYSTEM /RL HIGHEST then /Run."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "src-tauri/core/src/platform/mod.rs",
+        "line": 47,
+        "description": "Doc comment claims planted binaries are prevented."
+      },
+      {
+        "file": "src-tauri/core/src/system/maintenance.rs",
+        "line": 39,
+        "description": "run_tool executes system_tool paths, elevated when NEXORA is."
+      }
+    ],
+    "blockers": [
+      "No OS-enforced sandbox or Windows host was available, so no target code was built or run; the decisive Windows behaviour was not observed.",
+      "Whether HKCU\\Environment SystemRoot reaches a UAC-elevated process on current Windows builds is not source-visible and decides the finding."
+    ],
+    "validation_plan": {
+      "local": "Offline Windows 11 VM: set HKCU\\Environment SystemRoot to a fake root, sign out/in, open an elevated PowerShell via UAC and read $env:SystemRoot; if overridden, run NEXORA Disk Cleanup elevated and check for a marker written by a fake cleanmgr.exe."
+    }
+  },
+  {
+    "verdict": "needs_validation",
+    "fingerprint": "nexora/quarantine/restore-follows-reparse-in-original-path",
+    "title": "Quarantine restore moves an attacker-supplied file through a junction planted in the recorded original path",
+    "description": "Restore moves the quarantined file back to the stored original_path string after only checking that nothing exists at the leaf. If an intermediate folder of that path (for example under C:\\AMD) was replaced by a junction to a privileged directory after the clean, an elevated restore writes the attacker-content file into the junction target.",
+    "claimed_root_cause": "restore_quarantine_record treats original_path as trusted and performs create_dir_all and rename through any reparse point in the parent chain, with no hard_floor, reparse or containment check on the destination.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "src-tauri/src/commands/mod.rs",
+        "line": 327,
+        "scope": "restore_quarantine_record",
+        "description": "Restore by record id."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/storage/db.rs",
+        "line": 308,
+        "scope": "restore_quarantine_record",
+        "description": "Only check: nothing exists at the leaf."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/storage/db.rs",
+        "line": 312,
+        "scope": "restore_quarantine_record",
+        "description": "create_dir_all through the junction."
+      },
+      {
+        "kind": "sink",
+        "file": "src-tauri/core/src/storage/db.rs",
+        "line": 314,
+        "scope": "restore_quarantine_record",
+        "description": "move_file renames into the junction target."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "src-tauri/core/src/storage/db.rs",
+        "line": 305,
+        "description": "Only the source is confined to the quarantine."
+      },
+      {
+        "file": "src-tauri/core/src/cleaner/rules.rs",
+        "line": 159,
+        "description": "Files can be quarantined from user-writable roots."
+      }
+    ],
+    "blockers": [
+      "No OS-enforced sandbox or Windows host was available, so no target code was built or run; the decisive Windows behaviour was not observed.",
+      "Needs the administrator to restore that item while elevated, and ACLs that let a standard user replace the folder."
+    ],
+    "validation_plan": {
+      "local": "Windows VM: quarantine C:\\AMD\\sub\\probe.dll, replace C:\\AMD\\sub with a junction to a dummy admin-only folder, restore elevated and check where the file lands; Rust regression asserting Err when the parent became a link."
+    }
+  },
+  {
+    "verdict": "needs_validation",
+    "fingerprint": "nexora/storage/duplicates-recycle-no-final-path-containment",
+    "title": "Duplicate recycle checks each chosen copy by its path string only and never confirms the resolved path is still inside the scanned folder",
+    "description": "After an elevated duplicate scan of a shared folder, a standard user who controls a subfolder can replace it with a junction to a folder holding a same-content file; plan() re-hashes and validates the unchanged string and SHFileOperationW recycles the junction target. The clutter variant only covers the user's own Downloads and crosses no principal boundary.",
+    "claimed_root_cause": "DuplicateService::plan uses leaf-only symlink_metadata, re-hash by path and string-only validation, without checking that the resolved parent is still under the scanned root.",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "src-tauri/src/commands/mod.rs",
+        "line": 347,
+        "scope": "find_duplicates",
+        "description": "Any existing absolute folder can be scanned."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/storage/duplicates.rs",
+        "line": 165,
+        "scope": "plan",
+        "description": "Re-hash by path follows intermediate junctions."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/storage/duplicates.rs",
+        "line": 182,
+        "scope": "plan",
+        "description": "validate_user_file on the string only."
+      },
+      {
+        "kind": "sink",
+        "file": "src-tauri/core/src/platform/shell.rs",
+        "line": 119,
+        "scope": "recycle_file",
+        "description": "SHFileOperationW FO_DELETE on the unresolved path."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "src-tauri/core/src/storage/duplicates.rs",
+        "line": 177,
+        "description": "Leaf-only metadata check."
+      },
+      {
+        "file": "src-tauri/core/src/cleaner/mod.rs",
+        "line": 465,
+        "description": "The cleaner has the containment control the duplicates path lacks."
+      }
+    ],
+    "blockers": [
+      "No OS-enforced sandbox or Windows host was available, so no target code was built or run; the decisive Windows behaviour was not observed.",
+      "SHFileOperationW behaviour through intermediate junctions and shared-folder ACLs need observation."
+    ],
+    "validation_plan": {
+      "local": "Two-account Windows VM: elevated duplicate scan of D:\\Shared, junction swap of D:\\Shared\\a to a read-only victim folder, recycle and observe; regression asserting plan() refuses paths resolving outside the scanned root."
+    }
+  },
+  {
+    "verdict": "needs_validation",
+    "fingerprint": "nexora:update:install_update-trusts-webview-updateinfo",
+    "title": "install_update trusts webview-supplied UpdateInfo: host pin bypass via %2e%2e and rollback lead to silent installer execution",
+    "description": "install_update takes installer_url, sums_url and version from the webview. trusted_download() is a string prefix check that does not reject percent-encoded dot segments, which url 2.5.9 (used by ureq 2.12.1) normalizes into '..', so downloads can leave the repository; the checksum list comes from the same caller-chosen place, and is_newer() is not re-checked, allowing rollback. The installer is run silently with NEXORA's token. Exploitation needs script execution in the webview, which no source-visible path provides under the shipped CSP.",
+    "claimed_root_cause": "The update source and version are trusted from the webview instead of being re-derived in Rust, host pinning is a raw string prefix on an unnormalized URL, and version freshness is only checked in interpret().",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "src-tauri/src/commands/mod.rs",
+        "line": 123,
+        "scope": "install_update",
+        "description": "Deserializes UpdateInfo from IPC."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/update.rs",
+        "line": 160,
+        "scope": "download",
+        "description": "Only trusted_download() on both URLs; no is_newer."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/update.rs",
+        "line": 80,
+        "scope": "trusted_download",
+        "description": "Literal '..', '?' and '#' rejected; %2e%2e passes."
+      },
+      {
+        "kind": "propagation",
+        "file": "src-tauri/core/src/update.rs",
+        "line": 164,
+        "scope": "download",
+        "description": "Checksum list from the caller-chosen sums_url."
+      },
+      {
+        "kind": "sink",
+        "file": "src-tauri/core/src/update.rs",
+        "line": 213,
+        "scope": "launch_installer",
+        "description": "Runs the installer with /S /UPDATE /R."
+      }
+    ],
+    "evidence": [
+      {
+        "file": "src-tauri/core/src/update.rs",
+        "line": 86,
+        "description": "is_newer only in interpret()."
+      },
+      {
+        "file": "src-tauri/tauri.conf.json",
+        "line": 31,
+        "description": "CSP script-src 'self' limits the prerequisite."
+      }
+    ],
+    "blockers": [
+      "No OS-enforced sandbox or Windows host was available, so no target code was built or run; the decisive Windows behaviour was not observed.",
+      "The prerequisite (attacker script or IPC access in the main webview) is not established; without it only the app's own UI calls install_update with the API-derived UpdateInfo."
+    ],
+    "validation_plan": {
+      "local": "Unit test asserting trusted_download accepts the %2e%2e form at eb8753a and that url::Url::parse normalizes it out of the repository; loopback stub showing download() accepts an older version.",
+      "deployment": "Owner, on a test VM with a debug build, invokes install_update from DevTools against an owner-controlled test repository and observes whether the benign test installer is fetched and launched."
+    }
+  }
+]

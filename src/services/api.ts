@@ -27,7 +27,7 @@ import type {
   ScanLog,
   ScanSummary,
   StartupEntry,
-  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section, CleanupHandler, DiskCleanupResult, DriverUpdate, DriverInstallResult, TweakStatus, ThrottleStatus, TrendSnapshot,
+  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section, CleanupHandler, DiskCleanupResult, DriverUpdate, DriverInstallResult, TweakStatus, ThrottleStatus, TrendSnapshot, BatteryStatus, BatteryHealth,
 } from '../types';
 import { mockInvoke } from './mock';
 
@@ -64,6 +64,13 @@ export const api = {
   applyTweak: (id: string) => call<TweakStatus[]>('apply_tweak', { id }),
   undoTweak: (id: string) => call<TweakStatus[]>('undo_tweak', { id }),
   trends: () => call<TrendSnapshot[]>('list_trends'),
+  batteryStatus: () => call<BatteryStatus>('battery_status'),
+  batteryHealth: () => call<BatteryHealth | null>('battery_health'),
+  /** Progress (0..1) a long Windows tool reports for a running task, if any. */
+  taskProgress: (taskId: string) => call<number | null>('task_progress', { taskId }),
+  systemDriveFree: () => call<number>('system_drive_free'),
+  /** Opens a page of Windows Settings (only pages NEXORA knows). */
+  openWindowsSettings: (page: 'display' | 'batterysaver' | 'powersleep') => call<void>('open_windows_settings', { page }),
   notify: (title: string, body: string) => call<void>('notify', { title, body }),
   hideToTray: () => call<void>('hide_to_tray'),
   freeMemoryNow: () => call<number>('free_memory_now'),

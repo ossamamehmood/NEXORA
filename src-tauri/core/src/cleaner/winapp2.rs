@@ -170,12 +170,12 @@ pub fn current_vars() -> HashMap<String, String> {
     add("programfiles(x86)", env("ProgramFiles(x86)"));
     add("programfilesx86", env("ProgramFiles(x86)"));
     add("commonprogramfiles", env("CommonProgramFiles"));
-    add("systemroot", env("SystemRoot"));
-    add("windir", env("SystemRoot"));
-    add("system", env("SystemRoot").map(|p| p.join("System32")));
+    add("systemroot", Some(PathBuf::from(crate::platform::windows_dir())));
+    add("windir", Some(PathBuf::from(crate::platform::windows_dir())));
+    add("system", Some(PathBuf::from(crate::platform::windows_dir()).join("System32")));
     add("temp", Some(std::env::temp_dir()));
     add("tmp", Some(std::env::temp_dir()));
-    add("systemdrive", env("SystemDrive").map(|d| PathBuf::from(format!("{}\\", d.to_string_lossy()))));
+    add("systemdrive", Some(PathBuf::from(format!("{}\\", crate::platform::system_drive()))));
     m
 }
 

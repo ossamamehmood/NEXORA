@@ -181,6 +181,9 @@ impl DuplicateService {
                     refused.push(format!("{} changed or moved since the scan", p));
                 } else if let crate::security::ValidationResult::Blocked(r) = SecurityValidator::validate_user_file(path) {
                     refused.push(format!("{}: {}", p, r));
+                } else if crate::platform::exact::link_in_chain(path, None) {
+                    // A folder on the way was swapped for a junction or link after the scan.
+                    refused.push(format!("{}: a folder on the way became a link since the scan", p));
                 } else {
                     approved.push((p.clone(), g.file_size));
                 }

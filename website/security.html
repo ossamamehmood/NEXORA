@@ -50,6 +50,16 @@
       <li>Nothing is closed automatically. Closing a background app is always your click, and checks the process name first.</li>
     </ol>
 
+    <h2>In the background and on battery</h2>
+    <ul>
+      <li><b>Two roles, Windows' own.</b> As a normal user NEXORA cleans your own junk and changes your own settings. Anything that changes Windows for everyone needs administrator rights, which only Windows can grant after its own prompt. Integration tests check both roles on every change.</li>
+      <li><b>Automatic cleanup</b> uses only low-risk built-in rules that are ticked by default (never community rules, developer caches or shader caches), only while you're away, plugged in and not gaming, and skips the cache of any app that's open. Quarantine applies as usual.</li>
+      <li><b>Battery mode</b> changes one documented Windows setting with <code>powercfg</code>: the charge at which Energy Saver turns on, for the active power plan. The old value is saved first and put back when you turn battery mode off. On a PC without a battery nothing is changed.</li>
+      <li><b>Speed tweaks</b> only write documented per-user values under <code>HKEY_CURRENT_USER</code> (no policies, nothing system-wide), save the old value first and each have an Undo. Hibernation uses <code>powercfg</code> and needs administrator rights.</li>
+      <li><b>Smart throttling</b> never closes or suspends anything. It lowers priority and turns on Efficiency mode for at most four busy background apps you own, never the app in front of you, Windows or security processes, or call, music and capture apps, and restores them automatically.</li>
+      <li><b>Light by design.</b> Scans and cleanups run in Windows' background mode (low CPU, disk and memory priority). Windows repairs and drive optimizing run at below-normal priority.</li>
+    </ul>
+
     <h2>The app itself</h2>
     <ul>
       <li>No telemetry, accounts or analytics. The only automatic request is a check of NEXORA's GitHub releases for a newer version, which you can turn off. App updates go through Microsoft's <code>winget</code> only when you ask.</li>

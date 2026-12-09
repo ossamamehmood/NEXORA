@@ -61,7 +61,7 @@ fn last_boot_seconds() -> Option<f64> {
 pub fn record_today() -> Option<Snapshot> {
     let m = crate::monitoring::TelemetryEngine::get_metrics();
     let free = crate::system::diskcleanup::free_space();
-    let drive = format!("{}\\", std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())).to_ascii_lowercase();
+    let drive = format!("{}\\", crate::platform::system_drive()).to_ascii_lowercase();
     let total = sysinfo::Disks::new_with_refreshed_list().list().iter().find(|d| d.mount_point().to_string_lossy().to_ascii_lowercase() == drive).map(|d| d.total_space()).unwrap_or(0);
     let startup = crate::system::startup::StartupManager::get_startup_entries().iter().filter(|e| e.enabled).count() as u32;
     let s = Snapshot {

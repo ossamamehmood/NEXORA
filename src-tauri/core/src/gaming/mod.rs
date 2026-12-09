@@ -1034,6 +1034,12 @@ impl GamingEngine {
                     if let Some(g) = engine.detect_active_game() {
                         if suppressed != Some((g.pid, g.start_time)) && engine.enable(Preset::parse(&preset_provider())).is_ok() {
                             notify("Game Mode is on", &format!("{} started, so NEXORA cleared the way. Everything goes back when you close it.", g.name));
+                            if crate::system::battery::on_battery() {
+                                notify(
+                                    "You're gaming on battery",
+                                    "Games drain a laptop battery in an hour or two and the heat wears it out faster. Plug in your charger, or save and quit when you can.",
+                                );
+                            }
                         }
                     }
                 }

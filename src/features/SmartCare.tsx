@@ -8,11 +8,11 @@ import { bytes, count, cx } from '../lib/format';
 import { about, etaLeft, remainingFromFraction, remainingFromRate } from '../lib/eta';
 import { Emblem, MODULES, type Module } from '../components/Emblem';
 import { Orb } from '../components/Orb';
-import type { AppUpdate, CleanProgress, ClutterScan, DiagnosticCheckResult, ProtectionStatus, RecycleBinInfo, ScanProgress, ScanSummary } from '../types';
+import type { CleanupHandler, AppUpdate, CleanProgress, ClutterScan, DiagnosticCheckResult, ProtectionStatus, RecycleBinInfo, ScanProgress, ScanSummary } from '../types';
 
 type Mode = 'smart' | 'full';
 type Phase = 'idle' | 'scanning' | 'results' | 'running' | 'done';
-type TaskId = 'cleanup' | 'recycle' | 'performance' | 'protection' | 'apps' | 'repair' | 'clutter';
+type TaskId = 'cleanup' | 'recycle' | 'disk' | 'performance' | 'protection' | 'apps' | 'optimize' | 'repair' | 'clutter';
 type TaskState = 'waiting' | 'running' | 'done' | 'skipped' | 'error';
 
 interface Found {
@@ -24,15 +24,17 @@ interface Found {
   recycle?: RecycleBinInfo | null;
   checks?: DiagnosticCheckResult[];
   startupApps?: number;
+  disk?: CleanupHandler[];
 }
 
 const PERF_TASKS = ['trim_ram', 'flush_dns'];
 /** Full scan's optional Windows repair: component store cleanup, then system file repair. */
 const REPAIR_TASKS = ['clean_component_store', 'repair_system_files'];
-const RUN_ORDER: TaskId[] = ['cleanup', 'recycle', 'performance', 'protection', 'apps', 'repair'];
+const RUN_ORDER: TaskId[] = ['cleanup', 'recycle', 'disk', 'performance', 'protection', 'apps', 'optimize', 'repair'];
+const FULL_ONLY: TaskId[] = ['recycle', 'disk', 'optimize', 'repair'];
 
 /** Seconds each read-only check usually takes, for the scan estimate. */
-const CHECK_SECONDS: Record<string, number> = { protection: 3, apps: 15, clutter: 3, health: 4, recycle: 1, startup: 2 };
+const CHECK_SECONDS: Record<string, number> = { protection: 3, apps: 15, clutter: 3, health: 4, recycle: 1, startup: 2, disk: 20 };
 
 /** Starting estimates for each task before it reports its own progress. */
 function taskEstimate(t: TaskId, f: Found, cleanupFiles: number): number {
@@ -49,6 +51,10 @@ function taskEstimate(t: TaskId, f: Found, cleanupFiles: number): number {
       return Math.max(1, f.updates?.length ?? 0) * 60;
     case 'repair':
       return 30 * 60;
+    case 'disk':
+      return 10 * 60;
+    case 'optimize':
+      return 5 * 60;
     default:
       return 0;
   }
@@ -60,7 +66,7 @@ export function SmartCareView() {
   const [mode, setMode] = useState<Mode>('smart');
   const [phase, setPhase] = useState<Phase>('idle');
   const [found, setFound] = useState<Found>({});
-  const [checked, setChecked] = useState<Record<TaskId, boolean>>({ cleanup: true, recycle: false, performance: true, protection: false, apps: false, repair: false, clutter: false });
+  const [checked, setChecked] = useState<Record<TaskId, boolean>>({ cleanup: true, recycle: false, disk: false, performance: true, protection: false, apps: false, optimize: false, repair: false, clutter: false });
   const [state, setState] = useState<Partial<Record<TaskId, TaskState>>>({});
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [scanProg, setScanProg] = useState<ScanProgress | null>(null);
@@ -102,10 +108,12 @@ export function SmartCareView() {
   const cleanupBytes = cleanupRules.reduce((a, c) => a + c.total_size, 0);
   const cleanupFiles = cleanupRules.reduce((a, c) => a + c.file_count, 0);
   const full = mode === 'full';
-  const inMode = (t: TaskId) => full || (t !== 'recycle' && t !== 'repair');
+  const inMode = (t: TaskId) => full || !FULL_ONLY.includes(t);
+  const diskDefaults = (found.disk ?? []).filter((h) => h.default_on);
+  const diskKnown = diskDefaults.reduce((a, h) => a + (h.size_bytes ?? 0), 0);
 
   const scan = async () => {
-    const checks = full ? ['cleanup', 'protection', 'apps', 'clutter', 'health', 'recycle', 'startup'] : ['cleanup', 'protection', 'apps', 'clutter'];
+    const checks = full ? ['cleanup', 'protection', 'apps', 'clutter', 'health', 'recycle', 'startup', 'disk'] : ['cleanup', 'protection', 'apps', 'clutter'];
     started.current = Date.now();
     setNow(Date.now());
     setPending(new Set(checks));
@@ -139,6 +147,7 @@ export function SmartCareView() {
       jobs.push(
         api.diagnostics().then((c) => setFound((f) => ({ ...f, checks: c }))).catch(() => undefined).finally(() => done('health')),
         api.recycleBin().then((r) => setFound((f) => ({ ...f, recycle: r }))).catch(() => undefined).finally(() => done('recycle')),
+        api.diskCleanupList().then((d) => setFound((f) => ({ ...f, disk: d }))).catch(() => undefined).finally(() => done('disk')),
         api
           .startup()
           .then((s) => setFound((f) => ({ ...f, startupApps: s.filter((e) => e.enabled && !e.is_protected).length })))
@@ -148,7 +157,8 @@ export function SmartCareView() {
     }
     await Promise.all(jobs);
     unlisten();
-    setChecked((c) => ({ ...c, recycle: false, repair: false }));
+    // Deep disk cleanup is ticked when NEXORA has the rights it needs; drive optimizing and repair stay opt-in.
+    setChecked((c) => ({ ...c, recycle: false, repair: false, optimize: false, disk: full && elevated }));
     setPhase('results');
   };
 
@@ -203,6 +213,16 @@ export function SmartCareView() {
                 result.notes.push(`${u.name}: ${(e as Error).message}`);
               }
             }
+          } else if (t === 'disk') {
+            const r = await api.runDiskCleanup(diskDefaults.map((h) => h.id));
+            if (r.success) {
+              result.freed += r.freed_bytes;
+              result.tasks += 1;
+            } else result.notes.push(r.message);
+          } else if (t === 'optimize') {
+            const r = await api.runTask('optimize_drives');
+            if (r.success) result.tasks += 1;
+            else result.notes.push(r.message);
           } else if (t === 'repair') {
             for (const id of REPAIR_TASKS) {
               if (stopped.current) break;
@@ -417,6 +437,38 @@ export function SmartCareView() {
             />
           </div>
           {full && (
+            <div className="col-span-3">
+              <ResultTile
+                module="clean"
+                title="Deep disk cleanup"
+                checked={checked.disk}
+                onCheck={(v) => (elevated || !v) && setChecked((c) => ({ ...c, disk: v }))}
+                loading={pending.has('disk')}
+                value={diskKnown > 0 ? `${bytes(diskKnown)}+` : 'Ready'}
+                sub={
+                  elevated
+                    ? `Windows' own Disk Cleanup: update leftovers, Delivery Optimization files, crash dumps and more. Takes ${about(taskEstimate('disk', found, 0))}.`
+                    : "Windows' own Disk Cleanup for update leftovers and crash dumps. Needs administrator rights (Settings > Restart as administrator)."
+                }
+                onReview={() => go('cleaner')}
+              />
+            </div>
+          )}
+          {full && (
+            <div className="col-span-3">
+              <ResultTile
+                module="perf"
+                title="Optimize drives"
+                loading={false}
+                checked={checked.optimize}
+                onCheck={(v) => (elevated || !v) && setChecked((c) => ({ ...c, optimize: v }))}
+                value="TRIM / defrag"
+                sub={elevated ? 'TRIM for SSDs and defragment for hard drives, the same as Windows does weekly. Safe for SSDs. About 1 to 10 min.' : 'TRIM for SSDs, defragment for hard drives. Needs administrator rights.'}
+                onReview={() => go('health')}
+              />
+            </div>
+          )}
+          {full && (
             <div className="col-span-6">
               <ResultTile
                 module="health"
@@ -512,7 +564,7 @@ function Welcome({ mode, setMode, onScan }: { mode: Mode; setMode: (m: Mode) => 
       <p className="text-ink-2 text-[16px] mt-3 max-w-[54ch]">
         {mode === 'smart'
           ? 'One read-only scan checks junk, protection, performance, app updates and clutter. Nothing changes until you press Run.'
-          : 'Everything in a Smart scan, plus a virus scan, Windows health checks, the Recycle Bin, startup apps and optional Windows repair. Nothing changes until you press Run.'}
+          : 'Everything in a Smart scan, plus a virus scan, deep disk cleanup with Windows Disk Cleanup, drive optimizing, Windows health checks, the Recycle Bin, startup apps and optional Windows repair. Nothing changes until you press Run.'}
       </p>
       <div role="radiogroup" aria-label="Scan type" className="mt-6 inline-flex p-1 rounded-full bg-shade/25 border border-fg/10 gap-1">
         {(

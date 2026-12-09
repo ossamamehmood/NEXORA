@@ -60,6 +60,8 @@
       <li>Uninstallers are re-read from the registry by app ID and must be a local <code>.exe</code> or an MSI product code.</li>
       <li>Runs without administrator rights. A few tools offer "Restart as administrator", which Windows asks you to approve; NEXORA never elevates on its own. Single instance only.</li>
       <li>The FPS meter is Microsoft's open-source PresentMon, unmodified. NEXORA checks its SHA-256 before every run and refuses any other file. It reads Windows' own frame events and never touches the game.</li>
+      <li>Deep disk cleanup uses Windows' own Disk Cleanup engine. NEXORA only marks items from a fixed list, and removes its marks after every run. Windows.old is never ticked for you.</li>
+      <li>Driver updates come only from Windows Update, are never installed unless you pick them, and a restore point is made first.</li>
       <li>Weekly care is off by default. When on, it's one Task Scheduler task for your account that opens NEXORA and starts a read-only scan. Uninstalling NEXORA removes it.</li>
       <li>Releases are built by GitHub Actions from public source, with SHA-256 checksums.</li>
     </ul>

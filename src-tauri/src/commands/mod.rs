@@ -19,6 +19,8 @@ use nexora_core::system::{
 use nexora_core::gaming::fps::{self, FpsStore, Measurement};
 use nexora_core::platform::elevation::{self, LaunchIntent};
 use nexora_core::system::schedule;
+use nexora_core::system::diskcleanup::{self, CleanupHandler, DiskCleanupResult};
+use nexora_core::system::drivers::{self, DriverInstallResult, DriverUpdate};
 use serde::Serialize;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
@@ -544,6 +546,56 @@ pub fn get_beta_feedbacks(db: State<'_, Db>) -> Vec<BetaFeedbackRecord> {
 #[tauri::command]
 pub fn get_sanitized_diagnostic_bundle(db: State<'_, Db>) -> SanitizedDiagnosticBundle {
     db.generate_sanitized_diagnostics()
+}
+
+// ---------------- Windows Disk Cleanup, drivers, Store apps ----------------
+
+#[tauri::command]
+pub async fn list_disk_cleanup() -> Result<Vec<CleanupHandler>, String> {
+    blocking(diskcleanup::list).await
+}
+
+#[tauri::command]
+pub async fn run_disk_cleanup(ids: Vec<String>, db: State<'_, Db>) -> Result<DiskCleanupResult, String> {
+    let r = blocking(move || diskcleanup::run(&ids)).await?;
+    if r.success && r.freed_bytes > 0 {
+        db.add_clean_log(CleanLog {
+            id: uuid::Uuid::new_v4().to_string(),
+            timestamp: now(),
+            cleaned_files: 0,
+            cleaned_bytes: r.freed_bytes,
+            skipped_files: 0,
+            quarantine_id: None,
+        });
+    }
+    Ok(r)
+}
+
+#[tauri::command]
+pub async fn search_driver_updates() -> Result<Vec<DriverUpdate>, String> {
+    blocking(drivers::search).await?
+}
+
+/// Makes a restore point, then installs the picked Windows Update drivers.
+#[tauri::command]
+pub async fn install_driver_updates(ids: Vec<String>) -> Result<DriverInstallResult, String> {
+    blocking(move || {
+        if !elevation::is_elevated() {
+            return drivers::install(&ids);
+        }
+        let rp = MaintenanceRoutines::execute_task("create_restore_point");
+        let mut r = drivers::install(&ids);
+        if !rp.success {
+            r.message = format!("{} (No restore point was made: {})", r.message, rp.message);
+        }
+        r
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn update_store_apps() -> Result<String, String> {
+    blocking(updates::update_store_apps).await?
 }
 
 // ---------------- Administrator & launch ----------------

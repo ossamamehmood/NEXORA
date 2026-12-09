@@ -140,6 +140,25 @@ run on Windows for every change.
   Nothing is cleaned without a click.
 - Turning it off, or uninstalling NEXORA, deletes the task.
 
+### Deep disk cleanup
+
+- Uses Windows' own Disk Cleanup engine (`cleanmgr /sagerun`). NEXORA only sets
+  the `StateFlags0921` value on cleanup handlers from a fixed list, runs Disk
+  Cleanup, then deletes that value from every handler again, even if the run
+  fails. Windows does all deleting.
+- Windows.old (Previous Installations), reset files (ESD) and old driver
+  packages are never ticked by default and carry a warning.
+
+### Drivers and Store apps
+
+- Driver updates come only from Windows Update's own API, for update IDs that
+  must be GUIDs. Nothing installs unless picked, and a restore point is made
+  first. NEXORA never downloads drivers from other websites and doesn't remove
+  or roll back drivers.
+- "Update Store apps" calls the Microsoft Store's documented update scan
+  (`MDM_EnterpriseModernAppManagement_AppManagement01.UpdateScanMethod`), or just
+  opens the Store's updates page without administrator rights.
+
 ## What NEXORA does not do
 
 Registry cleaning, driver downloads, disabling Defender or Windows Update,

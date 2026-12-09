@@ -173,3 +173,33 @@ mod tests {
         assert!(!is_not_game("eldenring.exe"));
     }
 }
+
+/// Seconds since the last keyboard or mouse input (GetLastInputInfo).
+pub fn idle_seconds() -> u64 {
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        struct LastInputInfo {
+            size: u32,
+            time: u32,
+        }
+        #[link(name = "user32")]
+        extern "system" {
+            fn GetLastInputInfo(p: *mut LastInputInfo) -> i32;
+        }
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetTickCount() -> u32;
+        }
+        let mut i = LastInputInfo { size: std::mem::size_of::<LastInputInfo>() as u32, time: 0 };
+        // SAFETY: valid, correctly sized LASTINPUTINFO; both calls are read-only.
+        unsafe {
+            if GetLastInputInfo(&mut i) == 0 {
+                return 0;
+            }
+            (GetTickCount().wrapping_sub(i.time) / 1000) as u64
+        }
+    }
+    #[cfg(not(windows))]
+    0
+}

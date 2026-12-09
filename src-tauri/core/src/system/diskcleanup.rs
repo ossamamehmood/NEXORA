@@ -130,6 +130,18 @@ fn present_handlers() -> Option<Vec<String>> {
 }
 
 /// Free bytes on the Windows drive.
+/// Free and total space on the Windows drive.
+pub fn system_drive_space() -> (u64, u64) {
+    let drive = system_drive().to_string_lossy().to_ascii_lowercase();
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    disks
+        .list()
+        .iter()
+        .find(|d| d.mount_point().to_string_lossy().to_ascii_lowercase() == drive)
+        .map(|d| (d.available_space(), d.total_space()))
+        .unwrap_or((0, 0))
+}
+
 pub fn free_space() -> u64 {
     let drive = system_drive().to_string_lossy().to_ascii_lowercase();
     let disks = sysinfo::Disks::new_with_refreshed_list();

@@ -7,11 +7,21 @@ import { PageHeader, SectionTitle, Spinner, Toggle } from '../components/ui';
 import type { CommunityInfo, Theme, WeekDay } from '../types';
 import { AdminButton } from '../components/AdminNotice';
 import { MEMORY_CARE } from '../components/Guide';
+
 import { useElevated } from '../lib/admin';
 
 const DAYS: Array<[WeekDay, string]> = [['MON', 'Monday'], ['TUE', 'Tuesday'], ['WED', 'Wednesday'], ['THU', 'Thursday'], ['FRI', 'Friday'], ['SAT', 'Saturday'], ['SUN', 'Sunday']];
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? 'AM' : 'PM'}`;
 import { checkForUpdate, openUpdate, useUpdates } from '../lib/updates';
+
+const AUTO_CLEAN: [number, string][] = [
+  [0, 'Off'],
+  [1, 'Every day'],
+  [3, 'Every 3 days'],
+  [7, 'Every week (recommended)'],
+  [14, 'Every 2 weeks'],
+  [30, 'Every month'],
+];
 
 function Row({ title, body, children }: { title: string; body: string; children: ReactNode }) {
   return (
@@ -152,6 +162,19 @@ export function SettingsView() {
           </Row>
           <Row title="Smart background throttling" body="When your PC is overloaded, heavy background apps are slowed for a moment so the app you're using stays fast. Nothing is closed and everything goes back by itself.">
             <Toggle checked={settings.smart_throttle} onChange={(v) => updateSettings({ smart_throttle: v })} label="Smart background throttling" />
+          </Row>
+          <Row title="Automatic cleanup" body="Cleans safe junk (temp files, caches, old logs and crash reports) in the background while you're away from the PC, plugged in and not gaming. It uses only spare disk time, keeps restorable copies when Quarantine is on, and tells you how much it freed.">
+            <select className="field w-56" value={settings.auto_clean_days} onChange={(e) => updateSettings({ auto_clean_days: Number(e.target.value) })} aria-label="Automatic cleanup">
+              {AUTO_CLEAN.map(([v, l]) => (
+                <option key={v} value={v}>{l}</option>
+              ))}
+            </select>
+          </Row>
+          <Row title="Warn me when the disk is almost full" body="A notification, at most once a day, when your Windows drive has less than 10% free (and under 15 GB).">
+            <Toggle checked={settings.low_disk_alert} onChange={(v) => updateSettings({ low_disk_alert: v })} label="Low disk warning" />
+          </Row>
+          <Row title="Battery mode (laptops)" body="Turns on Windows Energy Saver when you unplug and keeps NEXORA quiet on battery. Choose when it starts under Performance › Battery. Nothing changes on a desktop PC.">
+            <Toggle checked={settings.battery_mode} onChange={(v) => updateSettings({ battery_mode: v })} label="Battery mode" />
           </Row>
           <Row title="Notifications" body="A Windows notification when a scan or cleanup finishes while you're in another app, and when Game Mode turns on or off by itself.">
             <Toggle checked={settings.notifications} onChange={(v) => updateSettings({ notifications: v })} label="Notifications" />

@@ -109,7 +109,9 @@ impl Throttle {
             return;
         }
         let cpu = TelemetryEngine::get_metrics().cpu_usage_pct;
-        *high_streak = if cpu >= HIGH_CPU { *high_streak + 1 } else { 0 };
+        // On battery, step in earlier: busy background apps drain the battery fastest.
+        let high = if super::battery::on_battery() { 65.0 } else { HIGH_CPU };
+        *high_streak = if cpu >= high { *high_streak + 1 } else { 0 };
         *low_streak = if cpu <= LOW_CPU { *low_streak + 1 } else { 0 };
         let fg = crate::platform::foreground::foreground_pid();
 

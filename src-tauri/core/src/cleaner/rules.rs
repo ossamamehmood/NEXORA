@@ -143,6 +143,28 @@ impl CleanerRule {
             .age(72)
             .admin()
             .after("Old crash reports are gone. New crashes are still recorded.");
+        b.add("system_crash_dumps", "Windows Crash Dumps", "Small memory dumps and kernel reports from past blue screens or driver resets", "Diagnostics", RiskLevel::Low)
+            .paths([windir.join("Minidump"), windir.join("LiveKernelReports")])
+            .ext(&["dmp"])
+            .age(168)
+            .admin()
+            .after("You lose crash data from more than a week ago that a technician might ask for. Nothing else changes.");
+        b.add("win_update_logs", "Windows Update Logs", "Old trace logs Windows Update writes while it works", "Diagnostics", RiskLevel::Low)
+            .paths([windir.join("Logs").join("WindowsUpdate")])
+            .ext(&["etl", "log"])
+            .age(168)
+            .admin()
+            .after("Older update logs are gone. Windows keeps writing new ones.");
+        let system_drive = PathBuf::from(format!("{}\\", std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())));
+        b.add("driver_installer_leftovers", "Old Graphics Driver Installers", "Setup files AMD and NVIDIA unpack or download when you install a driver", "System", RiskLevel::Low)
+            .paths([
+                system_drive.join("AMD"),
+                system_drive.join("NVIDIA"),
+                program_data.join("NVIDIA Corporation").join("Downloader"),
+            ])
+            .age(72)
+            .admin()
+            .after("Nothing. Your installed driver keeps working; a new driver install downloads fresh files. These folders are often several GB.");
 
         if let Some(local) = &local {
             b.add("thumb_cache", "Explorer Thumbnail Cache", "Cached previews of images, videos and documents", "System", RiskLevel::Low)
@@ -158,6 +180,14 @@ impl CleanerRule {
                 .paths([local.join("CrashDumps")])
                 .ext(&["dmp"])
                 .after("You lose old crash data that developers might ask for. Nothing else changes.");
+            b.add("store_app_temp", "Store App Temporary Files", "Temp files and web caches of Microsoft Store apps (Photos, Weather, Teams and others)", "System", RiskLevel::Low)
+                .paths(list_dirs(&local.join("Packages")).into_iter().flat_map(|p| [p.join("AC").join("Temp"), p.join("AC").join("INetCache")]))
+                .age(24)
+                .after("Store apps reload pictures and pages once. Their settings, data and sign-in are untouched.");
+            let teams = local.join("Packages").join("MSTeams_8wekyb3d8bbwe").join("LocalCache").join("Microsoft").join("MSTeams").join("EBWebView").join("Default");
+            b.add("teams_cache", "Microsoft Teams Cache", "Cached media and compiled scripts from the new Teams", "Applications", RiskLevel::Low)
+                .paths([teams.join("Cache"), teams.join("Code Cache"), teams.join("GPUCache")])
+                .after("Teams reloads pictures once. Chats, files and sign-in are untouched.");
             b.add("win_wer", "Your Error Reports", "Crash reports queued or archived for your account", "Diagnostics", RiskLevel::Low)
                 .paths([local.join("Microsoft").join("Windows").join("WER")])
                 .ext(&["wer", "xml", "dmp", "txt", "csv", "hdmp", "mdmp"])
@@ -175,9 +205,16 @@ impl CleanerRule {
                 let user_data = rel.iter().fold(local.clone(), |p, s| p.join(s));
                 let mut targets = Vec::new();
                 for profile in chromium_profiles(&user_data) {
-                    for sub in ["Cache", "Code Cache", "GPUCache"] {
+                    for sub in ["Cache", "Code Cache", "GPUCache", "DawnGraphiteCache", "DawnWebGPUCache"] {
                         targets.push(profile.join(sub));
                     }
+                }
+                if !targets.is_empty() {
+                    // Browser-wide shader caches and crash reports already sent.
+                    for sub in ["GrShaderCache", "ShaderCache", "GraphiteDawnCache"] {
+                        targets.push(user_data.join(sub));
+                    }
+                    targets.push(user_data.join("Crashpad").join("reports"));
                 }
                 if !targets.is_empty() {
                     b.add(&format!("{}_cache", id), &format!("{} Cache", name), "Cached images, scripts and compiled code from websites (all profiles)", "Browsers", RiskLevel::Low)
@@ -185,8 +222,18 @@ impl CleanerRule {
                         .after("Websites load a little slower once while the cache refills. Logins, passwords, history and cookies are never touched.");
                 }
             }
+            // Opera keeps its profile directly in the browser folder.
+            for (id, name, rel) in [
+                ("opera", "Opera", &["Opera Software", "Opera Stable"][..]),
+                ("opera_gx", "Opera GX", &["Opera Software", "Opera GX Stable"][..]),
+            ] {
+                let dir = rel.iter().fold(local.clone(), |p, s| p.join(s));
+                b.add(&format!("{}_cache", id), &format!("{} Cache", name), "Cached images, scripts and compiled code from websites", "Browsers", RiskLevel::Low)
+                    .paths(["Cache", "Code Cache", "GPUCache", "ShaderCache", "GrShaderCache"].map(|s| dir.join(s)))
+                    .after("Websites load a little slower once while the cache refills. Logins, passwords, history and cookies are never touched.");
+            }
             let ff = local.join("Mozilla").join("Firefox").join("Profiles");
-            let ff_targets: Vec<PathBuf> = list_dirs(&ff).into_iter().map(|p| p.join("cache2")).collect();
+            let ff_targets: Vec<PathBuf> = list_dirs(&ff).into_iter().flat_map(|p| [p.join("cache2"), p.join("startupCache"), p.join("thumbnails")]).collect();
             if !ff_targets.is_empty() {
                 b.add("firefox_cache", "Mozilla Firefox Cache", "Cached web content (all profiles)", "Browsers", RiskLevel::Low)
                     .paths(ff_targets)
@@ -197,6 +244,21 @@ impl CleanerRule {
             b.add("steam_cache", "Steam Web Cache", "Store and community page cache from the Steam client", "Gaming", RiskLevel::Low)
                 .paths([local.join("Steam").join("htmlcache")])
                 .after("Steam store pages reload once. Games and saves are untouched.");
+            if let Some(steam) = steam_dir() {
+                b.add("steam_client_junk", "Steam Logs and Crash Dumps", "Old Steam client logs, crash dumps and its download web cache", "Gaming", RiskLevel::Low)
+                    .paths([steam.join("logs"), steam.join("dumps"), steam.join("appcache").join("httpcache")])
+                    .age(72)
+                    .after("Nothing you'll notice. Games, saves and downloads are untouched.");
+            }
+            b.add("launcher_caches", "Game Launcher Caches", "Web caches from Battle.net, GOG Galaxy and the Ubisoft launcher", "Gaming", RiskLevel::Low)
+                .paths([
+                    local.join("Battle.net").join("Cache"),
+                    local.join("Battle.net").join("BrowserCaches"),
+                    program_data.join("GOG.com").join("Galaxy").join("webcache"),
+                    local.join("Ubisoft Game Launcher").join("cache"),
+                ])
+                .age(24)
+                .after("Launcher pages reload once. Games and saves are untouched.");
             b.add("epic_cache", "Epic Games Launcher Cache", "Launcher web cache and thumbnails", "Gaming", RiskLevel::Low)
                 .paths([local.join("EpicGamesLauncher").join("Saved").join("webcache"), local.join("EpicGamesLauncher").join("Saved").join("webcache_4147")])
                 .after("Launcher pages reload once. Games are untouched.");
@@ -226,12 +288,28 @@ impl CleanerRule {
                 ("slack_cache", "Slack Cache", "Slack"),
                 ("teams_classic_cache", "Teams (classic) Cache", "Microsoft\\Teams"),
                 ("vscode_cache", "VS Code Cache", "Code"),
+                ("discord_ptb_cache", "Discord PTB Cache", "discordptb"),
+                ("discord_canary_cache", "Discord Canary Cache", "discordcanary"),
             ] {
                 let base = dir.split('\\').fold(roaming.clone(), |p, s| p.join(s));
                 b.add(id, name, "Cached media, compiled scripts and GPU data", "Applications", RiskLevel::Low)
                     .paths([base.join("Cache"), base.join("Code Cache"), base.join("GPUCache")])
                     .after("The app reloads images and pages once. Messages, settings and sign-in are untouched.");
             }
+            let code = roaming.join("Code");
+            b.add("vscode_leftovers", "VS Code Leftovers", "Compiled caches from older VS Code versions, extension installers and old logs", "Applications", RiskLevel::Low)
+                .paths([code.join("CachedData"), code.join("CachedExtensionVSIXs"), code.join("logs")])
+                .age(72)
+                .after("Nothing. VS Code rebuilds what it needs; your extensions and settings are untouched.");
+            b.add("zoom_logs", "Zoom Logs", "Old Zoom log files", "Applications", RiskLevel::Low)
+                .paths([roaming.join("Zoom").join("logs")])
+                .age(72)
+                .after("Nothing. Meetings, recordings and settings are untouched.");
+            b.add("firefox_crash_reports", "Firefox Crash Reports", "Crash reports Firefox already sent or will never send", "Browsers", RiskLevel::Low)
+                .paths([roaming.join("Mozilla").join("Firefox").join("Crash Reports")])
+                .ext(&["dmp", "extra"])
+                .age(48)
+                .after("Nothing you'll notice.");
             b.add("npm_cache", "npm Package Cache", "Downloaded package archives from the npm registry", "Developer", RiskLevel::Medium)
                 .paths([roaming.join("npm-cache").join("_cacache")])
                 .off()
@@ -239,6 +317,15 @@ impl CleanerRule {
         }
 
         if let Some(local) = &local {
+            b.add("go_build_cache", "Go Build Cache", "Compiled Go packages", "Developer", RiskLevel::Medium)
+                .paths([local.join("go-build")])
+                .off()
+                .after("The next go build compiles packages again.");
+            if let Some(ll) = &local_low {
+                b.add("java_cache", "Java Download Cache", "Applets and Web Start apps Java downloaded", "Applications", RiskLevel::Low)
+                    .paths([ll.join("Sun").join("Java").join("Deployment").join("cache")])
+                    .after("Java apps download their files again the next time they start.");
+            }
             b.add("pip_cache", "Python pip Cache", "Downloaded wheels and HTTP cache", "Developer", RiskLevel::Medium)
                 .paths([local.join("pip").join("cache")])
                 .off()
@@ -253,6 +340,10 @@ impl CleanerRule {
                 .after("The next yarn install downloads packages again.");
         }
         if let Some(home) = &home {
+            b.add("gradle_cache", "Gradle Build Cache", "Downloaded dependencies and build caches from Gradle (Android and Java projects)", "Developer", RiskLevel::Medium)
+                .paths([home.join(".gradle").join("caches")])
+                .off()
+                .after("The next Gradle build downloads dependencies again.");
             b.add("cargo_cache", "Rust Cargo Registry Cache", "Downloaded .crate archives", "Developer", RiskLevel::Medium)
                 .paths([home.join(".cargo").join("registry").join("cache")])
                 .ext(&["crate"])
@@ -262,6 +353,46 @@ impl CleanerRule {
 
         b.finish()
     }
+}
+
+/// The program whose cache a rule cleans, so unattended cleanup can skip a rule
+/// while that program is open (it may be writing to the cache right then).
+pub fn owner_processes(rule_id: &str) -> &'static [&'static str] {
+    match rule_id {
+        "chrome_cache" => &["chrome.exe"],
+        "edge_cache" => &["msedge.exe"],
+        "brave_cache" => &["brave.exe"],
+        "vivaldi_cache" => &["vivaldi.exe"],
+        "chromium_cache" => &["chrome.exe", "chromium.exe"],
+        "opera_cache" | "opera_gx_cache" => &["opera.exe", "opera_gx.exe"],
+        "firefox_cache" | "firefox_crash_reports" => &["firefox.exe"],
+        "discord_cache" => &["discord.exe"],
+        "discord_ptb_cache" => &["discordptb.exe"],
+        "discord_canary_cache" => &["discordcanary.exe"],
+        "slack_cache" => &["slack.exe"],
+        "teams_classic_cache" => &["teams.exe"],
+        "teams_cache" => &["ms-teams.exe"],
+        "vscode_cache" | "vscode_leftovers" => &["code.exe"],
+        "zoom_logs" => &["zoom.exe"],
+        "steam_cache" | "steam_client_junk" => &["steam.exe", "steamwebhelper.exe"],
+        "epic_cache" => &["epicgameslauncher.exe"],
+        "launcher_caches" => &["battle.net.exe", "agent.exe", "galaxyclient.exe", "upc.exe", "ubisoftconnect.exe"],
+        "java_cache" => &["java.exe", "javaw.exe", "javaws.exe"],
+        _ => &[],
+    }
+}
+
+/// Where Steam is installed, from Steam's own registry entry.
+fn steam_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let k = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey("Software\\Valve\\Steam").ok()?;
+        let p: String = k.get_value("SteamPath").ok()?;
+        let p = PathBuf::from(p.replace('/', "\\"));
+        p.is_dir().then_some(p)
+    }
+    #[cfg(not(windows))]
+    None
 }
 
 fn list_dirs(p: &Path) -> Vec<PathBuf> {

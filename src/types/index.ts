@@ -259,6 +259,12 @@ export interface AppSettings {
   guide_seen: string;
   guide_hidden: boolean;
   smart_throttle: boolean;
+  battery_mode: boolean;
+  /** Charge (%) at which Windows Energy Saver turns on; 100 = when unplugged. */
+  battery_saver_at: number;
+  /** Background cleanup every N days, 0 = off. */
+  auto_clean_days: number;
+  low_disk_alert: boolean;
 }
 
 export type WeekDay = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
@@ -502,6 +508,24 @@ export interface ThrottleStatus {
   enabled: boolean;
   slowed_now: string[];
   times_helped: number;
+}
+
+export interface BatteryStatus {
+  present: boolean;
+  on_battery: boolean;
+  charging: boolean;
+  percent: number | null;
+  seconds_left: number | null;
+  saver_on: boolean;
+}
+
+export interface BatteryHealth {
+  name: string;
+  chemistry: string;
+  design_mwh: number;
+  full_mwh: number;
+  health_pct: number;
+  cycles: number | null;
 }
 
 export interface TrendSnapshot {

@@ -26,6 +26,22 @@ pub fn hidden_command(program: &str) -> Command {
     cmd
 }
 
+/// Like [`hidden_command`], but the tool also runs at below-normal priority, so
+/// long jobs (DISM, System File Checker, Optimize drives) never slow down what
+/// you're doing. They simply take the PC's spare time.
+pub fn gentle_command(program: &str) -> Command {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+        cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+    }
+    cmd
+}
+
 /// Full path to a Windows system tool (`%SystemRoot%\System32\<exe>`), so a
 /// same-named binary planted in the working directory or PATH is never run.
 pub fn system_tool(exe: &str) -> String {

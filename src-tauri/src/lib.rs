@@ -52,6 +52,17 @@ pub fn run() {
         std::thread::sleep(std::time::Duration::from_secs(20));
         let _ = nexora_core::system::trends::record_today();
     });
+    if settings.battery_mode {
+        // Keep Energy Saver set for the active power plan (it may have been switched).
+        let at = settings.battery_saver_at as u32;
+        std::thread::spawn(move || {
+            use nexora_core::system::battery;
+            std::thread::sleep(std::time::Duration::from_secs(15));
+            if battery::status().present && battery::current_threshold() != Some(at) {
+                let _ = battery::enable(at);
+            }
+        });
+    }
     if settings.start_with_windows {
         // Keep the sign-in entry pointing at this copy (it may have moved or been updated).
         std::thread::spawn(|| {
@@ -89,6 +100,7 @@ pub fn run() {
                 eprintln!("tray: {}", e);
             }
             background::start_memory_care(handle.clone());
+            background::start_background_care(handle.clone());
             if !start_hidden {
                 background::show_window(&handle);
             }
@@ -185,6 +197,11 @@ pub fn run() {
             commands::apply_tweak,
             commands::undo_tweak,
             commands::list_trends,
+            commands::task_progress,
+            commands::battery_status,
+            commands::open_windows_settings,
+            commands::battery_health,
+            commands::system_drive_free,
             commands::notify,
             commands::hide_to_tray,
             commands::free_memory_now,

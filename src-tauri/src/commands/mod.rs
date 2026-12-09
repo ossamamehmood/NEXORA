@@ -31,6 +31,16 @@ pub type Cleaner = Arc<CleanerService>;
 pub type Dupes = Arc<DuplicateService>;
 pub type Clutter = Arc<ClutterService>;
 
+/// Heavy disk work (scans, cleanups, duplicate search): runs in Windows' background
+/// mode so it uses only spare CPU and disk time and never makes the PC feel slow.
+async fn gentle<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    blocking(move || {
+        let _bg = nexora_core::platform::process::BackgroundMode::enter();
+        f()
+    })
+    .await
+}
+
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| format!("Background task failed: {}", e))
 }
@@ -170,7 +180,7 @@ pub async fn get_community_info() -> Result<CommunityInfo, String> {
 pub async fn scan_cleaner(app: AppHandle, rule_ids: Option<Vec<String>>, db: State<'_, Db>, cleaner: State<'_, Cleaner>) -> Result<ScanSummary, String> {
     let db = db.inner().clone();
     let cleaner = cleaner.inner().clone();
-    blocking(move || {
+    gentle(move || {
         let mut rules = CleanerRule::all_rules(db.get_settings().community_rules);
         if let Some(ids) = rule_ids {
             rules.retain(|r| ids.contains(&r.id));
@@ -192,6 +202,32 @@ pub async fn scan_cleaner(app: AppHandle, rule_ids: Option<Vec<String>>, db: Sta
     .await
 }
 
+/// Writes a cleanup to History and its restorable files to Quarantine.
+pub fn record_clean(db: &AppDatabase, result: &CleanResult) {
+    db.add_clean_log(CleanLog {
+        id: uuid::Uuid::new_v4().to_string(),
+        timestamp: now(),
+        cleaned_files: result.cleaned_files,
+        cleaned_bytes: result.cleaned_bytes,
+        skipped_files: result.skipped_files,
+        quarantine_id: result.quarantine_id.clone(),
+    });
+    let ts = now();
+    db.add_quarantine_records(
+        result
+            .quarantined_items
+            .iter()
+            .map(|i| QuarantineRecord {
+                id: i.id.clone(),
+                original_path: i.original_path.clone(),
+                quarantined_path: i.quarantined_path.clone(),
+                file_size: i.file_size,
+                timestamp: ts.clone(),
+            })
+            .collect(),
+    );
+}
+
 /// Cleans and emits `clean-progress` events while it works. Stop with `cancel_clean`.
 #[tauri::command]
 pub async fn execute_cleaner(
@@ -205,7 +241,7 @@ pub async fn execute_cleaner(
 ) -> Result<CleanResult, String> {
     let db = db.inner().clone();
     let cleaner = cleaner.inner().clone();
-    blocking(move || {
+    gentle(move || {
         let qroot = db.quarantine_root().to_path_buf();
         cleaner.cancel.store(false, Ordering::Relaxed);
         let result = cleaner.with_session(&scan_id, |s| {
@@ -222,28 +258,7 @@ pub async fn execute_cleaner(
             )
         })?;
         cleaner.clear();
-        db.add_clean_log(CleanLog {
-            id: uuid::Uuid::new_v4().to_string(),
-            timestamp: now(),
-            cleaned_files: result.cleaned_files,
-            cleaned_bytes: result.cleaned_bytes,
-            skipped_files: result.skipped_files,
-            quarantine_id: result.quarantine_id.clone(),
-        });
-        let ts = now();
-        db.add_quarantine_records(
-            result
-                .quarantined_items
-                .iter()
-                .map(|i| QuarantineRecord {
-                    id: i.id.clone(),
-                    original_path: i.original_path.clone(),
-                    quarantined_path: i.quarantined_path.clone(),
-                    file_size: i.file_size,
-                    timestamp: ts.clone(),
-                })
-                .collect(),
-        );
+        record_clean(&db, &result);
         Ok(result)
     })
     .await?
@@ -282,7 +297,7 @@ pub fn open_windows_security() -> Result<(), String> {
 #[tauri::command]
 pub async fn find_clutter(clutter: State<'_, Clutter>) -> Result<ClutterScan, String> {
     let clutter = clutter.inner().clone();
-    blocking(move || {
+    gentle(move || {
         let dir = dirs_downloads().ok_or("Your Downloads folder wasn't found")?;
         let scan = nexora_core::storage::clutter::find_installers(&dir);
         clutter.remember(&scan);
@@ -325,14 +340,14 @@ pub async fn delete_quarantine_record(record_id: String, db: State<'_, Db>) -> R
 #[tauri::command]
 pub async fn analyze_directory(target_path: String) -> Result<DiskAnalysisResult, String> {
     require_local_dir(&target_path)?;
-    blocking(move || StorageAnalyzer::analyze(Path::new(&target_path))).await?
+    gentle(move || StorageAnalyzer::analyze(Path::new(&target_path))).await?
 }
 
 #[tauri::command]
 pub async fn find_duplicates(target_path: String, dupes: State<'_, Dupes>) -> Result<DuplicateScanResult, String> {
     require_local_dir(&target_path)?;
     let dupes = dupes.inner().clone();
-    blocking(move || {
+    gentle(move || {
         let r = DuplicateFinder::find_duplicates(Path::new(&target_path))?;
         dupes.remember(&r);
         Ok(r)
@@ -439,7 +454,7 @@ pub async fn app_still_installed(app_id: String) -> Result<bool, String> {
 #[tauri::command]
 pub async fn scan_leftovers(app_id: String, leftovers: State<'_, Leftovers>) -> Result<nexora_core::system::leftovers::LeftoverScan, String> {
     let svc = leftovers.inner().clone();
-    blocking(move || {
+    gentle(move || {
         if ApplicationManager::is_installed(&app_id) {
             return Err("The app is still installed. Finish its uninstaller first.".to_string());
         }
@@ -483,6 +498,42 @@ pub async fn execute_maintenance_task(task_id: String) -> Result<MaintenanceExec
     blocking(move || MaintenanceRoutines::execute_task(&task_id)).await
 }
 
+/// Progress (0..=1) the Windows tool behind a running task reports, if any.
+#[tauri::command]
+pub fn task_progress(task_id: String) -> Option<f32> {
+    MaintenanceRoutines::task_progress(&task_id)
+}
+
+/// Opens a Windows Settings page. Only these fixed pages can be opened.
+#[tauri::command]
+pub fn open_windows_settings(page: String) -> Result<(), String> {
+    let uri = match page.as_str() {
+        "display" => "ms-settings:display",
+        "batterysaver" => "ms-settings:batterysaver",
+        "powersleep" => "ms-settings:powersleep",
+        _ => return Err("That Settings page isn't on NEXORA's list.".into()),
+    };
+    nexora_core::platform::shell::shell_open(uri, "")
+}
+
+/// Live battery state (cheap; safe to poll).
+#[tauri::command]
+pub fn battery_status() -> nexora_core::system::battery::BatteryStatus {
+    nexora_core::system::battery::status()
+}
+
+/// Battery health from Windows' battery report (cached for 10 minutes).
+#[tauri::command]
+pub async fn battery_health() -> Result<Option<nexora_core::system::battery::BatteryHealth>, String> {
+    blocking(nexora_core::system::battery::health).await
+}
+
+/// Free space on the Windows drive, for live Disk Cleanup progress.
+#[tauri::command]
+pub async fn system_drive_free() -> Result<u64, String> {
+    blocking(nexora_core::system::diskcleanup::free_space).await
+}
+
 // ---------------- Settings & history ----------------
 
 #[tauri::command]
@@ -501,6 +552,12 @@ pub async fn save_app_settings(settings: AppSettings, db: State<'_, Db>, gaming:
     }
     if before.smart_throttle != settings.smart_throttle {
         throttle.set_enabled(settings.smart_throttle);
+    }
+    if before.battery_mode != settings.battery_mode || (settings.battery_mode && before.battery_saver_at != settings.battery_saver_at) {
+        use nexora_core::system::battery;
+        let (on, at) = (settings.battery_mode, settings.battery_saver_at as u32);
+        // Only laptops have anything to change; on a desktop the setting is just remembered.
+        blocking(move || if !battery::status().present { Ok(()) } else if on { battery::enable(at) } else { battery::disable() }).await??;
     }
     if before.start_with_windows != settings.start_with_windows {
         let on = settings.start_with_windows;

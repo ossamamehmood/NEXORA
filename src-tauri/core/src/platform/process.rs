@@ -202,3 +202,46 @@ mod tests {
         assert_eq!(Priority::parse("Above_Normal"), Priority::AboveNormal);
     }
 }
+
+/// While alive, the current thread runs in Windows' background mode: low CPU,
+/// disk and memory priority. Scans and cleanups use it so they never compete
+/// with what you're doing; they just take the PC's spare capacity.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct BackgroundMode(bool, std::marker::PhantomData<*const ()>);
+
+impl BackgroundMode {
+    pub fn enter() -> BackgroundMode {
+        #[cfg(windows)]
+        {
+            const THREAD_MODE_BACKGROUND_BEGIN: i32 = 0x0001_0000;
+            // SAFETY: GetCurrentThread returns a pseudo-handle valid for this thread.
+            let ok = unsafe { bg::SetThreadPriority(bg::GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) } != 0;
+            BackgroundMode(ok, std::marker::PhantomData)
+        }
+        #[cfg(not(windows))]
+        BackgroundMode(false, std::marker::PhantomData)
+    }
+}
+
+impl Drop for BackgroundMode {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        if self.0 {
+            const THREAD_MODE_BACKGROUND_END: i32 = 0x0002_0000;
+            // SAFETY: same thread that entered background mode (the guard is !Send).
+            unsafe {
+                bg::SetThreadPriority(bg::GetCurrentThread(), THREAD_MODE_BACKGROUND_END);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+mod bg {
+    use std::ffi::c_void;
+    #[link(name = "kernel32")]
+    extern "system" {
+        pub fn GetCurrentThread() -> *mut c_void;
+        pub fn SetThreadPriority(h: *mut c_void, priority: i32) -> i32;
+    }
+}

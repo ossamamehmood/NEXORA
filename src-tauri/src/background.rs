@@ -174,6 +174,8 @@ pub fn start_memory_care(app: AppHandle) {
                 }
                 let m = TelemetryEngine::get_metrics();
                 let busy = m.total_memory_bytes > 0 && m.used_memory_bytes * 100 / m.total_memory_bytes >= 70;
+                // On battery NEXORA stays quiet: freeing memory costs a little power for little gain.
+                let busy = busy && !nexora_core::system::battery::on_battery();
                 let gaming = app.state::<GamingEngine>().get_state().is_enabled;
                 if busy && !gaming {
                     memory_care_now();
@@ -183,4 +185,115 @@ pub fn start_memory_care(app: AppHandle) {
             }
         })
         .ok();
+}
+
+// ---------------- Background care: auto clean, low disk, battery ----------------
+
+fn stamp_path(name: &str) -> std::path::PathBuf {
+    nexora_core::data_dir().join(name)
+}
+
+fn read_stamp(name: &str) -> u64 {
+    std::fs::read_to_string(stamp_path(name)).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0)
+}
+
+fn write_stamp(name: &str) {
+    let _ = std::fs::create_dir_all(nexora_core::data_dir());
+    let _ = std::fs::write(stamp_path(name), now_secs().to_string());
+}
+
+/// Cleans only low-risk junk that is ticked by default (temp files, caches, old
+/// logs and crash reports), in Windows' background mode, keeping restorable copies
+/// when Quarantine is on. Returns (bytes, files).
+fn auto_clean_now(app: &AppHandle) -> (u64, usize) {
+    use nexora_core::cleaner::rules::{CleanerRule, RiskLevel};
+    use nexora_core::cleaner::CleanerEngine;
+    let Some(db) = app.try_state::<Db>() else { return (0, 0) };
+    let settings = db.get_settings();
+    let elevated = nexora_core::platform::elevation::is_elevated();
+    // Skip caches of apps that are open right now: they may be writing to them.
+    let running: std::collections::HashSet<String> = TelemetryEngine::process_facts().into_iter().map(|f| f.name.to_ascii_lowercase()).collect();
+    let rules: Vec<CleanerRule> = CleanerRule::all_rules(false)
+        .into_iter()
+        .filter(|r| r.enabled_by_default && r.risk_level == RiskLevel::Low && (!r.requires_admin || elevated))
+        .filter(|r| !nexora_core::cleaner::rules::owner_processes(&r.id).iter().any(|p| running.contains(*p)))
+        .collect();
+    let _bg = nexora_core::platform::process::BackgroundMode::enter();
+    let (summary, session) = CleanerEngine::scan(&rules, &db.get_exclusions());
+    if summary.total_files == 0 {
+        return (0, 0);
+    }
+    let ids: Vec<String> = rules.iter().map(|r| r.id.clone()).collect();
+    let qroot = db.quarantine_root().to_path_buf();
+    let result = CleanerEngine::clean(&session, &ids, &[], if settings.quarantine_enabled { Some(qroot.as_path()) } else { None });
+    crate::commands::record_clean(&db, &result);
+    (result.cleaned_bytes, result.cleaned_files)
+}
+
+/// One light loop (a cheap check every 30 seconds) for everything NEXORA does
+/// while it sits in the tray: battery changes, the low disk warning and
+/// automatic cleanup. Heavy work only happens when you're away from the PC,
+/// plugged in and not gaming.
+pub fn start_background_care(app: AppHandle) {
+    std::thread::Builder::new()
+        .name("nexora-care".into())
+        .spawn(move || {
+            let started = Instant::now();
+            let mut was_on_battery = nexora_core::system::battery::on_battery();
+            let mut last_hourly: Option<Instant> = None;
+            loop {
+                std::thread::sleep(Duration::from_secs(30));
+                let Some(db) = app.try_state::<Db>() else { continue };
+                let settings = db.get_settings();
+                let gaming = app.state::<GamingEngine>().get_state().is_enabled;
+
+                // Charger pulled or plugged in.
+                let on_battery = nexora_core::system::battery::on_battery();
+                if on_battery != was_on_battery {
+                    was_on_battery = on_battery;
+                    let _ = app.emit("power-changed", on_battery);
+                    if on_battery && gaming {
+                        notify(&app, "You're gaming on battery", "Games drain a laptop battery in an hour or two and the heat wears it out faster. Plug your charger back in, or save and quit when you can.");
+                    }
+                }
+
+                // The rest runs once an hour, starting 10 minutes after NEXORA starts.
+                if started.elapsed() < Duration::from_secs(600) || last_hourly.is_some_and(|t| t.elapsed() < Duration::from_secs(3600)) {
+                    continue;
+                }
+                last_hourly = Some(Instant::now());
+
+                // Low disk warning, at most once a day.
+                if settings.low_disk_alert && now_secs().saturating_sub(read_stamp("low-disk-warned")) > 86_400 {
+                    let (free, total) = nexora_core::system::diskcleanup::system_drive_space();
+                    if total > 0 && free < total / 10 && free < 15 * 1_073_741_824 {
+                        write_stamp("low-disk-warned");
+                        notify(&app, "Your Windows drive is almost full", &format!("Only {:.1} GB is left. Open NEXORA and run Smart Care to free space.", free as f64 / 1_073_741_824.0));
+                    }
+                }
+
+                // Automatic cleanup: due, you're away, plugged in, no game, nothing else running.
+                let days = settings.auto_clean_days as u64;
+                let due = days > 0 && now_secs().saturating_sub(read_stamp("auto-clean")) >= days * 86_400;
+                let away = nexora_core::platform::foreground::idle_seconds() >= 300;
+                if due && away && !on_battery && !gaming && !UI_BUSY.load(Ordering::Relaxed) {
+                    write_stamp("auto-clean");
+                    let (bytes, files) = auto_clean_now(&app);
+                    if bytes >= 50 * 1_048_576 {
+                        let _ = app.emit("history-changed", ());
+                        let restore = if settings.quarantine_enabled { format!(" You can restore anything from History for {} days.", settings.keep_quarantine_days) } else { String::new() };
+                        notify(&app, "Cleaned up while you were away", &format!("{} of junk from {} files.{}", freed_size(bytes), files, restore));
+                    }
+                }
+            }
+        })
+        .ok();
+}
+
+fn freed_size(bytes: u64) -> String {
+    if bytes >= 1_073_741_824 {
+        format!("{:.1} GB", bytes as f64 / 1_073_741_824.0)
+    } else {
+        format!("{} MB", bytes / 1_048_576)
+    }
 }

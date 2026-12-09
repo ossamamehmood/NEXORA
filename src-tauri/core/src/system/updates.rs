@@ -114,18 +114,13 @@ pub fn upgrade(id: &str) -> Result<String, String> {
 }
 
 /// Asks the Microsoft Store to check for and install updates for all Store apps
-/// right now (the same as "Get updates" in the Store's Downloads page). Needs
-/// administrator rights; without them NEXORA opens that Store page instead.
+/// right now, in the background, without opening the Store. Needs administrator rights.
 pub fn update_store_apps() -> Result<String, String> {
     if !cfg!(windows) {
         return Err("Only available on Windows.".into());
     }
-    let open_store = || {
-        let _ = crate::platform::shell::shell_open("ms-windows-store://downloadsandupdates", "");
-    };
     if !crate::platform::elevation::is_elevated() {
-        open_store();
-        return Ok("Opened the Microsoft Store's updates page. Click \"Get updates\" there, or restart NEXORA as administrator to start it from here.".into());
+        return Err("Updating Store apps from NEXORA needs administrator rights. Restart as administrator and try again.".into());
     }
     let script = "$ErrorActionPreference='Stop'; \
         $m=Get-CimInstance -Namespace 'Root\\cimv2\\mdm\\dmmap' -ClassName 'MDM_EnterpriseModernAppManagement_AppManagement01'; \
@@ -135,12 +130,10 @@ pub fn update_store_apps() -> Result<String, String> {
         .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
         .output()
         .map_err(|e| format!("Could not start PowerShell: {}", e))?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    open_store();
-    if text.contains("RESULT 0") {
-        Ok("The Microsoft Store is updating your Store apps now. You can follow it on the Store page that just opened.".into())
+    if String::from_utf8_lossy(&out.stdout).contains("RESULT 0") {
+        Ok("Store apps are updating in the background. They finish on their own over the next few minutes.".into())
     } else {
-        Ok("Opened the Microsoft Store's updates page. Click \"Get updates\" to update your Store apps.".into())
+        Err("The Microsoft Store didn't accept the update request right now. Try again in a few minutes.".into())
     }
 }
 

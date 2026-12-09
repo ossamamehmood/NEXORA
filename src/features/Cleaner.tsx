@@ -7,12 +7,15 @@ import { useApp } from '../lib/app-state';
 import { bytes, count, cx, shortPath } from '../lib/format';
 import { Chip, Empty, Meter, PageHeader, Spinner, Toggle } from '../components/ui';
 import { Orb } from '../components/Orb';
+import { clearBusy, setBusy } from '../lib/busy';
+import { notifyAway } from '../lib/notify';
 import type { CleanProgress, CleanResult, ScanCategoryResult, ScanProgress, ScanSummary } from '../types';
 
 let autoScanRequested = false;
 /** Lets another screen start a scan as soon as Cleanup opens. */
 export function requestAutoScan() {
   autoScanRequested = true;
+  window.dispatchEvent(new Event('nexora:cleaner-scan'));
 }
 
 type Phase = 'idle' | 'scanning' | 'results' | 'cleaning' | 'done';
@@ -57,6 +60,7 @@ export function CleanerView() {
       setScan(s);
       setSelected(new Set(s.categories.filter((c) => c.enabled_by_default && c.file_count > 0).map((c) => c.rule_id)));
       setPhase('results');
+      notifyAway('Scan complete', `${bytes(s.categories.reduce((a, c) => a + (c.enabled_by_default ? c.total_size : 0), 0))} of junk found. Review it in NEXORA.`);
     } catch (e) {
       toast((e as Error).message, 'error');
       setPhase('idle');
@@ -65,13 +69,26 @@ export function CleanerView() {
     }
   };
 
+  // Cleanup stays open in the background, so a request can also arrive later.
+  const startRef = useRef(startScan);
+  startRef.current = startScan;
   useEffect(() => {
-    if (autoScanRequested) {
+    const go = () => {
+      if (!autoScanRequested) return;
       autoScanRequested = false;
-      startScan();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      startRef.current();
+    };
+    go();
+    window.addEventListener('nexora:cleaner-scan', go);
+    return () => window.removeEventListener('nexora:cleaner-scan', go);
   }, []);
+
+  // While scanning or cleaning, other pages pause their buttons.
+  useEffect(() => {
+    if (phase === 'scanning') setBusy({ owner: 'cleaner', label: 'Cleanup is scanning.' });
+    else if (phase === 'cleaning') setBusy({ owner: 'cleaner', label: 'Cleanup is removing files.' });
+    else clearBusy('cleaner');
+  }, [phase]);
 
   const groups = useMemo(() => {
     const m = new Map<string, ScanCategoryResult[]>();
@@ -98,6 +115,7 @@ export function CleanerView() {
       const r = await api.clean(scan.scan_id, ids, useQuarantine);
       setResult(r);
       setPhase('done');
+      notifyAway('Cleanup finished', `${bytes(r.cleaned_bytes)} cleaned from ${r.cleaned_files.toLocaleString()} files.`);
     } catch (e) {
       toast((e as Error).message, 'error');
       setPhase('results');
@@ -268,7 +286,7 @@ function CategoryRow({ c, checked, onToggle, open, onOpen }: { c: ScanCategoryRe
   return (
     <div>
       <div className="flex items-center gap-4 px-4 py-3.5">
-        <input type="checkbox" checked={checked} onChange={onToggle} className="size-4" aria-label={`Include ${c.name}`} />
+        <input type="checkbox" checked={checked} onChange={onToggle} aria-label={`Include ${c.name}`} />
         <button className="flex-1 min-w-0 flex items-center gap-2 text-left" onClick={onOpen} aria-expanded={open}>
           {open ? <ChevronDown className="size-4 text-ink-3" /> : <ChevronRight className="size-4 text-ink-3" />}
           <div className="min-w-0">

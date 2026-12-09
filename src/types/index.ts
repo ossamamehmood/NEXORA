@@ -252,6 +252,12 @@ export interface AppSettings {
   weekly_care: boolean;
   weekly_care_day: WeekDay;
   weekly_care_hour: number;
+  close_to_tray: boolean;
+  start_with_windows: boolean;
+  memory_care_minutes: number;
+  notifications: boolean;
+  guide_seen: string;
+  guide_hidden: boolean;
 }
 
 export type WeekDay = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
@@ -260,6 +266,7 @@ export interface LaunchIntent {
   page: Section | null;
   wait_pid: number | null;
   care: boolean;
+  tray?: boolean;
 }
 
 export interface FrameStats {
@@ -372,6 +379,7 @@ export interface UpdateInfo {
   installer_size: number;
   sums_url: string;
   published_at: string;
+  in_place?: boolean;
 }
 
 export interface PowerPlan {

@@ -2,6 +2,25 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.6.0] - 2026-12-09
+
+### Added
+- **One-click updates that restart NEXORA.** "Update and restart" downloads the new version, checks its SHA-256, installs it quietly in the same folder with no setup screens, and opens NEXORA again. (Portable copies get a download link instead.)
+- **System tray.** Closing the window keeps NEXORA in the tray (you can turn this off). While hidden it stops refreshing and releases its own memory. The tray menu runs a Smart scan, frees memory, toggles Game Mode or quits.
+- **Start with Windows** (optional): opens quietly in the tray at sign-in, so Game Mode is ready.
+- **Memory care** (optional): every 10 minutes to 4 hours, frees memory idle apps are holding, only when RAM is at least 70% used and no game is running.
+- **Notifications** when a scan, cleanup, disk cleanup, driver install or FPS measurement finishes while you're elsewhere, and when Game Mode turns itself on or off.
+- **How-to guide** on first launch and after each update, with quick switches for the tray, auto Game Mode, memory care and notifications, and "Don't show this again".
+- **Full scan report.** When Smart Care finishes, it shows space freed, jobs done, how long it took, and one card per job with what it did.
+
+### Changed
+- Smart Care and Cleanup keep running when you switch pages, and keep their results. While one of them is working, other pages show what's running and pause their buttons, so jobs never clash.
+- Deep disk cleanup now runs completely out of sight (as a one-off Windows task with no window) and removes its task afterwards.
+- Store apps update in the background without opening the Microsoft Store.
+- Estimates learn from your PC: after a scan or task runs once, its estimate uses how long it really took.
+- Auto Game Mode is on by default for new installs.
+- Redesigned selection boxes: bigger, high contrast and a clear filled tick.
+
 ## [2.5.0] - 2026-12-09
 
 ### Added

@@ -58,6 +58,9 @@ export const api = {
   checkUpdate: () => call<UpdateInfo | null>('check_for_update'),
   installUpdate: (info: UpdateInfo) => call<void>('install_update', { info }),
   isElevated: () => call<boolean>('is_elevated'),
+  notify: (title: string, body: string) => call<void>('notify', { title, body }),
+  hideToTray: () => call<void>('hide_to_tray'),
+  freeMemoryNow: () => call<number>('free_memory_now'),
   diskCleanupList: () => call<CleanupHandler[]>('list_disk_cleanup'),
   runDiskCleanup: (ids: string[]) => call<DiskCleanupResult>('run_disk_cleanup', { ids }),
   driverUpdates: () => call<DriverUpdate[]>('search_driver_updates'),
@@ -131,6 +134,15 @@ export const api = {
   fpsMeasurements: () => call<FpsMeasurement[]>('list_fps_measurements'),
   clearFps: () => call<void>('clear_fps_measurements'),
 };
+
+/** Something outside the page changed Game Mode (tray menu, auto start, game closed). */
+export async function onGameModeChanged(fn: () => void): Promise<() => void> {
+  if (isDesktop) {
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen('game-mode-changed', () => fn());
+  }
+  return () => undefined;
+}
 
 /** Weekly care started while NEXORA was already open. */
 export async function onLaunchIntent(fn: (i: LaunchIntent) => void): Promise<() => void> {

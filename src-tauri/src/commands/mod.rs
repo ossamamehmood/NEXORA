@@ -111,6 +111,9 @@ struct UpdateProgress {
 /// (which also restores anything Game Mode changed).
 #[tauri::command]
 pub async fn install_update(app: AppHandle, info: nexora_core::update::UpdateInfo) -> Result<(), String> {
+    if !nexora_core::update::installed_with_setup() {
+        return Err("This copy wasn't installed with NEXORA's setup (portable or MSI), so it can't update itself. Download the new version from GitHub.".into());
+    }
     let emitter = app.clone();
     let path = blocking(move || {
         let dir = std::env::temp_dir().join("NEXORA-update");
@@ -496,6 +499,10 @@ pub async fn save_app_settings(settings: AppSettings, db: State<'_, Db>, gaming:
         let (on, day, hour) = (settings.weekly_care, settings.weekly_care_day.clone(), settings.weekly_care_hour);
         blocking(move || if on { schedule::enable(&day, hour) } else { schedule::disable() }).await??;
     }
+    if before.start_with_windows != settings.start_with_windows {
+        let on = settings.start_with_windows;
+        blocking(move || nexora_core::platform::autostart::set(on)).await??;
+    }
     db.update_settings(settings);
     let saved = db.get_settings();
     gaming.set_auto_mode(saved.auto_game_mode);
@@ -596,6 +603,25 @@ pub async fn install_driver_updates(ids: Vec<String>) -> Result<DriverInstallRes
 #[tauri::command]
 pub async fn update_store_apps() -> Result<String, String> {
     blocking(updates::update_store_apps).await?
+}
+
+// ---------------- Background ----------------
+
+/// A Windows notification (only if the user has them on).
+#[tauri::command]
+pub fn notify(app: AppHandle, title: String, body: String) {
+    crate::background::notify(&app, &title.chars().take(80).collect::<String>(), &body.chars().take(300).collect::<String>());
+}
+
+#[tauri::command]
+pub fn hide_to_tray(app: AppHandle) {
+    crate::background::hide_to_tray(&app);
+}
+
+/// Frees memory held by idle apps; returns how many more bytes are available.
+#[tauri::command]
+pub async fn free_memory_now() -> Result<u64, String> {
+    blocking(crate::background::memory_care_now).await
 }
 
 // ---------------- Administrator & launch ----------------

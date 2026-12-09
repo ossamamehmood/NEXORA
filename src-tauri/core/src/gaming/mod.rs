@@ -272,6 +272,13 @@ const SELF_THROTTLING: &[&str] = &["msedge.exe", "chrome.exe", "brave.exe", "fir
 
 /// NEXORA's own process plus everything it started (the WebView2 processes that
 /// draw the window), found by walking parent links.
+/// Releases memory NEXORA itself (and its WebView2 helpers) isn't using, e.g. when
+/// its window goes to the tray. Windows pages back in whatever is needed later.
+pub fn trim_own_memory() -> usize {
+    let facts = TelemetryEngine::process_facts();
+    own_process_tree(&facts).into_iter().filter(|pid| process::trim_working_set(*pid)).count()
+}
+
 fn own_process_tree(facts: &[ProcessFacts]) -> std::collections::HashSet<u32> {
     let mut set = std::collections::HashSet::from([std::process::id()]);
     loop {
@@ -976,7 +983,7 @@ impl GamingEngine {
     /// Starts the lightweight watcher: restores automatically when the game exits
     /// and, if auto mode is on, turns Game Mode on when a known game starts.
     /// Runs only while NEXORA is open.
-    pub fn start_watcher(&self, preset_provider: impl Fn() -> String + Send + 'static) {
+    pub fn start_watcher(&self, preset_provider: impl Fn() -> String + Send + 'static, notify: impl Fn(&str, &str) + Send + 'static) {
         let engine = self.clone();
         std::thread::Builder::new()
             .name("nexora-game-watcher".into())
@@ -992,16 +999,16 @@ impl GamingEngine {
                 if enabled {
                     if let Some((pid, start)) = game {
                         let alive = TelemetryEngine::process_identity(pid).map(|(_, s)| s == start).unwrap_or(false);
-                        if !alive {
-                            let _ = engine.disable("game closed", false);
+                        if !alive && engine.disable("game closed", false).is_ok() {
+                            notify("Game Mode is off", "Your game closed, so everything Game Mode changed was put back.");
                         }
                     } else {
                         engine.adopt_game();
                     }
                 } else if engine.inner.auto_mode.load(Ordering::Relaxed) {
                     if let Some(g) = engine.detect_active_game() {
-                        if suppressed != Some((g.pid, g.start_time)) {
-                            let _ = engine.enable(Preset::parse(&preset_provider()));
+                        if suppressed != Some((g.pid, g.start_time)) && engine.enable(Preset::parse(&preset_provider())).is_ok() {
+                            notify("Game Mode is on", &format!("{} started, so NEXORA cleared the way. Everything goes back when you close it.", g.name));
                         }
                     }
                 }

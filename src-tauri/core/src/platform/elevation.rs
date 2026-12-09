@@ -118,6 +118,8 @@ pub struct LaunchIntent {
     pub page: Option<String>,
     pub wait_pid: Option<u32>,
     pub care: bool,
+    /// Started by Windows at sign-in: stay in the tray.
+    pub tray: bool,
 }
 
 pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> LaunchIntent {
@@ -129,6 +131,8 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> LaunchIntent {
             out.wait_pid = p.parse().ok();
         } else if a == "--care" {
             out.care = true;
+        } else if a == "--tray" {
+            out.tray = true;
         }
     }
     if out.care && out.page.is_none() {

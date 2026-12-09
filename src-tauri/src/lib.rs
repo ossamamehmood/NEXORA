@@ -1,3 +1,4 @@
+mod background;
 mod commands;
 
 use std::sync::Arc;
@@ -14,6 +15,7 @@ pub fn run() {
     if let Some(pid) = intent.wait_pid {
         nexora_core::platform::elevation::wait_for_exit(pid, 8000);
     }
+    let start_hidden = intent.tray;
     let launch: commands::Launch = Arc::new(std::sync::Mutex::new(Some(intent)));
 
     let database: commands::Db = Arc::new(AppDatabase::init());
@@ -23,9 +25,27 @@ pub fn run() {
     let settings = database.get_settings();
     gaming.set_auto_mode(settings.auto_game_mode);
     gaming.set_streaming(settings.streaming);
+    // Filled in once the app exists, so the game watcher can send notifications.
+    let handle_slot: Arc<std::sync::OnceLock<tauri::AppHandle>> = Arc::new(std::sync::OnceLock::new());
     {
         let db = database.clone();
-        gaming.start_watcher(move || db.get_settings().game_preset);
+        let slot = handle_slot.clone();
+        gaming.start_watcher(
+            move || db.get_settings().game_preset,
+            move |title, body| {
+                if let Some(app) = slot.get() {
+                    use tauri::Emitter;
+                    let _ = app.emit("game-mode-changed", ());
+                    background::notify(app, title, body);
+                }
+            },
+        );
+    }
+    if settings.start_with_windows {
+        // Keep the sign-in entry pointing at this copy (it may have moved or been updated).
+        std::thread::spawn(|| {
+            let _ = nexora_core::platform::autostart::set(true);
+        });
     }
     if settings.weekly_care {
         // Keep the weekly task pointing at this copy (portable copies can move).
@@ -43,15 +63,40 @@ pub fn run() {
             let intent = nexora_core::platform::elevation::parse_args(args.into_iter().skip(1));
             if intent.care {
                 use tauri::Emitter;
-                let _ = app.emit("launch-intent", intent);
+                let _ = app.emit("launch-intent", intent.clone());
             }
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
+            if !intent.tray {
+                background::show_window(app);
             }
         }))
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_notification::init())
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            let _ = handle_slot.set(handle.clone());
+            if let Err(e) = background::setup_tray(&handle) {
+                eprintln!("tray: {}", e);
+            }
+            background::start_memory_care(handle.clone());
+            if !start_hidden {
+                background::show_window(&handle);
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let app = window.app_handle();
+                let to_tray = app.try_state::<commands::Db>().map(|db| db.get_settings().close_to_tray).unwrap_or(false);
+                if to_tray {
+                    api.prevent_close();
+                    background::hide_to_tray(app);
+                    static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                    if !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                        background::notify(app, "NEXORA is still here", "It's in the tray by the clock, keeping Game Mode and memory care ready. Right-click it to quit.");
+                    }
+                }
+            }
+        })
         .manage(database)
         .manage(cleaner)
         .manage::<commands::Dupes>(Arc::new(DuplicateService::default()))
@@ -122,6 +167,9 @@ pub fn run() {
             commands::add_custom_game_profile,
             commands::remove_custom_game_profile,
             commands::is_elevated,
+            commands::notify,
+            commands::hide_to_tray,
+            commands::free_memory_now,
             commands::list_disk_cleanup,
             commands::run_disk_cleanup,
             commands::search_driver_updates,

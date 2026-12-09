@@ -4,11 +4,14 @@ import { api, onCleanProgress, onScanProgress } from '../services/api';
 import { useApp } from '../lib/app-state';
 import { onCare } from '../lib/care';
 import { useElevated } from '../lib/admin';
+import { clearBusy, setBusy } from '../lib/busy';
+import { notifyAway } from '../lib/notify';
+import { learn, learned } from '../lib/learn';
 import { bytes, count, cx } from '../lib/format';
 import { about, etaLeft, remainingFromFraction, remainingFromRate } from '../lib/eta';
 import { Emblem, MODULES, type Module } from '../components/Emblem';
 import { Orb } from '../components/Orb';
-import type { CleanupHandler, AppUpdate, CleanProgress, ClutterScan, DiagnosticCheckResult, ProtectionStatus, RecycleBinInfo, ScanProgress, ScanSummary } from '../types';
+import type { Section, CleanupHandler, AppUpdate, CleanProgress, ClutterScan, DiagnosticCheckResult, ProtectionStatus, RecycleBinInfo, ScanProgress, ScanSummary } from '../types';
 
 type Mode = 'smart' | 'full';
 type Phase = 'idle' | 'scanning' | 'results' | 'running' | 'done';
@@ -30,6 +33,12 @@ interface Found {
 const PERF_TASKS = ['trim_ram', 'flush_dns'];
 /** Full scan's optional Windows repair: component store cleanup, then system file repair. */
 const REPAIR_TASKS = ['clean_component_store', 'repair_system_files'];
+/** Learned durations from this PC win over the built-in guesses after the first run. */
+function taskEstimate(t: TaskId, found: Found, files: number): number {
+  if (t === 'cleanup' || t === 'apps') return taskEstimateBase(t, found, files);
+  return learned(`task.${t}`) ?? taskEstimateBase(t, found, files);
+}
+
 const RUN_ORDER: TaskId[] = ['cleanup', 'recycle', 'disk', 'performance', 'protection', 'apps', 'optimize', 'repair'];
 const FULL_ONLY: TaskId[] = ['recycle', 'disk', 'optimize', 'repair'];
 
@@ -37,7 +46,7 @@ const FULL_ONLY: TaskId[] = ['recycle', 'disk', 'optimize', 'repair'];
 const CHECK_SECONDS: Record<string, number> = { protection: 3, apps: 15, clutter: 3, health: 4, recycle: 1, startup: 2, disk: 20 };
 
 /** Starting estimates for each task before it reports its own progress. */
-function taskEstimate(t: TaskId, f: Found, cleanupFiles: number): number {
+function taskEstimateBase(t: TaskId, f: Found, cleanupFiles: number): number {
   switch (t) {
     case 'cleanup':
       return 2 + cleanupFiles / 1500;
@@ -71,7 +80,7 @@ export function SmartCareView() {
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [scanProg, setScanProg] = useState<ScanProgress | null>(null);
   const [progress, setProgress] = useState<Record<string, CleanProgress>>({});
-  const [summary, setSummary] = useState<{ freed: number; files: number; tasks: number; updated: number; notes: string[] } | null>(null);
+  const [summary, setSummary] = useState<{ freed: number; files: number; tasks: number; updated: number; notes: string[]; outcome: Partial<Record<TaskId, string>>; seconds: number } | null>(null);
   const [now, setNow] = useState(Date.now());
   const started = useRef(0);
   const taskStarted = useRef(0);
@@ -88,6 +97,14 @@ export function SmartCareView() {
   useEffect(() => {
     api.scanHistory().then((h) => (prevScanMs.current = h[0]?.duration_ms)).catch(() => undefined);
   }, []);
+
+  // While Smart Care scans or works, other pages pause their buttons (see App).
+  useEffect(() => {
+    if (phase === 'scanning') setBusy({ owner: 'care', label: mode === 'full' ? 'Full scan is running.' : 'Smart scan is running.' });
+    else if (phase === 'running') setBusy({ owner: 'care', label: 'Smart Care is taking care of your PC.' });
+    else clearBusy('care');
+  }, [phase, mode]);
+  useEffect(() => () => clearBusy('care'), []);
 
   // Weekly care opened NEXORA: start a Smart scan straight away (results still wait for a click).
   const phaseRef = useRef(phase);
@@ -160,6 +177,8 @@ export function SmartCareView() {
     // Deep disk cleanup is ticked when NEXORA has the rights it needs; drive optimizing and repair stay opt-in.
     setChecked((c) => ({ ...c, recycle: false, repair: false, optimize: false, disk: full && elevated }));
     setPhase('results');
+    learn(`scan.${full ? 'full' : 'smart'}`, (Date.now() - started.current) / 1000);
+    notifyAway('Scan complete', 'Your results are ready to review in NEXORA. Nothing changes until you press Run.');
   };
 
   const run = async () => {
@@ -170,7 +189,7 @@ export function SmartCareView() {
     setProgress({});
     const order = RUN_ORDER.filter(inMode);
     setState(Object.fromEntries(order.map((t) => [t, checked[t] ? 'waiting' : 'skipped'])) as Record<TaskId, TaskState>);
-    const result = { freed: 0, files: 0, tasks: 0, updated: 0, notes: [] as string[] };
+    const result = { freed: 0, files: 0, tasks: 0, updated: 0, notes: [] as string[], outcome: {} as Partial<Record<TaskId, string>>, seconds: 0 };
     const unlisten = await onCleanProgress((p) => setProgress((x) => ({ ...x, [p.rule_id]: p })));
     try {
       for (const t of order) {
@@ -188,11 +207,13 @@ export function SmartCareView() {
             result.files += r.cleaned_files;
             if (r.skipped_files) result.notes.push(`${count(r.skipped_files, 'file')} in use were left alone.`);
             if (r.cancelled) result.notes.push('Cleaning stopped early. Everything already cleaned stays restorable.');
+            result.outcome.cleanup = `${bytes(r.cleaned_bytes)} cleaned from ${count(r.cleaned_files, 'file')}`;
           } else if (t === 'recycle') {
             const r = await api.runTask('empty_recycle_bin');
             if (r.success) {
               result.freed += found.recycle?.bytes ?? 0;
               result.tasks += 1;
+              result.outcome.recycle = `${bytes(found.recycle?.bytes ?? 0)} emptied`;
             } else result.notes.push(r.message);
           } else if (t === 'performance') {
             for (const id of PERF_TASKS) {
@@ -200,8 +221,10 @@ export function SmartCareView() {
               const r = await api.runTask(id);
               if (r.success) result.tasks += 1;
             }
+            result.outcome.performance = 'Idle memory freed, DNS refreshed';
           } else if (t === 'protection') {
-            result.notes.push(await api.quickScan());
+            const msg = await api.quickScan();
+            result.outcome.protection = msg;
             result.tasks += 1;
           } else if (t === 'apps') {
             for (const u of found.updates ?? []) {
@@ -213,16 +236,20 @@ export function SmartCareView() {
                 result.notes.push(`${u.name}: ${(e as Error).message}`);
               }
             }
+            result.outcome.apps = `${count(result.updated, 'app')} updated`;
           } else if (t === 'disk') {
             const r = await api.runDiskCleanup(diskDefaults.map((h) => h.id));
             if (r.success) {
               result.freed += r.freed_bytes;
               result.tasks += 1;
+              result.outcome.disk = r.freed_bytes > 0 ? `${bytes(r.freed_bytes)} freed by Windows Disk Cleanup` : 'Done. Little was left to remove';
             } else result.notes.push(r.message);
           } else if (t === 'optimize') {
             const r = await api.runTask('optimize_drives');
-            if (r.success) result.tasks += 1;
-            else result.notes.push(r.message);
+            if (r.success) {
+              result.tasks += 1;
+              result.outcome.optimize = 'Drives optimized (TRIM / defrag)';
+            } else result.notes.push(r.message);
           } else if (t === 'repair') {
             for (const id of REPAIR_TASKS) {
               if (stopped.current) break;
@@ -233,8 +260,10 @@ export function SmartCareView() {
                 if (/administrator/i.test(r.message)) break;
               }
             }
+            result.outcome.repair = 'Windows files checked and repaired';
           }
           setState((s) => ({ ...s, [t]: 'done' }));
+          if (t !== 'cleanup' && t !== 'apps') learn(`task.${t}`, (Date.now() - taskStarted.current) / 1000);
         } catch (e) {
           result.notes.push((e as Error).message);
           setState((s) => ({ ...s, [t]: 'error' }));
@@ -243,8 +272,10 @@ export function SmartCareView() {
     } finally {
       unlisten();
     }
+    result.seconds = Math.round((Date.now() - started.current) / 1000);
     setSummary(result);
     setPhase('done');
+    notifyAway(full ? 'Full scan complete' : 'Smart Care complete', result.freed > 0 ? `${bytes(result.freed)} freed and ${count(result.tasks, 'task')} done.` : `${count(result.tasks, 'task')} done. Your PC is in good shape.`);
   };
 
   const stop = () => {
@@ -309,11 +340,13 @@ export function SmartCareView() {
           {phase === 'scanning' && (full ? 'Looking through your whole PC…' : 'Looking around your PC…')}
           {phase === 'results' && 'Your tasks are ready. Here’s what we found:'}
           {phase === 'running' && 'Taking care of your PC…'}
-          {phase === 'done' && (summary && summary.freed > 0 ? `All done. ${bytes(summary.freed)} freed.` : 'All done.')}
+          {phase === 'done' && `${full ? 'Full scan' : 'Smart Care'} complete.${summary && summary.freed > 0 ? ` ${bytes(summary.freed)} freed.` : ''}`}
         </h1>
       </div>
 
-      {showRunning ? (
+      {phase === 'done' && summary ? (
+        <DoneReport summary={summary} state={state} full={full} onReview={go} />
+      ) : showRunning ? (
         <div className="grid grid-cols-3 gap-4 flex-1 min-h-[420px] auto-rows-fr">
           <div className="row-span-2">
             <Tile module="clean" title="Cleanup" big>
@@ -569,8 +602,8 @@ function Welcome({ mode, setMode, onScan }: { mode: Mode; setMode: (m: Mode) => 
       <div role="radiogroup" aria-label="Scan type" className="mt-6 inline-flex p-1 rounded-full bg-shade/25 border border-fg/10 gap-1">
         {(
           [
-            ['smart', 'Smart scan', 'about 30 s'],
-            ['full', 'Full scan', 'about 1 min'],
+            ['smart', 'Smart scan', about(learned('scan.smart') ?? 30)],
+            ['full', 'Full scan', about(learned('scan.full') ?? 60)],
           ] as const
         ).map(([id, label, time]) => (
           <button key={id} role="radio" aria-checked={mode === id} onClick={() => setMode(id)} className={cx('h-10 px-5 rounded-full text-[13px] flex items-center gap-2 transition-colors', mode === id ? 'bg-fg/15 text-ink' : 'text-ink-2 hover:text-ink')}>
@@ -663,7 +696,7 @@ function ResultTile({ module, title, checked, onCheck, loading, value, sub, onRe
         <Emblem module={module} size={wide ? 48 : 56} />
       </div>
       <label className={cx('relative flex items-center gap-2.5 w-fit', onCheck ? 'cursor-pointer' : '')}>
-        {onCheck ? <input type="checkbox" className="size-4" checked={!!checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Include ${title}`} /> : <span className="size-4" />}
+        {onCheck ? <input type="checkbox" checked={!!checked} onChange={(e) => onCheck(e.target.checked)} aria-label={`Include ${title}`} /> : <span className="size-5" />}
         <span className="font-medium text-ink-2">{title}</span>
       </label>
       {/* Dimming goes on the content, never on the glass panel itself. */}
@@ -686,5 +719,63 @@ function ResultTile({ module, title, checked, onCheck, loading, value, sub, onRe
         </button>
       </div>
     </section>
+  );
+}
+
+const DONE_CARDS: Array<{ id: TaskId; title: string; module: Module; page: Section }> = [
+  { id: 'cleanup', title: 'Cleanup', module: 'clean', page: 'history' },
+  { id: 'disk', title: 'Deep disk cleanup', module: 'clean', page: 'cleaner' },
+  { id: 'recycle', title: 'Recycle Bin', module: 'history', page: 'history' },
+  { id: 'performance', title: 'Performance', module: 'perf', page: 'performance' },
+  { id: 'protection', title: 'Virus scan', module: 'protect', page: 'protection' },
+  { id: 'apps', title: 'App updates', module: 'apps', page: 'apps' },
+  { id: 'optimize', title: 'Optimize drives', module: 'perf', page: 'health' },
+  { id: 'repair', title: 'Windows repair', module: 'health', page: 'health' },
+];
+
+/** What Smart Care actually did, one card per finished task, with totals on top. */
+function DoneReport({
+  summary,
+  state,
+  full,
+  onReview,
+}: {
+  summary: { freed: number; files: number; tasks: number; updated: number; outcome: Partial<Record<TaskId, string>>; seconds: number };
+  state: Partial<Record<TaskId, TaskState>>;
+  full: boolean;
+  onReview: (s: Section) => void;
+}) {
+  const cards = DONE_CARDS.filter((c) => state[c.id] === 'done' || state[c.id] === 'error');
+  const mins = Math.max(1, Math.round(summary.seconds / 60));
+  return (
+    <div className="flex-1 flex flex-col gap-4">
+      <div className="grid grid-cols-3 gap-4">
+        {[
+          [bytes(summary.freed), 'space freed'],
+          [String(summary.tasks + (summary.files ? 1 : 0)), 'jobs done'],
+          [summary.seconds < 60 ? `${summary.seconds}s` : `${mins} min`, full ? 'for the full scan' : 'from start to finish'],
+        ].map(([v, l]) => (
+          <div key={l} className="panel !rounded-2xl px-5 py-4">
+            <div className="num font-display text-[30px] font-semibold leading-none">{v}</div>
+            <div className="text-[13px] text-ink-2 mt-1.5">{l}</div>
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        {cards.map((c) => {
+          const ok = state[c.id] === 'done';
+          return (
+            <button key={c.id} onClick={() => onReview(c.page)} className="panel !rounded-2xl px-4 py-3.5 flex items-center gap-3 text-left hover:bg-fg/[0.04] transition-colors">
+              <Emblem module={c.module} size={36} />
+              <div className="flex-1 min-w-0">
+                <div className="font-medium">{c.title}</div>
+                <div className={cx('text-[13px] truncate', ok ? 'text-ink-2' : 'text-warn')}>{ok ? (summary.outcome[c.id] ?? 'Done') : 'Needs a look'}</div>
+              </div>
+              {ok ? <Check className="size-5 text-ok shrink-0" /> : <ShieldAlert className="size-5 text-warn shrink-0" />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

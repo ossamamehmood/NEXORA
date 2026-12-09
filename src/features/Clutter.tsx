@@ -166,7 +166,7 @@ function Duplicates({ path }: { path: string }) {
                 <ul>
                   {g.file_paths.map((p, i) => (
                     <li key={p} className="flex items-center gap-3 px-4 py-2 border-t hairline first:border-t-0 text-[13px]">
-                      <input type="checkbox" className="size-4 accent-[rgb(var(--indigo))]" checked={picked.has(p)} onChange={() => flip(p)} aria-label={`Remove ${p}`} />
+                      <input type="checkbox" checked={picked.has(p)} onChange={() => flip(p)} aria-label={`Remove ${p}`} />
                       <span className="num truncate flex-1 text-ink-2" title={p} data-selectable>{shortPath(p, 96)}</span>
                       {i === 0 && !picked.has(p) && <span className="chip text-ok border-ok/30 bg-ok/10">keep</span>}
                       <button className="text-ink-3 hover:text-ink" onClick={() => api.reveal(p).catch(() => undefined)} aria-label="Show in Explorer">
@@ -224,7 +224,7 @@ function Installers() {
         <ul>
           {res.items.map((f) => (
             <li key={f.path} className="flex items-center gap-3 px-4 py-2.5 border-t hairline first:border-t-0">
-              <input type="checkbox" className="size-4" checked={picked.has(f.path)} onChange={() => flip(f.path)} aria-label={`Select ${f.name}`} />
+              <input type="checkbox" checked={picked.has(f.path)} onChange={() => flip(f.path)} aria-label={`Select ${f.name}`} />
               <div className="flex-1 min-w-0">
                 <div className="font-medium truncate">{f.name}</div>
                 <div className="text-2xs text-ink-3">{f.kind} · {f.age_days} days old</div>

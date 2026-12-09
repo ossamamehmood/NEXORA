@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isAppHidden } from './visibility';
 import { api } from '../services/api';
 import type { AppSettings, Section } from '../types';
 
@@ -114,7 +115,7 @@ export function usePoll<T>(fn: () => Promise<T>, ms: number, deps: unknown[] = [
     run();
     let last = Date.now();
     const id = window.setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
+      if (isAppHidden()) return;
       // In the background (or behind a game), refresh at most every 15 s.
       if (!document.hasFocus() && Date.now() - last < Math.max(ms, 15_000)) return;
       last = Date.now();

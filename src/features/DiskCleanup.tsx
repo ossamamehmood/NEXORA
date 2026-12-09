@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { HardDrive, TriangleAlert } from 'lucide-react';
 import { api } from '../services/api';
+import { notifyAway } from '../lib/notify';
+import { clearBusy, setBusy } from '../lib/busy';
 import { useApp } from '../lib/app-state';
 import { useElevated } from '../lib/admin';
 import { bytes, cx } from '../lib/format';
@@ -37,16 +39,19 @@ export function DiskCleanupPanel() {
     });
   const run = async () => {
     setRunning(true);
+    setBusy({ owner: 'cleaner', label: 'Deep disk cleanup is running.' });
     try {
       const r = await api.runDiskCleanup([...picked]);
       if (r.success) {
         setFreed(r.freed_bytes);
+        notifyAway('Deep disk cleanup finished', r.freed_bytes > 0 ? `${bytes(r.freed_bytes)} freed.` : 'Done. There was little left to remove.');
         toast(r.freed_bytes > 0 ? `Windows Disk Cleanup freed ${bytes(r.freed_bytes)}` : 'Windows Disk Cleanup finished. There was little left to remove.');
       } else toast(r.message, 'error');
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
       setRunning(false);
+      clearBusy('cleaner');
     }
   };
 
@@ -58,7 +63,7 @@ export function DiskCleanupPanel() {
         <div className="flex-1 min-w-0">
           <div className="font-display text-lg font-semibold">Deep disk cleanup</div>
           <p className="text-[13px] text-ink-2 mt-0.5 max-w-[78ch]">
-            The same items as Windows Disk Cleanup's "Clean up system files": update leftovers, Delivery Optimization files, crash dumps, old upgrade files and more. Windows itself does the removing, so it's exactly as safe as the built-in tool. Usually 5 to 30 minutes.
+            The same items as Windows Disk Cleanup's "Clean up system files": update leftovers, Delivery Optimization files, crash dumps, old upgrade files and more. Windows itself does the removing, quietly in the background with no extra windows, so it's exactly as safe as the built-in tool. Usually 5 to 30 minutes.
           </p>
         </div>
         <div className="text-right shrink-0">
@@ -73,7 +78,7 @@ export function DiskCleanupPanel() {
           {list.map((h) => (
             <li key={h.id} className="border-t hairline px-5 py-3 [&:nth-child(-n+2)]:border-t-0 odd:border-r">
               <label className="flex items-start gap-3 cursor-pointer">
-                <input type="checkbox" className="size-4 mt-0.5" checked={picked.has(h.id)} onChange={() => toggle(h.id)} disabled={running} />
+                <input type="checkbox" className="mt-0.5" checked={picked.has(h.id)} onChange={() => toggle(h.id)} disabled={running} />
                 <span className="flex-1 min-w-0">
                   <span className="flex items-center gap-2 text-[13px] font-medium">
                     {h.label}
@@ -97,7 +102,7 @@ export function DiskCleanupPanel() {
         ) : (
           <AdminButton />
         )}
-        <span className="text-xs text-ink-3">{elevated ? 'Windows shows its own small progress window while it works.' : 'Windows only lets Disk Cleanup remove system files with administrator rights.'}</span>
+        <span className="text-xs text-ink-3">{elevated ? 'Runs out of sight. You can keep using your PC.' : 'Windows only lets Disk Cleanup remove system files with administrator rights.'}</span>
       </div>
     </section>
   );

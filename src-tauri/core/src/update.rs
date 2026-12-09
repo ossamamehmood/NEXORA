@@ -29,6 +29,11 @@ pub struct UpdateInfo {
     pub installer_size: u64,
     pub sums_url: String,
     pub published_at: String,
+    /// True when this copy was installed with NEXORA's setup, so the update can
+    /// install quietly in the same folder and restart NEXORA. Portable copies and
+    /// MSI installs open the release page instead.
+    #[serde(default)]
+    pub in_place: bool,
 }
 
 #[derive(Deserialize)]
@@ -101,6 +106,7 @@ pub fn interpret(json: &str, current: &str) -> Result<Option<UpdateInfo>, String
         installer_size: setup.size,
         sums_url: sums.browser_download_url.clone(),
         published_at: r.published_at.unwrap_or_default(),
+        in_place: false,
     }))
 }
 
@@ -135,7 +141,17 @@ pub fn check(current: &str) -> Result<Option<UpdateInfo>, String> {
             _ => "Couldn't reach GitHub to check for updates. Check your connection.".to_string(),
         })?;
     let body = resp.into_string().map_err(|_| "GitHub's reply couldn't be read.".to_string())?;
-    interpret(&body, current)
+    interpret(&body, current).map(|o| {
+        o.map(|mut i| {
+            i.in_place = installed_with_setup();
+            i
+        })
+    })
+}
+
+/// NEXORA's setup leaves `uninstall.exe` next to `nexora.exe`; portable and MSI copies don't.
+pub fn installed_with_setup() -> bool {
+    std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("uninstall.exe").is_file())).unwrap_or(false)
 }
 
 /// Downloads the installer into `dir`, verifies its SHA-256 and returns its path.
@@ -192,7 +208,9 @@ pub fn launch_installer(path: &Path) -> Result<(), String> {
     if !name_ok || !path.is_file() {
         return Err("The installer file is missing.".into());
     }
-    std::process::Command::new(path).spawn().map(|_| ()).map_err(|e| format!("Couldn't start the installer: {}", e))
+    // /S: no windows or questions. /UPDATE: keep shortcuts and settings, reuse the
+    // install folder recorded by the previous setup. /R: start NEXORA again when done.
+    std::process::Command::new(path).args(["/S", "/UPDATE", "/R"]).spawn().map(|_| ()).map_err(|e| format!("Couldn't start the installer: {}", e))
 }
 
 #[cfg(test)]

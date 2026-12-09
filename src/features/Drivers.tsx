@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Cpu, RefreshCw, ShieldCheck } from 'lucide-react';
 import { api } from '../services/api';
+import { notifyAway } from '../lib/notify';
 import { useApp } from '../lib/app-state';
 import { useElevated } from '../lib/admin';
 import { bytes } from '../lib/format';
@@ -34,6 +35,7 @@ export function Drivers() {
     setInstalling(true);
     try {
       const r = await api.installDrivers([...picked]);
+      notifyAway('Drivers', r.message);
       toast(r.message, r.success ? undefined : 'error');
       if (r.success) await check();
     } catch (e) {
@@ -64,7 +66,6 @@ export function Drivers() {
               <li key={d.id} className="flex items-center gap-4 px-4 py-3 border-t hairline first:border-t-0">
                 <input
                   type="checkbox"
-                  className="size-4"
                   checked={picked.has(d.id)}
                   onChange={() => setPicked((p) => { const n = new Set(p); if (n.has(d.id)) n.delete(d.id); else n.add(d.id); return n; })}
                   aria-label={`Install ${d.title}`}

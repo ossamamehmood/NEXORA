@@ -77,14 +77,15 @@ pub fn safe_page(p: &str) -> Option<&'static str> {
 
 /// Arguments for the restarted copy: which page to open and which process to
 /// wait for, so the single-instance check never sees two copies at once.
-pub fn relaunch_args(page: &str, parent_pid: u32) -> String {
+pub fn relaunch_args(page: &str, parent_pid: u32, full_scan: bool) -> String {
     let page = safe_page(page).unwrap_or("care");
-    format!("--open={} --wait-pid={}", page, parent_pid)
+    let then = if full_scan { " --care --full" } else { "" };
+    format!("--open={} --wait-pid={}{}", page, parent_pid, then)
 }
 
 /// Starts this executable again with administrator rights. Windows asks the
 /// user first; `Err` means they said no (or UAC is blocked), and nothing changed.
-pub fn relaunch_as_admin(page: &str) -> Result<(), String> {
+pub fn relaunch_as_admin(page: &str, full_scan: bool) -> Result<(), String> {
     #[cfg(windows)]
     {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -94,7 +95,7 @@ pub fn relaunch_as_admin(page: &str) -> Result<(), String> {
         };
         let op = wide("runas");
         let file = wide(&exe.to_string_lossy());
-        let params = wide(&relaunch_args(page, std::process::id()));
+        let params = wide(&relaunch_args(page, std::process::id(), full_scan));
         const SW_SHOWNORMAL: i32 = 1;
         let r = unsafe {
             ffi::ShellExecuteW(std::ptr::null_mut(), op.as_ptr(), file.as_ptr(), params.as_ptr(), std::ptr::null(), SW_SHOWNORMAL)
@@ -107,7 +108,7 @@ pub fn relaunch_as_admin(page: &str) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        let _ = page;
+        let _ = (page, full_scan);
         Err("Only available on Windows.".into())
     }
 }
@@ -120,6 +121,8 @@ pub struct LaunchIntent {
     pub care: bool,
     /// Started by Windows at sign-in: stay in the tray.
     pub tray: bool,
+    /// With `care`: start a Full scan rather than a Smart scan.
+    pub full: bool,
 }
 
 pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> LaunchIntent {
@@ -133,6 +136,8 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> LaunchIntent {
             out.care = true;
         } else if a == "--tray" {
             out.tray = true;
+        } else if a == "--full" {
+            out.full = true;
         }
     }
     if out.care && out.page.is_none() {
@@ -174,7 +179,10 @@ mod tests {
 
     #[test]
     fn relaunch_args_never_carry_unknown_pages() {
-        assert_eq!(relaunch_args("game", 7), "--open=game --wait-pid=7");
-        assert_eq!(relaunch_args("x\" & calc", 7), "--open=care --wait-pid=7");
+        assert_eq!(relaunch_args("game", 7, false), "--open=game --wait-pid=7");
+        assert_eq!(relaunch_args("x\" & calc", 7, false), "--open=care --wait-pid=7");
+        assert_eq!(relaunch_args("care", 7, true), "--open=care --wait-pid=7 --care --full");
+        let i = parse_args(relaunch_args("care", 7, true).split(' ').map(String::from));
+        assert!(i.care && i.full);
     }
 }

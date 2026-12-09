@@ -15,6 +15,8 @@ Every place NEXORA deletes, moves or changes anything was reviewed again. Change
 - **Cached memory.** With administrator rights, "Free idle memory", memory care and Game Mode (Performance and Maximum) also clear Windows' standby (cached) memory, the same call Sysinternals RAMMap uses.
 
 ### Changed
+- **Full scan asks for administrator rights when you press Scan.** Windows shows its prompt, NEXORA restarts and starts the Full scan by itself, so deep disk cleanup, drive optimizing, repairs and cached memory all work. Say no and it scans anyway, without those.
+- **Everything is ticked by default** after a scan (cleanup, performance, virus scan, app updates and, with administrator rights, deep disk cleanup, drive optimizing and Windows repair). Emptying the Recycle Bin stays unticked because it can't be undone.
 - Memory care is on by default for new installs, every 30 minutes (recommended). The guide asks how often you'd like it.
 
 ## [2.6.0] - 2026-12-09

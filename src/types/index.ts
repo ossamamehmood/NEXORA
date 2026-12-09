@@ -267,6 +267,7 @@ export interface LaunchIntent {
   wait_pid: number | null;
   care: boolean;
   tray?: boolean;
+  full?: boolean;
 }
 
 export interface FrameStats {

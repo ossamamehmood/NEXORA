@@ -48,10 +48,10 @@ function Main() {
 
   // Opened by "Restart as administrator" (reopen the same page) or by weekly care.
   useEffect(() => {
-    const apply = (i: { page: Section | null; care: boolean } | null) => {
+    const apply = (i: { page: Section | null; care: boolean; full?: boolean } | null) => {
       if (!i) return;
       if (i.page) go(i.page);
-      if (i.care) requestCare();
+      if (i.care) requestCare(Boolean(i.full));
     };
     api.takeLaunchIntent().then(apply).catch(() => undefined);
     let off: (() => void) | undefined;

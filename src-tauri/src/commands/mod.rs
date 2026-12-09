@@ -642,11 +642,12 @@ pub fn take_launch_intent(launch: State<'_, Launch>) -> Option<LaunchIntent> {
 /// Opens a new copy of NEXORA with administrator rights (Windows asks first),
 /// then closes this one, which also restores anything Game Mode changed.
 #[tauri::command]
-pub async fn restart_as_admin(app: AppHandle, page: String) -> Result<(), String> {
+pub async fn restart_as_admin(app: AppHandle, page: String, then: Option<String>) -> Result<(), String> {
     if elevation::is_elevated() {
         return Err("NEXORA already has administrator rights.".into());
     }
-    blocking(move || elevation::relaunch_as_admin(&page)).await??;
+    let full_scan = then.as_deref() == Some("full-scan");
+    blocking(move || elevation::relaunch_as_admin(&page, full_scan)).await??;
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio_sleep_ms(250).await;

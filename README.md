@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.9.0" src="https://img.shields.io/badge/version-2.9.0-B04CFF?style=flat-square" />
+  <img alt="version 2.9.1" src="https://img.shields.io/badge/version-2.9.1-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -34,6 +34,8 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 ## What's new in 2.9
+
+- **2.9.1:** faster scans, a broken shortcuts finder, a notice when an app whose cache is being cleaned is open, and safer system folder lookups.
 
 - **Battery mode for laptops.** Unplug and Windows' own Energy Saver turns on by itself, then off again when you plug back in, even when NEXORA isn't running. On battery NEXORA goes quiet: no background cleanup or memory care, busy background apps are slowed sooner, long Full scan jobs wait for the charger, and you get a heads-up if you start a game.
 - **Battery health.** Charge, time left, health as a percentage of the battery's original capacity, charge cycles, and practical tips that make it last longer. On a desktop the page simply says there's no battery.

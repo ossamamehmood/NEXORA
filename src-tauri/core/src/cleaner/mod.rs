@@ -57,6 +57,9 @@ pub struct ScanCategoryResult {
     pub skipped_protected: usize,
     pub source: String,
     pub warning: Option<String>,
+    /// The app that owns this cache is open right now, so files it's using will be skipped.
+    #[serde(default)]
+    pub app_open: bool,
 }
 
 /// Sent after each rule during a scan.
@@ -114,6 +117,9 @@ pub struct CleanProgress {
     pub finished: bool,
 }
 
+/// One rule's scan result plus every file it claimed.
+type RuleScan = (ScanCategoryResult, Vec<(String, Fingerprint)>);
+
 #[derive(Debug, Clone)]
 struct Fingerprint {
     size: u64,
@@ -169,129 +175,70 @@ impl CleanerEngine {
         let mut total_files = 0usize;
         let mut total_bytes = 0u64;
 
-        for rule in rules {
-            let mut all: Vec<CandidateFile> = Vec::new();
-            let mut size_sum = 0u64;
-            let mut skipped_protected = 0usize;
-
-            // Built-in rules walk whole folders with extension/prefix filters;
-            // community rules have precise targets with their own patterns.
-            let specs: Vec<(PathBuf, usize, Option<Vec<String>>)> = if rule.targets.is_empty() {
-                rule.target_paths.iter().map(|p| (p.clone(), MAX_DEPTH, None)).collect()
-            } else {
-                rule.targets.iter().map(|t| (t.root.clone(), if t.recurse { MAX_DEPTH } else { 1 }, Some(t.patterns.clone()))).collect()
-            };
-
-            for (root, depth, patterns) in &specs {
-                let root_meta = match fs::symlink_metadata(root) {
-                    Ok(m) => m,
-                    Err(_) => continue,
-                };
-                // Never scan a root that is itself a link or junction.
-                if !root_meta.is_dir() || FileFlags::from_metadata(&root_meta).is_link_like() {
-                    continue;
-                }
-                if !SecurityValidator::validate_target_path(&root.join("probe.tmp")).is_safe() {
-                    continue;
-                }
-                let root_real = root.canonicalize().ok();
-
-                let walker = WalkDir::new(root)
-                    .max_depth(*depth)
-                    .follow_links(false)
-                    .into_iter()
-                    .filter_entry(|e| {
-                        // Do not descend into junctions, symlinked folders or cloud placeholders.
-                        e.depth() == 0
-                            || fs::symlink_metadata(e.path())
-                                .map(|m| {
-                                    let f = FileFlags::from_metadata(&m);
-                                    !(f.is_link_like() || f.cloud_placeholder)
-                                })
-                                .unwrap_or(false)
-                    });
-
-                for entry in walker.filter_map(|e| e.ok()) {
-                    if all.len() >= MAX_FILES_PER_RULE {
-                        break;
-                    }
-                    let p = entry.path();
-                    let meta = match fs::symlink_metadata(p) {
-                        Ok(m) => m,
-                        Err(_) => continue,
-                    };
-                    if !meta.is_file() {
-                        continue;
-                    }
-                    let key = p.to_string_lossy().to_string();
-                    if session_files.contains_key(&key) {
-                        continue; // already claimed by an earlier rule
-                    }
-                    let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                    let wanted = match patterns {
-                        Some(pats) => pats.iter().any(|pat| winapp2::glob(pat, &name)),
-                        None => rule.matches_file_name(&name),
-                    };
-                    if !wanted || rule.excludes.iter().any(|x| x.matches(p)) {
-                        continue;
-                    }
-                    if !FileFlags::from_metadata(&meta).cleanable()
-                        || is_excluded(p, exclusions)
-                        || !SecurityValidator::validate_target_path(p).is_safe()
-                    {
-                        skipped_protected += 1;
-                        continue;
-                    }
-                    if rule.min_age_hours > 0 {
-                        let young = meta
-                            .modified()
-                            .ok()
-                            .and_then(|m| now.duration_since(m).ok())
-                            .map(|age| age < Duration::from_secs(rule.min_age_hours * 3600))
-                            .unwrap_or(true);
-                        if young {
-                            continue;
+        // Rules are scanned side by side on a few threads (never more than 3, and
+        // never more than half the processor), each in Windows' background mode.
+        let workers = std::thread::available_parallelism().map(|n| (n.get() / 2).clamp(1, 3)).unwrap_or(1).min(rules.len().max(1));
+        let mut results: Vec<Option<RuleScan>> = (0..rules.len()).map(|_| None).collect();
+        {
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::scope(|scope| {
+                for _ in 0..workers {
+                    let tx = tx.clone();
+                    let next = &next;
+                    scope.spawn(move || {
+                        let _bg = crate::platform::process::BackgroundMode::enter();
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(rule) = rules.get(i) else { break };
+                            if tx.send((i, Self::scan_rule(rule, exclusions, now))).is_err() {
+                                break;
+                            }
                         }
+                    });
+                }
+                drop(tx);
+                let (mut files_seen, mut bytes_seen) = (0usize, 0u64);
+                for (n, (i, r)) in rx.into_iter().enumerate() {
+                    let done = n + 1;
+                    files_seen += r.0.file_count;
+                    bytes_seen += r.0.total_size;
+                    progress(&ScanProgress {
+                        rules_done: done,
+                        rules_total: rules.len(),
+                        files_found: files_seen,
+                        bytes_found: bytes_seen,
+                        current: r.0.name.clone(),
+                        elapsed_ms: start.elapsed().as_millis() as u64,
+                    });
+                    results[i] = Some(r);
+                }
+            });
+        }
+        // Which caches belong to apps that are open right now (one quick process list).
+        let running: std::collections::HashSet<String> = crate::monitoring::TelemetryEngine::process_facts().into_iter().map(|f| f.name.to_ascii_lowercase()).collect();
+        // Merge in rule order: a file two rules both match belongs to the first one.
+        for (mut cat, files) in results.into_iter().flatten() {
+            let mut dropped_bytes = 0u64;
+            let mut dropped = 0usize;
+            for (key, fp) in files {
+                match session_files.entry(key) {
+                    std::collections::hash_map::Entry::Occupied(e) => {
+                        dropped += 1;
+                        dropped_bytes += fp.size;
+                        cat.files.retain(|f| &f.path != e.key());
                     }
-                    let size = meta.len();
-                    size_sum += size;
-                    session_files.insert(
-                        key.clone(),
-                        Fingerprint { size, modified_ms: modified_ms(&meta), rule_id: rule.id.clone(), root: root.clone(), root_real: root_real.clone() },
-                    );
-                    all.push(CandidateFile { path: key, size, rule_id: rule.id.clone(), risk_level: rule.risk_level.clone() });
+                    std::collections::hash_map::Entry::Vacant(v) => {
+                        v.insert(fp);
+                    }
                 }
             }
-
-            let file_count = all.len();
-            all.sort_by_key(|f| std::cmp::Reverse(f.size));
-            all.truncate(MAX_FILES_LISTED_PER_RULE);
-            total_files += file_count;
-            total_bytes += size_sum;
-            categories.push(ScanCategoryResult {
-                rule_id: rule.id.clone(),
-                name: rule.name.clone(),
-                category: rule.category.clone(),
-                description: rule.description.clone(),
-                after_effect: rule.after_effect.clone(),
-                risk_level: rule.risk_level.clone(),
-                requires_admin: rule.requires_admin,
-                enabled_by_default: rule.enabled_by_default,
-                file_count,
-                total_size: size_sum,
-                files: all,
-                skipped_protected,
-                source: if rule.source.is_empty() { "builtin".into() } else { rule.source.clone() },
-                warning: rule.warning.clone(),
-            });
-            progress(&ScanProgress {
-                rules_done: categories.len(),
-                rules_total: rules.len(),
-                files_found: total_files,
-                bytes_found: total_bytes,
-                current: rule.name.clone(),
-                elapsed_ms: start.elapsed().as_millis() as u64,
-            });
+            cat.app_open = cat.file_count > 0 && rules::owner_processes(&cat.rule_id).iter().any(|p| running.contains(*p));
+            cat.file_count -= dropped;
+            cat.total_size -= dropped_bytes;
+            total_files += cat.file_count;
+            total_bytes += cat.total_size;
+            categories.push(cat);
         }
 
         let id = uuid::Uuid::new_v4().to_string();
@@ -307,6 +254,125 @@ impl CleanerEngine {
 
     /// Cleans files that belong to the given session. `rule_ids` selects whole
     /// categories; `file_paths` selects individual files. Unknown paths are refused.
+    /// Scans one rule. Each call is independent, so rules can be scanned side by side.
+    fn scan_rule(rule: &CleanerRule, exclusions: &[String], now: SystemTime) -> RuleScan {
+        let mut local: HashMap<String, Fingerprint> = HashMap::new();
+        let mut all: Vec<CandidateFile> = Vec::new();
+        let mut size_sum = 0u64;
+        let mut skipped_protected = 0usize;
+
+        // Built-in rules walk whole folders with extension/prefix filters;
+        // community rules have precise targets with their own patterns.
+        let specs: Vec<(PathBuf, usize, Option<Vec<String>>)> = if rule.targets.is_empty() {
+            rule.target_paths.iter().map(|p| (p.clone(), MAX_DEPTH, None)).collect()
+        } else {
+            rule.targets.iter().map(|t| (t.root.clone(), if t.recurse { MAX_DEPTH } else { 1 }, Some(t.patterns.clone()))).collect()
+        };
+
+        for (root, depth, patterns) in &specs {
+            let root_meta = match fs::symlink_metadata(root) {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            // Never scan a root that is itself a link or junction.
+            if !root_meta.is_dir() || FileFlags::from_metadata(&root_meta).is_link_like() {
+                continue;
+            }
+            if !SecurityValidator::validate_target_path(&root.join("probe.tmp")).is_safe() {
+                continue;
+            }
+            let root_real = root.canonicalize().ok();
+
+            let walker = WalkDir::new(root)
+                .max_depth(*depth)
+                .follow_links(false)
+                .into_iter()
+                .filter_entry(|e| {
+                    // Do not descend into junctions, symlinked folders or cloud placeholders.
+                    e.depth() == 0
+                        || fs::symlink_metadata(e.path())
+                            .map(|m| {
+                                let f = FileFlags::from_metadata(&m);
+                                !(f.is_link_like() || f.cloud_placeholder)
+                            })
+                            .unwrap_or(false)
+                });
+
+            for entry in walker.filter_map(|e| e.ok()) {
+                if all.len() >= MAX_FILES_PER_RULE {
+                    break;
+                }
+                let p = entry.path();
+                let meta = match fs::symlink_metadata(p) {
+                    Ok(m) => m,
+                    Err(_) => continue,
+                };
+                if !meta.is_file() {
+                    continue;
+                }
+                let key = p.to_string_lossy().to_string();
+                if local.contains_key(&key) {
+                    continue; // already claimed by an earlier rule
+                }
+                let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                let wanted = match patterns {
+                    Some(pats) => pats.iter().any(|pat| winapp2::glob(pat, &name)),
+                    None => rule.matches_file_name(&name),
+                };
+                if !wanted || rule.excludes.iter().any(|x| x.matches(p)) {
+                    continue;
+                }
+                if !FileFlags::from_metadata(&meta).cleanable()
+                    || is_excluded(p, exclusions)
+                    || !SecurityValidator::validate_target_path(p).is_safe()
+                {
+                    skipped_protected += 1;
+                    continue;
+                }
+                if rule.min_age_hours > 0 {
+                    let young = meta
+                        .modified()
+                        .ok()
+                        .and_then(|m| now.duration_since(m).ok())
+                        .map(|age| age < Duration::from_secs(rule.min_age_hours * 3600))
+                        .unwrap_or(true);
+                    if young {
+                        continue;
+                    }
+                }
+                let size = meta.len();
+                size_sum += size;
+                local.insert(
+                    key.clone(),
+                    Fingerprint { size, modified_ms: modified_ms(&meta), rule_id: rule.id.clone(), root: root.clone(), root_real: root_real.clone() },
+                );
+                all.push(CandidateFile { path: key, size, rule_id: rule.id.clone(), risk_level: rule.risk_level.clone() });
+            }
+        }
+
+        let file_count = all.len();
+        all.sort_by_key(|f| std::cmp::Reverse(f.size));
+        all.truncate(MAX_FILES_LISTED_PER_RULE);
+        let cat = ScanCategoryResult {
+            rule_id: rule.id.clone(),
+            name: rule.name.clone(),
+            category: rule.category.clone(),
+            description: rule.description.clone(),
+            after_effect: rule.after_effect.clone(),
+            risk_level: rule.risk_level.clone(),
+            requires_admin: rule.requires_admin,
+            enabled_by_default: rule.enabled_by_default,
+            file_count,
+            total_size: size_sum,
+            files: all,
+            skipped_protected,
+            source: if rule.source.is_empty() { "builtin".into() } else { rule.source.clone() },
+            warning: rule.warning.clone(),
+            app_open: false,
+        };
+        (cat, local.into_iter().collect())
+    }
+
     pub fn clean(session: &ScanSession, rule_ids: &[String], file_paths: &[String], quarantine_root: Option<&Path>) -> CleanResult {
         Self::clean_with_progress(session, rule_ids, file_paths, quarantine_root, &mut |_| {}, &AtomicBool::new(false))
     }

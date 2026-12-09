@@ -140,7 +140,7 @@ function scanResult(): ScanSummary {
     cat('user_temp', 'User Temporary Files', 'System', 'Leftovers that apps and installers write to your temp folder', 'Nothing. Apps create new temp files when they need them.', 4821, 2.31 * GB),
     cat('win_update_cache', 'Windows Update Download Cache', 'System', 'Update packages that were already installed', 'Nothing for installed updates.', 312, 1.62 * GB, { requires_admin: true }),
     cat('thumb_cache', 'Explorer Thumbnail Cache', 'System', 'Cached previews of images, videos and documents', 'Explorer rebuilds thumbnails the next time you open a folder.', 9, 418 * MB),
-    cat('chrome_cache', 'Google Chrome Cache', 'Browsers', 'Cached images, scripts and compiled code from websites (all profiles)', 'Websites load a little slower once. Logins, passwords, history and cookies are never touched.', 11482, 1.08 * GB),
+    cat('chrome_cache', 'Google Chrome Cache', 'Browsers', 'Cached images, scripts and compiled code from websites (all profiles)', 'Websites load a little slower once. Logins, passwords, history and cookies are never touched.', 11482, 1.08 * GB, { app_open: true }),
     cat('edge_cache', 'Microsoft Edge Cache', 'Browsers', 'Cached images, scripts and compiled code from websites (all profiles)', 'Websites load a little slower once. Logins and history are never touched.', 3911, 612 * MB),
     cat('discord_cache', 'Discord Cache', 'Applications', 'Cached media, compiled scripts and GPU data', 'Discord reloads images once. Messages and sign-in are untouched.', 2210, 734 * MB),
     cat('steam_cache', 'Steam Web Cache', 'Gaming', 'Store and community page cache from the Steam client', 'Steam store pages reload once. Games and saves are untouched.', 1402, 388 * MB),
@@ -242,7 +242,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.9.0');
+      return r('2.9.1');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -528,6 +528,16 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       const t0 = taskStarts[args.taskId as string];
       return r(t0 ? Math.min(0.99, (Date.now() - t0) / 9000) : null);
     }
+    case 'find_broken_shortcuts':
+      await wait(600);
+      return r({ checked: 63, items: [
+        { path: 'C:\\Users\\Alex\\Desktop\\Old Photo Editor.lnk', name: 'Old Photo Editor', target: 'C:\\Program Files\\PhotoEd\\photoed.exe', place: 'Desktop' },
+        { path: 'C:\\Users\\Alex\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Trial VPN\\Trial VPN.lnk', name: 'Trial VPN', target: 'C:\\Program Files (x86)\\TrialVPN\\vpn.exe', place: 'Start menu' },
+        { path: 'C:\\Users\\Alex\\Desktop\\Project notes.lnk', name: 'Project notes', target: 'D:\\Work\\2024\\notes.docx', place: 'Desktop' },
+      ] });
+    case 'recycle_shortcuts':
+      await wait(500);
+      return r({ recycled: (args.paths as string[]).length, freed_bytes: 0, refused: [] });
     case 'open_windows_settings':
       return r(undefined);
     case 'system_drive_free':

@@ -2,6 +2,16 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.9.1] - 2026-12-09
+
+### Added
+- **Broken shortcuts** (My Clutter): Desktop and Start menu shortcuts whose program or file is gone, usually left by an uninstall. Network, USB, Store app and Windows Installer shortcuts are never listed; each is checked again before it goes to the Recycle Bin. Smart scan mentions them next to old installers.
+- **Open-app notice**: when a browser or app whose cache is being cleaned is open, the results say so and suggest closing it for a full clean.
+
+### Changed
+- **Faster scans**: cleaning rules are scanned side by side on up to three threads (never more than half the processor), each in Windows' background mode.
+- **Safer folder lookups** (follow-up to the security audit): Program Files and ProgramData come from Windows itself; your temp folder is only cleaned if it really is inside your profile; Steam's folder from the registry must look like a Steam install and pass the hard floor; Defender's scanner is found through Windows' known folders.
+
 ## [2.9.0] - 2026-12-09
 
 ### Added

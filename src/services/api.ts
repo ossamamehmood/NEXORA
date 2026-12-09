@@ -27,7 +27,7 @@ import type {
   ScanLog,
   ScanSummary,
   StartupEntry,
-  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section, CleanupHandler, DiskCleanupResult, DriverUpdate, DriverInstallResult, TweakStatus, ThrottleStatus, TrendSnapshot, BatteryStatus, BatteryHealth,
+  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section, CleanupHandler, DiskCleanupResult, DriverUpdate, DriverInstallResult, TweakStatus, ThrottleStatus, TrendSnapshot, BatteryStatus, BatteryHealth, ShortcutScan,
 } from '../types';
 import { mockInvoke } from './mock';
 
@@ -98,6 +98,8 @@ export const api = {
   openSecurity: () => call<void>('open_windows_security'),
   clutter: () => call<ClutterScan>('find_clutter'),
   recycleClutter: (paths: string[]) => call<RecycleResult>('recycle_clutter', { paths }),
+  brokenShortcuts: () => call<ShortcutScan>('find_broken_shortcuts'),
+  recycleShortcuts: (paths: string[]) => call<RecycleResult>('recycle_shortcuts', { paths }),
   restore: (recordId: string) => call<string>('restore_quarantine_record', { recordId }),
   deleteQuarantined: (recordId: string) => call<void>('delete_quarantine_record', { recordId }),
 

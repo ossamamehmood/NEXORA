@@ -47,7 +47,7 @@ fn c_str(b: &[u8], i: usize) -> Option<String> {
 }
 fn c_wstr(b: &[u8], i: usize) -> Option<String> {
     let rest = b.get(i..)?;
-    let words: Vec<u16> = rest.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&w| w != 0).collect();
+    let words: Vec<u16> = (0..rest.len() / 2).map(|k| u16::from_le_bytes([rest[2 * k], rest[2 * k + 1]])).take_while(|&w| w != 0).collect();
     Some(String::from_utf16_lossy(&words))
 }
 

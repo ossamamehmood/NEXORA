@@ -6,7 +6,7 @@ import { useApp } from '../lib/app-state';
 import { useElevated } from '../lib/admin';
 import { bytes } from '../lib/format';
 import { AdminButton } from '../components/AdminNotice';
-import { Empty, Spinner } from '../components/ui';
+import { Empty, SelectBar, Spinner } from '../components/ui';
 import type { DriverUpdate } from '../types';
 
 /** Driver updates offered by Windows Update, installed only when you pick them. */
@@ -61,6 +61,7 @@ export function Drivers() {
         <Empty icon={<ShieldCheck className="size-5" />} title="Your drivers are up to date" body="Windows Update has no newer drivers for this PC right now." />
       ) : (
         <>
+          <SelectBar className="px-4 py-2 border-t hairline" total={list.length} picked={picked.size} disabled={installing} onAll={() => setPicked(new Set(list.map((d) => d.id)))} onNone={() => setPicked(new Set())} />
           <ul>
             {list.map((d) => (
               <li key={d.id} className="flex items-center gap-4 px-4 py-3 border-t hairline first:border-t-0">

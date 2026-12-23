@@ -133,9 +133,14 @@ pub fn verify_presentmon(path: &Path) -> Result<(), String> {
 }
 
 /// Records `seconds` of frames from process `pid` after `delay` seconds, into `out`.
-pub fn capture(presentmon: &Path, pid: u32, delay: u32, seconds: u32, out: &Path) -> Result<(), String> {
+pub fn capture(presentmon: &Path, pid: u32, delay: u32, seconds: u32, out: &Path, elevated: bool) -> Result<(), String> {
     verify_presentmon(presentmon)?;
     let _ = std::fs::remove_file(out);
+    // PresentMon's own messages go to a small log file next to the CSV, so a failure
+    // can be explained with what it really said (and can never block on a full pipe).
+    let log_path = out.with_extension("log");
+    let log_file = std::fs::File::create(&log_path).ok();
+    let session = format!("NEXORA_FPS_{}", std::process::id());
     #[allow(unused_mut)]
     let mut cmd = std::process::Command::new(presentmon);
     cmd.args([
@@ -150,12 +155,18 @@ pub fn capture(presentmon: &Path, pid: u32, delay: u32, seconds: u32, out: &Path
         "--terminate_after_timed",
         "--terminate_on_proc_exit",
         "--session_name",
-        "NEXORA_FPS",
-        "--stop_existing_session",
+        &session,
         "--v1_metrics",
         "--no_console_stats",
     ]);
-    cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::piped());
+    match log_file.and_then(|f| f.try_clone().ok().map(|c| (f, c))) {
+        Some((a, b)) => {
+            cmd.stdout(std::process::Stdio::from(a)).stderr(std::process::Stdio::from(b));
+        }
+        None => {
+            cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        }
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -167,32 +178,48 @@ pub fn capture(presentmon: &Path, pid: u32, delay: u32, seconds: u32, out: &Path
     }
     let mut child = cmd.spawn().map_err(|e| format!("Couldn't start the FPS meter: {}", e))?;
     let deadline = std::time::Instant::now() + Duration::from_secs((delay + seconds + 25) as u64);
-    loop {
+    let result = loop {
         match child.try_wait() {
             Ok(Some(status)) => {
                 if out.exists() {
-                    return Ok(());
+                    break Ok(());
                 }
-                let mut err = String::new();
-                if let Some(mut e) = child.stderr.take() {
-                    use std::io::Read;
-                    let _ = e.read_to_string(&mut err);
-                }
-                let first = err.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
-                if first.to_ascii_lowercase().contains("access") || first.to_ascii_lowercase().contains("admin") {
-                    return Err("Windows only lets the FPS meter run with administrator rights. Restart NEXORA as administrator and try again.".into());
-                }
-                return Err(if first.is_empty() { format!("The FPS meter stopped without recording ({}).", status) } else { format!("The FPS meter stopped: {}", first) });
+                let said = std::fs::read_to_string(&log_path).unwrap_or_default();
+                break Err(explain_failure(&said, &status.to_string(), elevated));
             }
             Ok(None) => {
                 if std::time::Instant::now() > deadline {
                     let _ = child.kill();
-                    return Err("The FPS meter took too long, so it was stopped.".into());
+                    let _ = child.wait();
+                    break Err("The FPS meter took too long, so it was stopped.".into());
                 }
                 std::thread::sleep(Duration::from_millis(250));
             }
-            Err(e) => return Err(e.to_string()),
+            Err(e) => break Err(e.to_string()),
         }
+    };
+    let _ = std::fs::remove_file(&log_path);
+    result
+}
+
+/// Turns PresentMon's own output into a message that says what really went wrong.
+/// "Administrator" is only blamed when NEXORA does not have those rights.
+pub fn explain_failure(said: &str, status: &str, elevated: bool) -> String {
+    let first = said.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    let lower = said.to_ascii_lowercase();
+    if !elevated && (lower.contains("access") || lower.contains("admin") || lower.contains("privilege")) {
+        return "Windows only lets the FPS meter run with administrator rights. Restart NEXORA as administrator and try again.".into();
+    }
+    if lower.contains("access") && elevated {
+        return format!(
+            "Windows refused the FPS meter even though NEXORA has administrator rights. Close other FPS tools (MSI Afterburner, RTSS, Xbox Game Bar capture, other PresentMon windows), start the game again and retry. Details: {}",
+            first.chars().take(160).collect::<String>()
+        );
+    }
+    if first.is_empty() {
+        format!("The FPS meter stopped without recording ({}). Keep the game in front and try again.", status)
+    } else {
+        format!("The FPS meter stopped: {}", first.chars().take(200).collect::<String>())
     }
 }
 
@@ -283,6 +310,16 @@ mod tests {
         }
         let st = stats_from_csv(&s, Some(9)).unwrap();
         assert!((st.avg_fps - 125.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn admin_is_only_blamed_when_not_elevated() {
+        let said = "error: failed to start trace session: Access is denied.";
+        assert!(explain_failure(said, "1", false).contains("administrator rights"));
+        let e = explain_failure(said, "1", true);
+        assert!(!e.contains("Restart NEXORA as administrator"), "{}", e);
+        assert!(e.contains("Access is denied"));
+        assert!(explain_failure("", "exit code: 1", true).contains("stopped without recording"));
     }
 
     #[test]

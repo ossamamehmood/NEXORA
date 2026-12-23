@@ -202,3 +202,15 @@ export function Stat({ label, value, sub }: { label: string; value: ReactNode; s
     </div>
   );
 }
+
+/** "Select all / Select none" for any long list of tick boxes. */
+export function SelectBar({ total, picked, onAll, onNone, disabled, className }: { total: number; picked: number; onAll: () => void; onNone: () => void; disabled?: boolean; className?: string }) {
+  if (total < 2) return null;
+  return (
+    <div className={cx('flex items-center gap-2', className)}>
+      <button type="button" className="btn-ghost btn-sm" onClick={onAll} disabled={disabled || picked === total}>Select all</button>
+      <button type="button" className="btn-ghost btn-sm" onClick={onNone} disabled={disabled || picked === 0}>Select none</button>
+      <span className="num text-xs text-ink-3">{picked} of {total} selected</span>
+    </div>
+  );
+}

@@ -5,6 +5,7 @@ import { bytes, count, cx } from '../lib/format';
 import type { InstalledApp, LeftoverResult, LeftoverScan } from '../types';
 import { AdminButton } from '../components/AdminNotice';
 import { useElevated } from '../lib/admin';
+import { SelectBar } from '../components/ui';
 
 type Step = 'confirm' | 'waiting' | 'scanning' | 'review' | 'removing' | 'done' | 'error';
 
@@ -153,7 +154,8 @@ export function DeepUninstall({ app, onClose }: { app: InstalledApp; onClose: (c
             <p className="text-[13px] text-ink-2 mt-2">
               {app.name} is uninstalled. It left {count(scan.items.length, 'item')} behind{scan.total_bytes ? `, ${bytes(scan.total_bytes)}` : ''}.
             </p>
-            <ul className="mt-4 overflow-y-auto min-h-0 flex-1 rounded-2xl border border-fg/10 divide-y divide-fg/10">
+            <SelectBar className="mt-4" total={scan.items.length} picked={picked.size} onAll={() => setPicked(new Set(scan.items.map((i) => i.id)))} onNone={() => setPicked(new Set())} />
+            <ul className="mt-3 overflow-y-auto min-h-0 flex-1 rounded-2xl border border-fg/10 divide-y divide-fg/10">
               {scan.items.map((i) => (
                 <li key={i.id}>
                   <label className="flex items-start gap-3 px-4 py-3 cursor-pointer">

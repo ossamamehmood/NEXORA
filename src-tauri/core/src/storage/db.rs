@@ -153,6 +153,14 @@ pub struct QuarantineRecord {
     pub timestamp: String,
 }
 
+/// What a bulk delete of restorable copies did.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PurgeSummary {
+    pub removed: usize,
+    pub bytes: u64,
+    pub failed: usize,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SanitizedDiagnosticBundle {
     pub os_name: String,
@@ -341,6 +349,60 @@ impl AppDatabase {
         Ok(())
     }
 
+    /// Permanently deletes the chosen restorable copies (`None` means every one) and
+    /// frees their disk space. History totals are untouched. Files that can't be
+    /// removed right now stay listed so nothing is orphaned.
+    pub fn delete_quarantine_records(&self, ids: Option<&[String]>) -> PurgeSummary {
+        let mut s = self.lock();
+        let root = self.quarantine_root.canonicalize().ok();
+        let mut sum = PurgeSummary::default();
+        let want: Option<std::collections::HashSet<&str>> = ids.map(|v| v.iter().map(String::as_str).collect());
+        s.quarantine_records.retain(|r| {
+            if let Some(w) = &want {
+                if !w.contains(r.id.as_str()) {
+                    return true;
+                }
+            }
+            let p = Path::new(&r.quarantined_path);
+            if p.exists() {
+                let inside = match (p.canonicalize(), &root) {
+                    (Ok(a), Some(b)) => a.starts_with(b),
+                    _ => false,
+                };
+                if !inside || fs::remove_file(p).is_err() {
+                    sum.failed += 1;
+                    return true;
+                }
+            }
+            sum.removed += 1;
+            sum.bytes += r.file_size;
+            false
+        });
+        self.sweep_batch_folders(want.is_none() && sum.failed == 0 && s.quarantine_records.is_empty());
+        if sum.removed > 0 {
+            self.persist(&s);
+        }
+        sum
+    }
+
+    /// Removes batch folders that hold nothing but a manifest. With `everything`, also
+    /// removes leftovers no record points at (for example after a crash), so a full
+    /// "delete all" really returns the disk space. Links are never followed.
+    fn sweep_batch_folders(&self, everything: bool) {
+        let Ok(rd) = fs::read_dir(&self.quarantine_root) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            let Ok(meta) = fs::symlink_metadata(&p) else { continue };
+            if !meta.is_dir() || meta.file_type().is_symlink() {
+                continue;
+            }
+            let only_manifest = fs::read_dir(&p).map(|it| it.flatten().all(|f| f.file_name() == "manifest.json")).unwrap_or(false);
+            if only_manifest || everything {
+                let _ = fs::remove_dir_all(&p);
+            }
+        }
+    }
+
     /// Deletes quarantined files older than the retention setting and empty batch folders.
     pub fn purge_expired_quarantine(&self) -> usize {
         let mut s = self.lock();
@@ -521,5 +583,48 @@ mod tests {
         assert_eq!(db.get_settings().theme, "daylight", "the 1.x/2.0 light theme maps to Daylight");
         assert!(!db.get_settings().onboarded);
         assert_eq!(db.get_exclusions().len(), 1);
+    }
+
+    #[test]
+    fn delete_selected_and_all_free_the_disk_and_keep_other_records() {
+        let (d, db) = store();
+        let now = chrono::Local::now().to_rfc3339();
+        let (_, a) = quarantine(&db, d.path(), "a", &now);
+        let (_, b) = quarantine(&db, d.path(), "b", &now);
+        let (_, c) = quarantine(&db, d.path(), "c", &now);
+        let sum = db.delete_quarantine_records(Some(&["a".to_string(), "nope".to_string()]));
+        assert_eq!(sum, PurgeSummary { removed: 1, bytes: 4, failed: 0 });
+        assert!(!Path::new(&a.quarantined_path).exists());
+        assert!(Path::new(&b.quarantined_path).exists() && Path::new(&c.quarantined_path).exists());
+        assert_eq!(db.get_quarantine_records().len(), 2);
+
+        // A stray batch folder no record points at is swept by "delete all".
+        let stray = db.quarantine_root().join("batch-old");
+        fs::create_dir_all(&stray).unwrap();
+        fs::write(stray.join("left.bin"), b"x").unwrap();
+        let sum = db.delete_quarantine_records(None);
+        assert_eq!(sum.removed, 2);
+        assert_eq!(sum.failed, 0);
+        assert!(db.get_quarantine_records().is_empty());
+        assert!(!Path::new(&b.quarantined_path).exists() && !stray.exists());
+        assert!(db.quarantine_root().exists(), "the quarantine folder itself stays");
+    }
+
+    #[test]
+    fn delete_all_refuses_records_pointing_outside_quarantine() {
+        let (d, db) = store();
+        let outside = d.path().join("precious.txt");
+        fs::write(&outside, b"keep me").unwrap();
+        db.add_quarantine_record(QuarantineRecord {
+            id: "x".into(),
+            original_path: "C:\\a".into(),
+            quarantined_path: outside.to_string_lossy().into(),
+            file_size: 7,
+            timestamp: chrono::Local::now().to_rfc3339(),
+        });
+        let sum = db.delete_quarantine_records(None);
+        assert_eq!(sum.failed, 1);
+        assert_eq!(fs::read(&outside).unwrap(), b"keep me");
+        assert_eq!(db.get_quarantine_records().len(), 1);
     }
 }

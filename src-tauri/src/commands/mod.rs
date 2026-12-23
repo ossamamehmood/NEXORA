@@ -10,7 +10,7 @@ use nexora_core::gaming::{BackgroundAppCandidate, DetectedGame, GameProfile, Gam
 use nexora_core::monitoring::{ProcessItem, ProcessMonitor, RealtimeMetrics};
 use nexora_core::storage::{
     AppDatabase, AppSettings, BetaFeedbackRecord, ClutterScan, ClutterService, CleanLog, DiskAnalysisResult, DuplicateFinder, DuplicateScanResult, DuplicateService, RecycleResult,
-    QuarantineRecord, SanitizedDiagnosticBundle, ScanLog, StorageAnalyzer,
+    PurgeSummary, QuarantineRecord, SanitizedDiagnosticBundle, ScanLog, StorageAnalyzer,
 };
 use nexora_core::system::{
     known_folders, protection, updates, AppUpdate, ProtectionStatus, ApplicationManager, KnownFolder, DiagnosticCheckResult, DiagnosticsEngine, InstalledApp, MaintenanceExecutionResult,
@@ -362,6 +362,14 @@ pub fn get_quarantine_records(db: State<'_, Db>) -> Vec<QuarantineRecord> {
 pub async fn restore_quarantine_record(record_id: String, db: State<'_, Db>) -> Result<String, String> {
     let db = db.inner().clone();
     blocking(move || db.restore_quarantine_record(&record_id)).await?
+}
+
+/// Frees the disk space of restorable copies. `ids` None deletes every one.
+/// Clean-up totals in History stay; only the restorable files go.
+#[tauri::command]
+pub async fn delete_quarantine_records(ids: Option<Vec<String>>, db: State<'_, Db>) -> Result<PurgeSummary, String> {
+    let db = db.inner().clone();
+    blocking(move || db.delete_quarantine_records(ids.as_deref())).await
 }
 
 #[tauri::command]
@@ -810,12 +818,13 @@ pub async fn measure_fps(app: AppHandle, delay: u32, seconds: u32, engine: State
         return Err("A measurement is already running.".into());
     }
     let engine = engine.inner().clone();
+    let elevated = elevation::is_elevated();
     let pm = app.path().resource_dir().map_err(|e| e.to_string())?.join("tools").join("PresentMon.exe");
     let result = blocking(move || -> Result<Measurement, String> {
         let game = engine.detect_active_game().ok_or("Start your game first. NEXORA measures the game that's running.")?;
         let state = engine.get_state();
         let out = std::env::temp_dir().join(format!("nexora-fps-{}.csv", uuid::Uuid::new_v4()));
-        let captured = fps::capture(&pm, game.pid, delay, seconds, &out);
+        let captured = fps::capture(&pm, game.pid, delay, seconds, &out, elevated);
         let csv = std::fs::read_to_string(&out).unwrap_or_default();
         let _ = std::fs::remove_file(&out);
         captured?;

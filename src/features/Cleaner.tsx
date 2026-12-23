@@ -5,7 +5,7 @@ import { api, onCleanProgress, onScanProgress } from '../services/api';
 import { etaLeft, remainingFromFraction, remainingFromRate, useClock } from '../lib/eta';
 import { useApp } from '../lib/app-state';
 import { bytes, count, cx, shortPath } from '../lib/format';
-import { Chip, Empty, Meter, PageHeader, Spinner, Toggle } from '../components/ui';
+import { Chip, Empty, Meter, PageHeader, SelectBar, Spinner, Toggle } from '../components/ui';
 import { Orb } from '../components/Orb';
 import { clearBusy, setBusy } from '../lib/busy';
 import { notifyAway } from '../lib/notify';
@@ -188,6 +188,14 @@ export function CleanerView() {
               <div className="panel">
                 <Empty icon={<CheckCircle2 className="size-5" />} title="Nothing to clean" body="Your caches and temp folders are already tidy." />
               </div>
+            )}
+            {scan.categories.filter((c) => c.file_count > 0).length > 1 && (
+              <SelectBar
+                total={scan.categories.filter((c) => c.file_count > 0).length}
+                picked={scan.categories.filter((c) => c.file_count > 0 && selected.has(c.rule_id)).length}
+                onAll={() => setSelected(new Set(scan.categories.filter((c) => c.file_count > 0).map((c) => c.rule_id)))}
+                onNone={() => setSelected(new Set())}
+              />
             )}
             {groups.map(([group, cats]) => {
               const nonEmpty = cats.filter((c) => c.file_count > 0);

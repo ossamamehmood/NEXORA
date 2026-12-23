@@ -162,6 +162,7 @@ pub fn run() {
             commands::get_quarantine_records,
             commands::restore_quarantine_record,
             commands::delete_quarantine_record,
+            commands::delete_quarantine_records,
             commands::analyze_directory,
             commands::find_duplicates,
             commands::recycle_duplicates,

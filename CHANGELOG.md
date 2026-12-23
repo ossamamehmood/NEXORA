@@ -2,6 +2,16 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.9.2] - 2026-12-24
+
+### Added
+- **Delete all in History.** Restorable copies kept after a clean-up can now be deleted for good: tick files and press Delete selected, or press Delete all. The disk space comes back right away (including leftover batch folders in NEXORA's Quarantine folder). Your totals and clean-up list stay; only the restorable files go.
+- **Select all / Select none** on every long list with tick boxes: the Cleaner categories, History, Deep Uninstall leftovers, Deep disk cleanup items and driver updates.
+
+### Fixed
+- **Game Mode turning on for WhatsApp.** Automatic detection now ignores any maximized or title-barred window (a real fullscreen game has none) and recognises chat and office apps by name, including every WhatsApp build.
+- **FPS meter said "run as administrator" while already running as administrator.** The message now only appears when NEXORA really lacks the rights. Otherwise it shows what PresentMon itself reported. Each measurement also uses its own trace session name, so a leftover session from an earlier run can no longer block it.
+
 ## [2.9.1] - 2026-12-09
 
 ### Added

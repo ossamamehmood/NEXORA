@@ -9,6 +9,7 @@ import type {
   DiagnosticCheckResult,
   DiskAnalysisResult,
   DuplicateScanResult,
+  PurgeSummary,
   GameProfile,
   GamingModeState,
   InstalledApp,
@@ -102,6 +103,8 @@ export const api = {
   recycleShortcuts: (paths: string[]) => call<RecycleResult>('recycle_shortcuts', { paths }),
   restore: (recordId: string) => call<string>('restore_quarantine_record', { recordId }),
   deleteQuarantined: (recordId: string) => call<void>('delete_quarantine_record', { recordId }),
+  /** Frees the disk space of restorable copies. No ids means every one. History totals stay. */
+  deleteQuarantinedMany: (ids: string[] | null) => call<PurgeSummary>('delete_quarantine_records', { ids }),
 
   // Storage
   analyze: (targetPath: string) => call<DiskAnalysisResult>('analyze_directory', { targetPath }),

@@ -7,7 +7,7 @@ import { useApp } from '../lib/app-state';
 import { useElevated } from '../lib/admin';
 import { bytes, cx } from '../lib/format';
 import { AdminButton } from '../components/AdminNotice';
-import { Spinner } from '../components/ui';
+import { SelectBar, Spinner } from '../components/ui';
 import type { CleanupHandler } from '../types';
 
 /** Windows' own Disk Cleanup ("Clean up system files"), run for the items you pick. */
@@ -74,6 +74,8 @@ export function DiskCleanupPanel() {
       {!list ? (
         <div className="p-5 text-[13px] text-ink-2 flex items-center gap-2"><Spinner className="size-3.5" /> Measuring…</div>
       ) : (
+        <>
+        <SelectBar className="px-5 py-2 border-t hairline" total={list.length} picked={picked.size} disabled={running} onAll={() => setPicked(new Set(list.map((h) => h.id)))} onNone={() => setPicked(new Set())} />
         <ul className="grid grid-cols-2">
           {list.map((h) => (
             <li key={h.id} className="border-t hairline px-5 py-3 [&:nth-child(-n+2)]:border-t-0 odd:border-r">
@@ -93,6 +95,7 @@ export function DiskCleanupPanel() {
             </li>
           ))}
         </ul>
+        </>
       )}
       <div className="flex items-center gap-3 px-5 py-3 border-t hairline">
         {elevated ? (

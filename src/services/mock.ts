@@ -242,7 +242,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.9.1');
+      return r('2.9.2');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -360,6 +360,12 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_quarantine_records':
       return r(quarantine);
     case 'restore_quarantine_record':
+    case 'delete_quarantine_records': {
+      const ids = args.ids as string[] | null;
+      const gone = quarantine.filter((q) => !ids || ids.includes(q.id));
+      quarantine = quarantine.filter((q) => ids && !ids.includes(q.id));
+      return r({ removed: gone.length, bytes: gone.reduce((a, q) => a + q.file_size, 0), failed: 0 });
+    }
     case 'delete_quarantine_record': {
       const rec = quarantine.find((q) => q.id === args.recordId);
       quarantine = quarantine.filter((q) => q.id !== args.recordId);

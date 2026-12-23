@@ -13,11 +13,19 @@ pub const NOT_GAMES: &[&str] = &[
     "steamwebhelper.exe", "epicgameslauncher.exe", "nexora.exe", "msedgewebview2.exe", "searchhost.exe", "shellexperiencehost.exe",
     "startmenuexperiencehost.exe", "lockapp.exe", "screenclippinghost.exe", "snippingtool.exe", "mstsc.exe", "vmconnect.exe",
     "vmware.exe", "virtualboxvm.exe", "blender.exe", "unity.exe", "unrealeditor.exe", "photoshop.exe", "afterfx.exe", "premiere pro.exe",
-    "resolve.exe", "davinci resolve.exe", "kodi.exe", "plex.exe", "plexamp.exe",
+    "signal.exe", "resolve.exe", "davinci resolve.exe", "kodi.exe", "plex.exe", "plexamp.exe",
+];
+
+/// Chat, notes and office apps are matched by name fragment, so every build and
+/// helper of them is covered (WhatsApp ships as WhatsApp.exe, WhatsApp.Root.exe and more).
+const NOT_GAME_FRAGMENTS: &[&str] = &[
+    "whatsapp", "telegram", "messenger", "skype", "viber", "wechat", "weixin", "notion", "figma", "outlook", "onenote",
+    "thunderbird", "webview", "electron", "cefsharp", "slack", "teams", "zoom", "discord", "dropbox", "onedrive",
 ];
 
 pub fn is_not_game(name: &str) -> bool {
-    NOT_GAMES.iter().any(|n| n.eq_ignore_ascii_case(name))
+    let lower = name.to_ascii_lowercase();
+    NOT_GAMES.iter().any(|n| n.eq_ignore_ascii_case(name)) || NOT_GAME_FRAGMENTS.iter().any(|f| lower.contains(f))
 }
 
 /// 3D graphics libraries a game loads.
@@ -79,6 +87,8 @@ mod win {
         fn GetMonitorInfoW(monitor: *mut c_void, info: *mut MonitorInfo) -> i32;
         fn GetShellWindow() -> *mut c_void;
         fn GetDesktopWindow() -> *mut c_void;
+        fn GetWindowLongW(hwnd: *mut c_void, index: i32) -> i32;
+        fn IsZoomed(hwnd: *mut c_void) -> i32;
     }
     #[link(name = "kernel32")]
     extern "system" {
@@ -101,6 +111,14 @@ mod win {
     pub unsafe fn fullscreen_3d_pid() -> Option<u32> {
         let hwnd = GetForegroundWindow();
         if hwnd.is_null() || hwnd == GetShellWindow() || hwnd == GetDesktopWindow() {
+            return None;
+        }
+        // A game in fullscreen has no title bar. An everyday app that is merely
+        // maximized (WhatsApp, a browser, an editor) keeps its caption and is
+        // "zoomed", so it is never mistaken for a game.
+        const GWL_STYLE: i32 = -16;
+        const WS_CAPTION: u32 = 0x00C0_0000;
+        if (GetWindowLongW(hwnd, GWL_STYLE) as u32) & WS_CAPTION == WS_CAPTION || IsZoomed(hwnd) != 0 {
             return None;
         }
         let mut r = Rect::default();
@@ -202,5 +220,9 @@ mod tests {
         assert!(is_not_game("Chrome.exe"));
         assert!(is_not_game("vlc.exe"));
         assert!(!is_not_game("eldenring.exe"));
+        for n in ["WhatsApp.exe", "WhatsApp.Root.exe", "WhatsAppDesktop.exe", "Telegram.exe", "ms-teams.exe", "Signal.exe"] {
+            assert!(is_not_game(n), "{}", n);
+        }
+        assert!(!is_not_game("Hollow_Knight.exe") && !is_not_game("Signalis.exe"));
     }
 }

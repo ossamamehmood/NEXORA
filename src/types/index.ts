@@ -107,6 +107,12 @@ export interface CleanResult {
   cancelled: boolean;
 }
 
+export interface PurgeSummary {
+  removed: number;
+  bytes: number;
+  failed: number;
+}
+
 export interface QuarantineRecord {
   id: string;
   original_path: string;

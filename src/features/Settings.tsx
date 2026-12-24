@@ -176,6 +176,7 @@ export function SettingsView() {
           <Row title="Desktop widget" body="When you close NEXORA to the tray, a small widget appears in the top right corner of your desktop, behind your other windows, with live CPU, memory and disk, Free RAM, a quick scan and clean, Game Mode, Recycle Bin and power plan. It goes away by itself when Game Mode starts and returns afterwards. Close it with the X, or lock it where you like.">
             <div className="flex items-center gap-3">
               <button className="btn-ghost btn-sm" onClick={() => api.widgetShow()}>Show now</button>
+              <Toggle checked={settings.widget_animated} onChange={(v) => updateSettings({ widget_animated: v })} label="Animate the widget assistant" />
               <Toggle checked={settings.widget_on_close} onChange={(v) => updateSettings({ widget_on_close: v })} label="Show the desktop widget when NEXORA is closed" />
             </div>
           </Row>

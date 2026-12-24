@@ -2,6 +2,16 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.14.0] - 2026-12-25
+
+### Fixed
+- **Nex didn't move on some PCs.** NEXORA froze all animation when Windows had animation effects turned off, which also froze the widget. The widget now has its own switch (Settings, "Animate the widget assistant", on by default), and Nex's hops use the Web Animations API, so they work whatever Windows is set to. Turn the switch off on a very slow PC and he stays still.
+
+### Changed
+- **Smaller widget:** 232 by 340 (was 264 by 388), with smaller rings, buttons and chips.
+- **A cuter Nex:** bigger head and eyes, cat-ear hood, glowing antenna that sways, chubby legs and shoes with glowing soles.
+- **Nex hops** along an arc to the button you press, stomps it, and hops back while the job runs.
+
 ## [2.13.0] - 2026-12-24
 
 ### Changed

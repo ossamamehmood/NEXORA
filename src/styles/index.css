@@ -571,3 +571,165 @@ html[data-lite='true'] .bd {
     transform: translateY(-9px);
   }
 }
+
+/* Nex 2.13: running, stomping, sleeping, eyes that follow the cursor. */
+.nexwrap {
+  pointer-events: none;
+  transform-origin: 90px 132px;
+  transition: transform 0.55s cubic-bezier(0.34, 1.35, 0.64, 1);
+}
+.nexwrap svg {
+  pointer-events: none;
+}
+.nexwrap svg * {
+  pointer-events: auto;
+}
+.bd .eyes {
+  transform: translate(calc(var(--ex, 0) * 2.4px), calc(var(--ey, 0) * 1.8px));
+  transition: transform 0.12s ease-out;
+}
+.bd .pulse {
+  animation: bd-pulse 2.6s ease-in-out infinite;
+}
+.bd .zz {
+  opacity: 0;
+}
+.bd[data-s='run'] .legL {
+  animation: bd-run 0.2s ease-in-out infinite alternate;
+}
+.bd[data-s='run'] .legR {
+  animation: bd-run 0.2s ease-in-out infinite alternate-reverse;
+}
+.bd[data-s='run'] .armL {
+  animation: bd-armrun 0.2s ease-in-out infinite alternate;
+}
+.bd[data-s='run'] .armR {
+  animation: bd-armrun 0.2s ease-in-out infinite alternate-reverse;
+}
+.bd[data-s='run'] .body {
+  animation: bd-lean 0.2s ease-in-out infinite alternate;
+}
+.bd[data-s='run'] .all {
+  animation: bd-bob 0.2s ease-in-out infinite alternate;
+}
+.bd[data-s='run'] .open {
+  opacity: 1;
+}
+.bd[data-s='press'] .all {
+  animation: bd-stomp 0.3s ease-in-out;
+}
+.bd[data-s='press'] .armL {
+  transform: rotate(150deg);
+}
+.bd[data-s='press'] .armR {
+  transform: rotate(-150deg);
+}
+.bd[data-s='press'] .open {
+  opacity: 1;
+}
+.bd[data-s='sleep'] .blink {
+  animation: none;
+  transform: scaleY(0.08);
+}
+.bd[data-s='sleep'] .legL,
+.bd[data-s='sleep'] .legR {
+  animation: none;
+}
+.bd[data-s='sleep'] .body {
+  animation-duration: 6s;
+}
+.bd[data-s='sleep'] .head {
+  transform: rotate(-6deg);
+}
+.bd[data-s='sleep'] .zz {
+  animation: bd-zz 2.6s ease-in-out infinite;
+}
+.bd[data-s='sleep'] .z2 {
+  animation-delay: 1.2s;
+}
+.w-ring-slow {
+  animation: w-spin 7s linear infinite;
+}
+.w-ripple {
+  animation: w-ripple 0.55s ease-out forwards;
+}
+.w-paused .w-ring-slow,
+.w-paused .bd * {
+  animation-play-state: paused !important;
+}
+html[data-lite='true'] .w-ring-slow,
+html[data-lite='true'] .nexwrap {
+  animation: none !important;
+  transition: none !important;
+}
+@keyframes w-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes w-ripple {
+  from {
+    opacity: 0.55;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+@keyframes bd-pulse {
+  50% {
+    fill-opacity: 0.5;
+  }
+}
+@keyframes bd-run {
+  from {
+    transform: rotate(-30deg);
+  }
+  to {
+    transform: rotate(30deg);
+  }
+}
+@keyframes bd-armrun {
+  from {
+    transform: rotate(-40deg);
+  }
+  to {
+    transform: rotate(40deg);
+  }
+}
+@keyframes bd-lean {
+  from {
+    transform: rotate(3deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+@keyframes bd-stomp {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  38% {
+    transform: translateY(-18px) scale(1, 1.04);
+  }
+  70% {
+    transform: translateY(0) scale(1.08, 0.88);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+@keyframes bd-zz {
+  0% {
+    opacity: 0;
+    transform: translate(0, 6px);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(6px, -10px);
+  }
+}

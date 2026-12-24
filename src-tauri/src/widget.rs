@@ -3,7 +3,7 @@
 //!
 //! It is built only when it is wanted (when you close the window to the tray, or
 //! from the tray menu) and destroyed when you close it, so it costs nothing while
-//! hidden. While it is open the page asks for fresh numbers every two seconds and
+//! hidden. While it is open the page asks for fresh numbers every three seconds and
 //! stops asking whenever the widget isn't visible.
 
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -13,8 +13,8 @@ use nexora_core::storage::AppDatabase as Db;
 use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
 
 pub const LABEL: &str = "widget";
-const WIDTH: f64 = 300.0;
-const HEIGHT: f64 = 392.0;
+const WIDTH: f64 = 264.0;
+const HEIGHT: f64 = 388.0;
 const MARGIN: f64 = 24.0;
 
 const NO_POS: i32 = i32::MIN;
@@ -80,7 +80,8 @@ pub fn show(app: &AppHandle) {
         .transparent(true)
         .shadow(false)
         .skip_taskbar(true)
-        .always_on_top(s.widget_on_top)
+        // Desktop only: it sits behind every other window and never covers a browser or Explorer.
+        .always_on_bottom(true)
         .focused(false)
         .build();
     let Ok(w) = built else { return };
@@ -106,10 +107,30 @@ pub fn close(app: &AppHandle) {
     }
 }
 
+/// Game Mode starts: the widget goes away so the game gets every bit of CPU, memory
+/// and GPU. When the game ends it comes back, but only if NEXORA's window isn't open.
+pub fn on_game_changed(app: &AppHandle, gaming: bool) {
+    if gaming {
+        close(app);
+        return;
+    }
+    let window_open = app.get_webview_window("main").map(|w| w.is_visible().unwrap_or(false)).unwrap_or(false);
+    let wanted = app.try_state::<Db>().map(|d| d.get_settings().widget_on_close).unwrap_or(false);
+    if wanted && !window_open {
+        show(app);
+    }
+}
+
 #[tauri::command]
 pub fn widget_show(app: AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || show(&app));
+}
+
+/// Free and total space on the Windows drive, for the widget's disk ring.
+#[tauri::command]
+pub fn widget_disk_space() -> (u64, u64) {
+    nexora_core::system::diskcleanup::system_drive_space()
 }
 
 #[tauri::command]
@@ -120,18 +141,6 @@ pub fn widget_close(app: AppHandle) {
 #[tauri::command]
 pub fn widget_open_app(app: AppHandle) {
     crate::background::show_window(&app);
-}
-
-#[tauri::command]
-pub fn widget_set_pinned(app: AppHandle, on: bool) {
-    if let Some(db) = app.try_state::<Db>() {
-        let mut s = db.get_settings();
-        s.widget_on_top = on;
-        db.update_settings(s);
-    }
-    if let Some(w) = app.get_webview_window(LABEL) {
-        let _ = w.set_always_on_top(on);
-    }
 }
 
 #[tauri::command]

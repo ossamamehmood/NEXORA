@@ -273,11 +273,16 @@ pub fn start_background_care(app: AppHandle) {
             let started = Instant::now();
             let mut was_on_battery = nexora_core::system::battery::on_battery();
             let mut last_hourly: Option<Instant> = None;
+            let mut was_gaming = false;
             loop {
                 std::thread::sleep(Duration::from_secs(30));
                 let Some(db) = app.try_state::<Db>() else { continue };
                 let settings = db.get_settings();
                 let gaming = app.state::<GamingEngine>().get_state().is_enabled;
+                if gaming != was_gaming {
+                    was_gaming = gaming;
+                    crate::widget::on_game_changed(&app, gaming);
+                }
 
                 // Charger pulled or plugged in.
                 let on_battery = nexora_core::system::battery::on_battery();

@@ -2,6 +2,17 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.12.0] - 2026-12-24
+
+### Changed
+- **New widget design.** Smaller (264 by 388), a solid theme-coloured background so it's always readable, ring gauges for CPU, RAM and disk, and round buttons for Free RAM, Quick scan (which becomes Clean) and Game Mode. Two chips under them empty the Recycle Bin (with a second tap to confirm) and switch the Windows power plan.
+- **Desktop only.** The widget now sits on the desktop behind your other windows and no longer covers browsers or Explorer. The "keep on top" pin is gone; lock it to keep it where it is.
+- **Closes for Game Mode.** When Game Mode starts, from the widget, the app, the tray or a game launching, the widget closes so the game gets all of your CPU, memory and graphics. It returns when the game ends.
+- **Nex, an animated assistant** sits on the widget: it scans with a magnifier, cleans with a brush, cheers when memory is freed and gives short tips when you tap it. It is plain vector art moved with CSS, no 3D engine, and all motion pauses when the widget isn't visible. Lite mode and reduce motion turn the animation off.
+
+### Performance
+- The widget page no longer loads the rest of NEXORA (about 20 KB of its own code), refreshes every 3 seconds instead of 2, skips redraws when numbers haven't changed, and has no blur or transparency effects.
+
 ## [2.11.0] - 2026-12-24
 
 ### Added

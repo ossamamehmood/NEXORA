@@ -45,12 +45,24 @@ let settings: AppSettings = {
 };
 
 let tweaks: import('../types').TweakStatus[] = [
-  { id: 'visual_effects', title: 'Visual effects for best performance', body: 'Turns off window animations, fades and shadows that cost a slow PC the most. Text stays smooth.', effect: 'Takes full effect after you sign out and back in.', admin: false, applied: false, undoable: false, frees_bytes: null },
-  { id: 'transparency', title: 'Transparency effects off', body: 'The see-through Start menu and taskbar use the graphics chip all the time. Solid colours are lighter.', effect: 'Right away.', admin: false, applied: true, undoable: true, frees_bytes: null },
-  { id: 'background_apps', title: 'Stop Store apps running in the background', body: "Store apps like Weather, News or Photos stop working in the background when you're not using them. Notifications from apps you open still work.", effect: 'Right away.', admin: false, applied: false, undoable: false, frees_bytes: null },
-  { id: 'game_dvr', title: 'Background game recording off', body: "Xbox Game Bar's always-on recording quietly costs FPS. You can still record clips with OBS or turn this back on.", effect: 'Next time a game starts.', admin: false, applied: false, undoable: false, frees_bytes: null },
-  { id: 'storage_sense', title: 'Storage Sense on', body: "Windows' own cleaner empties temp files automatically when space runs low, so the disk doesn't fill up between scans.", effect: 'Right away.', admin: false, applied: false, undoable: false, frees_bytes: null },
-  { id: 'hibernation', title: 'Hibernation off', body: 'Deletes hiberfil.sys, often 3 to 13 GB. Sleep keeps working, but Hibernate and Fast Startup stop until you undo this.', effect: 'Right away. Needs administrator rights.', admin: true, applied: false, undoable: false, frees_bytes: 6_400_000_000 },
+  { id: 'visual_effects', category: 'Speed', title: 'Visual effects for best performance', body: 'Turns off window animations, fades and shadows that cost a slow PC the most. Text stays smooth.', effect: 'Takes full effect after you sign out and back in.', admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'transparency', category: 'Speed', title: 'Transparency effects off', body: 'The see-through Start menu and taskbar use the graphics chip all the time. Solid colours are lighter.', effect: 'Right away.', admin: false, applied: true, undoable: true, frees_bytes: null },
+  { id: 'background_apps', category: 'Speed', title: 'Stop Store apps running in the background', body: "Store apps like Weather, News or Photos stop working in the background when you're not using them. Notifications from apps you open still work.", effect: 'Right away.', admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'game_dvr', category: 'Gaming', title: 'Background game recording off', body: "Xbox Game Bar's always-on recording quietly costs FPS. You can still record clips with OBS or turn this back on.", effect: 'Next time a game starts.', admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'storage_sense', category: 'Disk', title: 'Storage Sense on', body: "Windows' own cleaner empties temp files automatically when space runs low, so the disk doesn't fill up between scans.", effect: 'Right away.', admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'advertising_id', category: 'Privacy', title: "Advertising ID off", body: "Apps can no longer use your personal advertising ID to follow you across apps. Apps keep working; ads just aren't tailored to you.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'tailored_experiences', category: 'Privacy', title: "No tailored tips from your diagnostic data", body: "Stops Windows using your diagnostic data to pick personalised tips, ads and recommendations.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'bing_search', category: 'Privacy', title: "Keep web results out of Start search", body: "Start search looks only at your PC and apps. Typing there no longer sends what you type to Bing.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'start_suggestions', category: 'Ads and suggestions', title: "Stop Windows suggestions and silent app installs", body: "Turns off suggested apps, promoted tiles, tips popups and the silent installs of sponsored apps. Apps you already have are not touched.", effect: "Right away; some changes show after you sign in again.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'lock_screen_ads', category: 'Ads and suggestions', title: "Lock screen without ads and tips", body: "The lock screen stops showing fun facts, tips and promotions next to the picture.", effect: "Next time you lock your PC.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'start_recommendations', category: 'Ads and suggestions', title: "Start menu without recommendations", body: "Hides the Recommended and account promotion rows in the Windows 11 Start menu. Your pinned apps stay.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'setup_nag', category: 'Ads and suggestions', title: "No finish-setting-up-your-device nags", body: "Stops the full-screen and notification reminders asking you to finish Windows setup.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'copilot_button', category: 'Ads and suggestions', title: "Hide the Copilot button", body: "Removes the Copilot button from the taskbar. You can still open Copilot from the Start menu if you want it.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'file_extensions', category: 'Explorer', title: "Always show file extensions", body: "Shows .pdf, .exe and .docx at the end of file names, so a program disguised as \"invoice.pdf.exe\" is easy to spot.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'task_view_button', category: 'Explorer', title: "Hide the Task View button", body: "Takes the Task View button off the taskbar. Win+Tab still works.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'startup_delay', category: 'Speed', title: "Start your startup apps sooner", body: "Windows waits about 10 seconds after sign-in before it starts your startup apps. This removes that wait, so the desktop is ready sooner.", effect: "Next time you sign in.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'game_bar_popups', category: 'Gaming', title: "Game Bar tips and controller shortcut off", body: "Stops the Xbox Game Bar startup tips and stops the controller's Xbox button opening Game Bar over your game.", effect: "Next time a game starts.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: 'hibernation', category: 'Disk', title: 'Hibernation off', body: 'Deletes hiberfil.sys, often 3 to 13 GB. Sleep keeps working, but Hibernate and Fast Startup stop until you undo this.', effect: 'Right away. Needs administrator rights.', admin: true, applied: false, undoable: false, frees_bytes: 6_400_000_000 },
 ];
 const taskStarts: Record<string, number> = {};
 const trends: import('../types').TrendSnapshot[] = Array.from({ length: 30 }, (_, i) => {
@@ -242,7 +254,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.9.2');
+      return r('2.10.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -512,6 +524,18 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       return r({ enabled: settings.smart_throttle, slowed_now: [], times_helped: 37 });
     case 'list_tweaks':
       return r(tweaks);
+    case 'export_tweak_setup':
+      return r(JSON.stringify({ nexora_setup: 1, tweaks: tweaks.filter((t) => t.applied).map((t) => t.id) }));
+    case 'import_tweak_setup': {
+      let applied = 0;
+      try {
+        const ids = (JSON.parse(args.text as string).tweaks ?? []) as string[];
+        tweaks = tweaks.map((t) => (ids.includes(t.id) && !t.applied && !t.admin ? (applied++, { ...t, applied: true, undoable: true }) : t));
+      } catch {
+        throw new Error("That doesn't look like a NEXORA setup.");
+      }
+      return r({ applied, already: 0, skipped: 0 });
+    }
     case 'apply_tweak':
     case 'undo_tweak': {
       await wait(500);

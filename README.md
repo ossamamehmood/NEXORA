@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.9.2" src="https://img.shields.io/badge/version-2.9.2-B04CFF?style=flat-square" />
+  <img alt="version 2.10.0" src="https://img.shields.io/badge/version-2.10.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -35,6 +35,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 
 ## What's new in 2.9
 
+- **2.10.0:** 16 reversible Windows tweaks in groups (privacy, ads and suggestions, Explorer, gaming, speed), and "Copy my setup" to re-apply your tweaks after a fresh install.
 - **2.9.2:** Delete all and Select all in History to free the restorable copies for good, Select all bars on every long list, Game Mode no longer mistakes chat apps like WhatsApp for a game, and the FPS meter shows its real error.
 - **2.9.1:** faster scans, a broken shortcuts finder, a notice when an app whose cache is being cleaned is open, and safer system folder lookups.
 
@@ -95,7 +96,7 @@ Most PC cleaners ask you to trust one big button. NEXORA shows its work, and it'
 | **Cleanup** | 44 built-in rules: Windows temp, update and setup leftovers, old AMD and NVIDIA driver installers, crash dumps, error reports and update logs, thumbnail cache, Microsoft Store app temp files, every Chrome, Edge, Brave, Vivaldi, Opera and Firefox profile, Discord, Slack, Teams, Zoom, VS Code, Java, Steam, Epic, Battle.net, GOG and Ubisoft caches, GPU shader caches (opt-in) and developer caches (opt-in). **Deep disk cleanup** runs Windows' own Disk Cleanup for system files. Plus 4,000+ optional community rules from [Winapp2](https://github.com/MoscaDotTo/Winapp2), never ticked for you. |
 | **Automatic cleanup** | Every day to every month (weekly by default). Only low-risk rules, only while you're away, plugged in and not gaming, skipping any app that's open. Restorable copies, and a notification with what it freed. |
 | **Protection** | Reads Microsoft Defender and any other antivirus from Windows Security and runs Defender's own quick or full scan. Never changes security settings. |
-| **Performance** | Startup apps (switched the same way Task Manager does), **Speed tweaks** with Undo (animations, transparency, background Store apps, Game DVR, Storage Sense, hibernation), **smart background throttling** with Windows Efficiency mode, live processes and a power plan switcher. |
+| **Performance** | Startup apps (switched the same way Task Manager does), **Windows tweaks** with Undo (speed, privacy, ads and suggestions, Explorer, gaming, disk; 18 in all) and a copyable setup, **smart background throttling** with Windows Efficiency mode, live processes and a power plan switcher. |
 | **Battery** | Laptop battery charge, time left, health, charge cycles and tips. **Battery mode** turns on Windows Energy Saver when you unplug (or below 50, 30 or 20%) and keeps NEXORA quiet on battery. |
 | **Game Mode** | Balanced, Performance and Maximum presets, started automatically for known games, anything in a game store's folder and any fullscreen 3D game. Streaming mode for OBS, Streamlabs and XSplit. **Measured FPS** records average FPS, 1% lows and hitches with Microsoft's PresentMon, Game Mode off vs on. A heads-up if you're gaming on battery. |
 | **Applications** | Desktop app updates through `winget`, Microsoft Store app updates, driver updates from Windows Update only (restore point first), and **Deep Uninstall**: the app's own uninstaller, then leftovers matched by exact name, folders to the Recycle Bin and registry keys backed up first. |

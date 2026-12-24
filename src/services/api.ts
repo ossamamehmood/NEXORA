@@ -28,7 +28,7 @@ import type {
   ScanLog,
   ScanSummary,
   StartupEntry,
-  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section, CleanupHandler, DiskCleanupResult, DriverUpdate, DriverInstallResult, TweakStatus, ThrottleStatus, TrendSnapshot, BatteryStatus, BatteryHealth, ShortcutScan,
+  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section, CleanupHandler, DiskCleanupResult, DriverUpdate, DriverInstallResult, TweakStatus, ImportSummary, ThrottleStatus, TrendSnapshot, BatteryStatus, BatteryHealth, ShortcutScan,
 } from '../types';
 import { mockInvoke } from './mock';
 
@@ -64,6 +64,8 @@ export const api = {
   tweaks: () => call<TweakStatus[]>('list_tweaks'),
   applyTweak: (id: string) => call<TweakStatus[]>('apply_tweak', { id }),
   undoTweak: (id: string) => call<TweakStatus[]>('undo_tweak', { id }),
+  exportTweakSetup: () => call<string>('export_tweak_setup'),
+  importTweakSetup: (text: string) => call<ImportSummary>('import_tweak_setup', { text }),
   trends: () => call<TrendSnapshot[]>('list_trends'),
   batteryStatus: () => call<BatteryStatus>('battery_status'),
   batteryHealth: () => call<BatteryHealth | null>('battery_health'),

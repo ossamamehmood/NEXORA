@@ -41,6 +41,11 @@ let settings: AppSettings = {
   battery_saver_at: 100,
   auto_clean_days: 7,
   low_disk_alert: true,
+  widget_on_close: true,
+  widget_on_top: true,
+  widget_locked: false,
+  widget_x: null,
+  widget_y: null,
   guide_hidden: typeof location !== 'undefined' && location.search.includes('capture') && !location.search.includes('guide'),
 };
 
@@ -254,7 +259,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.10.0');
+      return r('2.11.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -574,6 +579,18 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       return r(58e9);
     case 'notify':
     case 'hide_to_tray':
+      return r(undefined);
+    case 'widget_quick_scan':
+      await wait(900);
+      return r([1_420_000_000, 6240]);
+    case 'widget_quick_clean':
+      await wait(1400);
+      return r([1_420_000_000, 6240]);
+    case 'widget_close':
+    case 'widget_show':
+    case 'widget_open_app':
+    case 'widget_set_pinned':
+    case 'widget_set_locked':
       return r(undefined);
     case 'free_memory_now':
       await wait(1500);

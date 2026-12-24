@@ -63,6 +63,15 @@ pub struct AppSettings {
     pub auto_clean_days: u32,
     /// Warn when the Windows drive is nearly full.
     pub low_disk_alert: bool,
+    /// Show the small desktop widget when the main window is closed to the tray.
+    pub widget_on_close: bool,
+    /// Keep the widget above other windows.
+    pub widget_on_top: bool,
+    /// Lock the widget in place (no dragging).
+    pub widget_locked: bool,
+    /// Where you last left the widget (screen pixels). None = top right corner.
+    pub widget_x: Option<i32>,
+    pub widget_y: Option<i32>,
 }
 
 impl Default for AppSettings {
@@ -95,6 +104,11 @@ impl Default for AppSettings {
             battery_saver_at: 100,
             auto_clean_days: 7,
             low_disk_alert: true,
+            widget_on_close: true,
+            widget_on_top: true,
+            widget_locked: false,
+            widget_x: None,
+            widget_y: None,
         }
     }
 }
@@ -117,6 +131,8 @@ impl AppSettings {
             0 | 1 | 3 | 7 | 14 | 30 => self.auto_clean_days,
             _ => 7,
         };
+        self.widget_x = self.widget_x.map(|v| v.clamp(-20_000, 20_000));
+        self.widget_y = self.widget_y.map(|v| v.clamp(-20_000, 20_000));
         self.telemetry_enabled = false;
         if !["Balanced", "Performance", "Maximum"].contains(&self.game_preset.as_str()) {
             self.game_preset = "Performance".into();

@@ -54,6 +54,7 @@ pub fn hide_to_tray(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         if !UI_BUSY.load(Ordering::Relaxed) {
             let _ = w.destroy();
+            show_widget_if_wanted(app);
             std::thread::spawn(|| {
                 std::thread::sleep(Duration::from_secs(2));
                 nexora_core::gaming::trim_own_memory();
@@ -62,6 +63,7 @@ pub fn hide_to_tray(app: &AppHandle) {
         }
         let _ = w.hide();
         let _ = app.emit("window-visible", false);
+        show_widget_if_wanted(app);
         std::thread::spawn(|| {
             // Give the page a moment to stop its timers first.
             std::thread::sleep(Duration::from_secs(3));
@@ -70,14 +72,23 @@ pub fn hide_to_tray(app: &AppHandle) {
     }
 }
 
+fn show_widget_if_wanted(app: &AppHandle) {
+    if app.try_state::<Db>().map(|d| d.get_settings().widget_on_close).unwrap_or(false) {
+        // Built off the calling thread: window creation must not block the close handler.
+        let app = app.clone();
+        std::thread::spawn(move || crate::widget::show(&app));
+    }
+}
+
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open NEXORA", true, None::<&str>)?;
     let scan = MenuItem::with_id(app, "scan", "Run a Smart scan", true, None::<&str>)?;
     let memory = MenuItem::with_id(app, "memory", "Free up memory now", true, None::<&str>)?;
+    let widget = MenuItem::with_id(app, "widget", "Show desktop widget", true, None::<&str>)?;
     let game = MenuItem::with_id(app, "game", "Game Mode on / off", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit NEXORA", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &scan, &memory, &game, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &scan, &memory, &widget, &game, &sep, &quit])?;
     let mut builder = TrayIconBuilder::with_id("nexora").tooltip("NEXORA").menu(&menu).show_menu_on_left_click(false);
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
@@ -88,6 +99,10 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             "scan" => {
                 show_window(app);
                 let _ = app.emit("launch-intent", serde_json::json!({ "page": "care", "wait_pid": null, "care": true, "tray": false }));
+            }
+            "widget" => {
+                let app = app.clone();
+                std::thread::spawn(move || crate::widget::show(&app));
             }
             "memory" => {
                 let app = app.clone();
@@ -113,6 +128,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "quit" => {
                 QUITTING.store(true, Ordering::Relaxed);
+                crate::widget::persist_position(app);
                 app.exit(0)
             }
             _ => {}
@@ -202,23 +218,38 @@ fn write_stamp(name: &str) {
     let _ = std::fs::write(stamp_path(name), now_secs().to_string());
 }
 
-/// Cleans only low-risk junk that is ticked by default (temp files, caches, old
-/// logs and crash reports), in Windows' background mode, keeping restorable copies
-/// when Quarantine is on. Returns (bytes, files).
-fn auto_clean_now(app: &AppHandle) -> (u64, usize) {
+/// The rules the unattended cleanup and the widget use: only low-risk junk that is
+/// ticked by default (temp files, caches, old logs and crash reports). Never
+/// admin-only rules: those folders (Windows Temp, C:\\AMD, ...) can be shared with
+/// other accounts, so they're only cleaned when you press Run in the app. Caches of
+/// apps that are open right now are skipped, because they may be writing to them.
+fn safe_rules() -> Vec<nexora_core::cleaner::rules::CleanerRule> {
     use nexora_core::cleaner::rules::{CleanerRule, RiskLevel};
+    let running: std::collections::HashSet<String> = TelemetryEngine::process_facts().into_iter().map(|f| f.name.to_ascii_lowercase()).collect();
+    CleanerRule::all_rules(false)
+        .into_iter()
+        .filter(|r| r.enabled_by_default && r.risk_level == RiskLevel::Low && !r.requires_admin)
+        .filter(|r| !nexora_core::cleaner::rules::owner_processes(&r.id).iter().any(|p| running.contains(*p)))
+        .collect()
+}
+
+/// Looks only (nothing is deleted): how much safe junk there is right now. Returns (bytes, files).
+pub fn quick_scan(app: &AppHandle) -> (u64, usize) {
+    use nexora_core::cleaner::CleanerEngine;
+    let Some(db) = app.try_state::<Db>() else { return (0, 0) };
+    let rules = safe_rules();
+    let _bg = nexora_core::platform::process::BackgroundMode::enter();
+    let (summary, _session) = CleanerEngine::scan(&rules, &db.get_exclusions());
+    (summary.total_bytes, summary.total_files)
+}
+
+/// Cleans the safe junk, in Windows' background mode, keeping restorable copies
+/// when Quarantine is on. Returns (bytes, files).
+pub fn auto_clean_now(app: &AppHandle) -> (u64, usize) {
     use nexora_core::cleaner::CleanerEngine;
     let Some(db) = app.try_state::<Db>() else { return (0, 0) };
     let settings = db.get_settings();
-    // Skip caches of apps that are open right now: they may be writing to them.
-    let running: std::collections::HashSet<String> = TelemetryEngine::process_facts().into_iter().map(|f| f.name.to_ascii_lowercase()).collect();
-    let rules: Vec<CleanerRule> = CleanerRule::all_rules(false)
-        .into_iter()
-        // Never admin-only rules unattended: those folders (Windows Temp, C:\\AMD, ...)
-        // can be shared with other accounts, so they're only cleaned when you press Run.
-        .filter(|r| r.enabled_by_default && r.risk_level == RiskLevel::Low && !r.requires_admin)
-        .filter(|r| !nexora_core::cleaner::rules::owner_processes(&r.id).iter().any(|p| running.contains(*p)))
-        .collect();
+    let rules = safe_rules();
     let _bg = nexora_core::platform::process::BackgroundMode::enter();
     let (summary, session) = CleanerEngine::scan(&rules, &db.get_exclusions());
     if summary.total_files == 0 {

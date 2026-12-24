@@ -726,6 +726,17 @@ pub async fn apply_tweak(id: String) -> Result<Vec<nexora_core::system::tweaks::
 }
 
 #[tauri::command]
+pub async fn export_tweak_setup() -> Result<String, String> {
+    blocking(nexora_core::system::tweaks::export_setup).await
+}
+
+#[tauri::command]
+pub async fn import_tweak_setup(text: String) -> Result<nexora_core::system::tweaks::ImportSummary, String> {
+    let elevated = nexora_core::platform::elevation::is_elevated();
+    blocking(move || nexora_core::system::tweaks::import_setup(&text, elevated)).await?
+}
+
+#[tauri::command]
 pub async fn undo_tweak(id: String) -> Result<Vec<nexora_core::system::tweaks::TweakStatus>, String> {
     blocking(move || nexora_core::system::tweaks::undo(&id).map(|_| nexora_core::system::tweaks::list())).await?
 }

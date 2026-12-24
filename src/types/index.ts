@@ -501,8 +501,15 @@ export interface DriverInstallResult {
   message: string;
 }
 
+export interface ImportSummary {
+  applied: number;
+  already: number;
+  skipped: number;
+}
+
 export interface TweakStatus {
   id: string;
+  category: string;
   title: string;
   body: string;
   effect: string;

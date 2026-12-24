@@ -21,6 +21,7 @@ pub struct Value {
 
 pub struct Tweak {
     pub id: &'static str,
+    pub category: &'static str,
     pub title: &'static str,
     pub body: &'static str,
     pub effect: &'static str,
@@ -31,6 +32,7 @@ pub struct Tweak {
 pub const TWEAKS: &[Tweak] = &[
     Tweak {
         id: "visual_effects",
+        category: "Speed",
         title: "Visual effects for best performance",
         body: "Turns off window animations, fades and shadows that cost a slow PC the most. Text stays smooth.",
         effect: "Takes full effect after you sign out and back in.",
@@ -43,6 +45,7 @@ pub const TWEAKS: &[Tweak] = &[
     },
     Tweak {
         id: "transparency",
+        category: "Speed",
         title: "Transparency effects off",
         body: "The see-through Start menu and taskbar use the graphics chip all the time. Solid colours are lighter.",
         effect: "Right away.",
@@ -51,6 +54,7 @@ pub const TWEAKS: &[Tweak] = &[
     },
     Tweak {
         id: "background_apps",
+        category: "Speed",
         title: "Stop Store apps running in the background",
         body: "Store apps like Weather, News or Photos stop working in the background when you're not using them. Notifications from apps you open still work.",
         effect: "Right away.",
@@ -59,6 +63,7 @@ pub const TWEAKS: &[Tweak] = &[
     },
     Tweak {
         id: "game_dvr",
+        category: "Gaming",
         title: "Background game recording off",
         body: "Xbox Game Bar's always-on recording quietly costs FPS. You can still record clips with OBS or turn this back on.",
         effect: "Next time a game starts.",
@@ -70,6 +75,7 @@ pub const TWEAKS: &[Tweak] = &[
     },
     Tweak {
         id: "storage_sense",
+        category: "Disk",
         title: "Storage Sense on",
         body: "Windows' own cleaner empties temp files automatically when space runs low, so the disk doesn't fill up between scans.",
         effect: "Right away.",
@@ -77,7 +83,152 @@ pub const TWEAKS: &[Tweak] = &[
         admin: false,
     },
     Tweak {
+        id: "advertising_id",
+        category: "Privacy",
+        title: "Advertising ID off",
+        body: "Apps can no longer use your personal advertising ID to follow you across apps. Apps keep working; ads just aren't tailored to you.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", name: "Enabled", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "tailored_experiences",
+        category: "Privacy",
+        title: "No tailored tips from your diagnostic data",
+        body: "Stops Windows using your diagnostic data to pick personalised tips, ads and recommendations.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", name: "TailoredExperiencesWithDiagnosticDataEnabled", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "bing_search",
+        category: "Privacy",
+        title: "Keep web results out of Start search",
+        body: "Start search looks only at your PC and apps. Typing there no longer sends what you type to Bing.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Search", name: "BingSearchEnabled", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "start_suggestions",
+        category: "Ads and suggestions",
+        title: "Stop Windows suggestions and silent app installs",
+        body: "Turns off suggested apps, promoted tiles, tips popups and the silent installs of sponsored apps. Apps you already have are not touched.",
+        effect: "Right away; some changes show after you sign in again.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "SystemPaneSuggestionsEnabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "SoftLandingEnabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "SubscribedContent-338388Enabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "SubscribedContent-338389Enabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "SubscribedContent-353694Enabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "SubscribedContent-353696Enabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "SubscribedContent-310093Enabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "PreInstalledAppsEnabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "OemPreInstalledAppsEnabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "SilentInstalledAppsEnabled", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "lock_screen_ads",
+        category: "Ads and suggestions",
+        title: "Lock screen without ads and tips",
+        body: "The lock screen stops showing fun facts, tips and promotions next to the picture.",
+        effect: "Next time you lock your PC.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "RotatingLockScreenOverlayEnabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "SubscribedContent-338387Enabled", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "start_recommendations",
+        category: "Ads and suggestions",
+        title: "Start menu without recommendations",
+        body: "Hides the Recommended and account promotion rows in the Windows 11 Start menu. Your pinned apps stay.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "Start_IrisRecommendations", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "Start_AccountNotifications", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "setup_nag",
+        category: "Ads and suggestions",
+        title: "No finish-setting-up-your-device nags",
+        body: "Stops the full-screen and notification reminders asking you to finish Windows setup.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement", name: "ScoobeSystemSettingEnabled", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "copilot_button",
+        category: "Ads and suggestions",
+        title: "Hide the Copilot button",
+        body: "Removes the Copilot button from the taskbar. You can still open Copilot from the Start menu if you want it.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "ShowCopilotButton", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "file_extensions",
+        category: "Explorer",
+        title: "Always show file extensions",
+        body: "Shows .pdf, .exe and .docx at the end of file names, so a program disguised as \"invoice.pdf.exe\" is easy to spot.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "HideFileExt", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "task_view_button",
+        category: "Explorer",
+        title: "Hide the Task View button",
+        body: "Takes the Task View button off the taskbar. Win+Tab still works.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "ShowTaskViewButton", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "startup_delay",
+        category: "Speed",
+        title: "Start your startup apps sooner",
+        body: "Windows waits about 10 seconds after sign-in before it starts your startup apps. This removes that wait, so the desktop is ready sooner.",
+        effect: "Next time you sign in.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Serialize", name: "StartupDelayInMSec", on: 0, default: 10000 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "game_bar_popups",
+        category: "Gaming",
+        title: "Game Bar tips and controller shortcut off",
+        body: "Stops the Xbox Game Bar startup tips and stops the controller's Xbox button opening Game Bar over your game.",
+        effect: "Next time a game starts.",
+        values: &[
+            Value { key: "Software\\Microsoft\\GameBar", name: "ShowStartupPanel", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\GameBar", name: "UseNexusForGameBarEnabled", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
         id: "hibernation",
+        category: "Disk",
         title: "Hibernation off",
         body: "Deletes hiberfil.sys, often 3 to 13 GB. Sleep keeps working, but Hibernate and Fast Startup stop until you undo this.",
         effect: "Right away. Needs administrator rights.",
@@ -89,6 +240,7 @@ pub const TWEAKS: &[Tweak] = &[
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TweakStatus {
     pub id: String,
+    pub category: String,
     pub title: String,
     pub body: String,
     pub effect: String,
@@ -188,6 +340,7 @@ pub fn list() -> Vec<TweakStatus> {
         .iter()
         .map(|t| TweakStatus {
             id: t.id.into(),
+            category: t.category.into(),
             title: t.title.into(),
             body: t.body.into(),
             effect: t.effect.into(),
@@ -248,6 +401,48 @@ pub fn undo(id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Your applied tweaks as a small text you can keep and re-apply after a fresh install.
+pub fn export_setup() -> String {
+    let ids: Vec<&str> = TWEAKS.iter().filter(|t| is_applied(t)).map(|t| t.id).collect();
+    serde_json::json!({ "nexora_setup": 1, "tweaks": ids }).to_string()
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ImportSummary {
+    pub applied: usize,
+    pub already: usize,
+    /// Needs administrator rights, or not a tweak this version knows.
+    pub skipped: usize,
+}
+
+/// Applies the tweaks in a saved setup. Only ids built into this version are ever applied;
+/// anything else in the text is ignored.
+pub fn import_setup(text: &str, elevated: bool) -> Result<ImportSummary, String> {
+    if text.len() > 64 * 1024 {
+        return Err("That text is too long to be a NEXORA setup.".into());
+    }
+    let v: serde_json::Value = serde_json::from_str(text.trim()).map_err(|_| "That doesn't look like a NEXORA setup.".to_string())?;
+    if v.get("nexora_setup").and_then(|x| x.as_u64()) != Some(1) {
+        return Err("That doesn't look like a NEXORA setup.".into());
+    }
+    let ids = v.get("tweaks").and_then(|x| x.as_array()).ok_or("That setup has no tweaks in it.")?;
+    let mut sum = ImportSummary::default();
+    for id in ids.iter().filter_map(|x| x.as_str()).take(200) {
+        let Some(t) = TWEAKS.iter().find(|t| t.id == id) else {
+            sum.skipped += 1;
+            continue;
+        };
+        if is_applied(t) {
+            sum.already += 1;
+        } else if (t.admin && !elevated) || apply(id).is_err() {
+            sum.skipped += 1;
+        } else {
+            sum.applied += 1;
+        }
+    }
+    Ok(sum)
+}
+
 /// Tells Explorer that settings changed so most tweaks apply without signing out.
 fn notify_settings_changed() {
     #[cfg(windows)]
@@ -280,8 +475,30 @@ mod tests {
                 assert!(!v.key.to_ascii_lowercase().contains("policies"), "{} must not set policies", t.id);
             }
         }
+        let mut ids: Vec<_> = TWEAKS.iter().map(|t| t.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), TWEAKS.len(), "tweak ids must be unique");
+        for t in TWEAKS {
+            assert!(!t.category.is_empty() && !t.title.is_empty() && !t.body.contains("  "));
+            assert!(t.admin || !t.values.is_empty(), "{} has nothing to set", t.id);
+            for v in t.values {
+                assert!(v.key.starts_with("Software\\") || v.key.starts_with("System\\GameConfigStore") || v.key.starts_with("Control Panel\\"), "{}", v.key);
+            }
+        }
         assert!(find("delete_system32").is_err());
         assert!(apply("nope").is_err());
         assert_eq!(list().len(), TWEAKS.len());
+    }
+
+    #[test]
+    fn import_rejects_junk_and_ignores_unknown_ids() {
+        assert!(import_setup("not json", true).is_err());
+        assert!(import_setup("{\"tweaks\":[\"transparency\"]}", true).is_err());
+        assert!(import_setup(&"x".repeat(70_000), true).is_err());
+        let sum = import_setup("{\"nexora_setup\":1,\"tweaks\":[\"disable_defender\",\"..\\\\x\",5]}", true).unwrap();
+        assert_eq!(sum, ImportSummary { applied: 0, already: 0, skipped: 2 });
+        let exported: serde_json::Value = serde_json::from_str(&export_setup()).unwrap();
+        assert_eq!(exported["nexora_setup"], 1);
     }
 }

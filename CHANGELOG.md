@@ -2,6 +2,12 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.10.0] - 2026-12-24
+
+### Added
+- **12 new Windows tweaks (18 in all), grouped by what they do:** Privacy (advertising ID off, no tailored tips from diagnostic data, no web results in Start search), Ads and suggestions (stop suggestions and silent app installs, lock screen without ads, Start menu without recommendations, no finish-setting-up nags, hide the Copilot button), Explorer (always show file extensions, hide Task View), Speed (start startup apps sooner) and Gaming (Game Bar tips and controller shortcut off). Every one is a normal Windows setting for your account only, saved first and reversible with its own Undo. None touch services, Defender, Windows Update, drivers or policies.
+- **Copy my setup / Apply a saved setup.** Copies the list of tweaks you have on, so you can put them back after a fresh install. Only tweaks built into NEXORA are ever applied; anything else in the text is ignored, and tweaks that need administrator rights are skipped unless NEXORA has them.
+
 ## [2.9.2] - 2026-12-24
 
 ### Added

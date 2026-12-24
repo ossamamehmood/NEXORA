@@ -200,6 +200,8 @@ pub fn run() {
             commands::list_tweaks,
             commands::apply_tweak,
             commands::undo_tweak,
+            commands::export_tweak_setup,
+            commands::import_tweak_setup,
             commands::list_trends,
             commands::task_progress,
             commands::battery_status,

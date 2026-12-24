@@ -2,6 +2,13 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.13.0] - 2026-12-24
+
+### Changed
+- **Nex is more alive.** Press Free RAM, Quick scan, Game Mode, Recycle Bin or power plan and Nex runs to that button, jumps on it, then heads back to his seat while the job runs. His eyes follow your cursor, he dozes off after a minute of quiet (and wakes with a wave when you come back), and does a small wave or cheer now and then. New details: hood, glowing seams, lit soles, a pulsing chest orb and a soft shadow.
+- **Sharper widget.** Ring gauges with tick marks and a soft halo, glass-finish round buttons, a slowly orbiting ring on Quick scan, a press ripple, a live status pill (cyan, amber or red) and a faint HUD grid with corner glows. All static or compositor-only, so it stays light.
+- Lite mode and reduce motion skip the running and orbit animations; every animation pauses while the widget isn't visible, and a sleeping Nex stops most of them.
+
 ## [2.12.0] - 2026-12-24
 
 ### Changed

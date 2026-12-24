@@ -1,13 +1,16 @@
-export type BuddyState = 'idle' | 'wave' | 'scan' | 'clean' | 'cheer' | 'game';
+import type { Ref } from 'react';
+
+export type BuddyState = 'idle' | 'wave' | 'scan' | 'clean' | 'cheer' | 'game' | 'run' | 'press' | 'sleep';
 
 /**
  * Nex, the widget's assistant. Pure SVG with gradients for the toy-like 3D look and
  * CSS transforms for the motion: no canvas, no 3D engine, no images, so it costs next
  * to nothing. All motion pauses when the widget isn't visible.
  */
-export function Buddy({ state, paused, onClick }: { state: BuddyState; paused: boolean; onClick: () => void }) {
+export function Buddy({ state, paused, onClick, svgRef }: { state: BuddyState; paused: boolean; onClick: () => void; svgRef?: Ref<SVGSVGElement> }) {
   return (
     <svg
+      ref={svgRef}
       viewBox="0 0 180 132"
       width="180"
       height="132"
@@ -55,23 +58,28 @@ export function Buddy({ state, paused, onClick }: { state: BuddyState; paused: b
         </linearGradient>
       </defs>
 
+      <ellipse cx="90" cy="131" rx="30" ry="3.6" fill="#000" fillOpacity="0.28" />
       <g className="all">
         {/* legs dangle over the top edge of the panel */}
         <g className="legL">
           <rect x="70" y="98" width="18" height="28" rx="8" fill="url(#bd-pants)" />
           <ellipse cx="78" cy="127" rx="11" ry="5" fill="#f4f0ff" />
-          <path d="M67 128 Q78 133 89 128" stroke="url(#bd-brand)" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+          <path d="M67 128 Q78 133 89 128" stroke="#45e3f2" strokeWidth="2.6" fill="none" strokeLinecap="round" />
         </g>
         <g className="legR">
           <rect x="92" y="98" width="18" height="28" rx="8" fill="url(#bd-pants)" />
           <ellipse cx="102" cy="127" rx="11" ry="5" fill="#f4f0ff" />
-          <path d="M91 128 Q102 133 113 128" stroke="url(#bd-brand)" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+          <path d="M91 128 Q102 133 113 128" stroke="#ff5fc6" strokeWidth="2.6" fill="none" strokeLinecap="round" />
         </g>
 
         <g className="body">
+          {/* hood behind the head */}
+          <path d="M62 62 C58 44 70 30 90 30 C110 30 122 44 118 62 Z" fill="url(#bd-shirt)" />
           {/* torso */}
           <rect x="64" y="60" width="52" height="46" rx="16" fill="url(#bd-shirt)" />
           <path d="M70 66 Q90 60 110 66" stroke="#ffffff" strokeOpacity="0.10" strokeWidth="2" fill="none" strokeLinecap="round" />
+          <path d="M72 70 L72 100 M108 70 L108 100" stroke="url(#bd-brand)" strokeWidth="1.6" strokeLinecap="round" strokeOpacity="0.85" />
+          <circle className="pulse" cx="90" cy="86" r="12" fill="#ff5fc6" fillOpacity="0.22" />
           <circle cx="90" cy="86" r="8" fill="url(#bd-orb)" />
           <circle cx="90" cy="86" r="8" fill="none" stroke="#ffffff" strokeOpacity="0.35" strokeWidth="1" />
           <ellipse cx="87.5" cy="83.5" rx="2.6" ry="1.8" fill="#ffffff" fillOpacity="0.55" />
@@ -79,6 +87,7 @@ export function Buddy({ state, paused, onClick }: { state: BuddyState; paused: b
           {/* left arm (waves, cheers) */}
           <g className="armL">
             <rect x="62" y="66" width="12" height="24" rx="6" fill="url(#bd-shirt)" />
+            <rect x="62" y="84" width="12" height="4" rx="2" fill="#45e3f2" />
             <circle cx="68" cy="92" r="5.6" fill="url(#bd-skin)" />
           </g>
 
@@ -95,6 +104,7 @@ export function Buddy({ state, paused, onClick }: { state: BuddyState; paused: b
               <path d="M106 118 V127 M112 118 V127 M118 118 V127" stroke="#ffffff" strokeOpacity="0.35" strokeWidth="1" />
             </g>
             <rect x="106" y="66" width="12" height="24" rx="6" fill="url(#bd-shirt)" />
+            <rect x="106" y="84" width="12" height="4" rx="2" fill="#ff5fc6" />
             <circle cx="112" cy="92" r="5.6" fill="url(#bd-skin)" />
           </g>
 
@@ -115,12 +125,14 @@ export function Buddy({ state, paused, onClick }: { state: BuddyState; paused: b
             <path className="glow" d="M90 43 C87 33 69 33 69 43 C69 53 87 53 90 43 C93 33 111 33 111 43 C111 53 93 53 90 43 Z" fill="none" stroke="#45e3f2" strokeWidth="9" strokeOpacity="0" />
             <path d="M90 43 C87 33 69 33 69 43 C69 53 87 53 90 43 C93 33 111 33 111 43 C111 53 93 53 90 43 Z" fill="#ffffff" fillOpacity="0.94" stroke="url(#bd-brand)" strokeWidth="4.6" strokeLinejoin="round" />
             <g className="blink">
+              <g className="eyes">
               <circle cx="80" cy="43" r="5.2" fill="url(#bd-iris)" />
               <circle cx="100" cy="43" r="5.2" fill="url(#bd-iris)" />
               <circle cx="80" cy="43" r="2.3" fill="#1b0f3a" />
               <circle cx="100" cy="43" r="2.3" fill="#1b0f3a" />
               <circle cx="78.6" cy="41.4" r="1.2" fill="#ffffff" />
               <circle cx="98.6" cy="41.4" r="1.2" fill="#ffffff" />
+              </g>
             </g>
             <path d="M89 49 Q90 51 91.5 49.5" stroke="#d9889c" strokeWidth="1.4" fill="none" strokeLinecap="round" />
             <path className="smile" d="M83 56 Q90 61 97 56" stroke="#c2506a" strokeWidth="2" fill="none" strokeLinecap="round" />
@@ -132,6 +144,11 @@ export function Buddy({ state, paused, onClick }: { state: BuddyState; paused: b
               <rect x="111" y="36" width="9" height="15" rx="4.5" fill="#ff5fc6" />
             </g>
           </g>
+        </g>
+
+        <g className="zzs" fill="#b9a8ff" fontFamily="monospace" fontWeight="700">
+          <text className="zz z1" x="116" y="24" fontSize="12">z</text>
+          <text className="zz z2" x="124" y="14" fontSize="9">z</text>
         </g>
 
         {/* sparkles for cleaning and cheering */}

@@ -273,6 +273,11 @@ export interface AppSettings {
   /** Background cleanup every N days, 0 = off. */
   auto_clean_days: number;
   low_disk_alert: boolean;
+  widget_on_close: boolean;
+  widget_on_top: boolean;
+  widget_locked: boolean;
+  widget_x: number | null;
+  widget_y: number | null;
 }
 
 export type WeekDay = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';

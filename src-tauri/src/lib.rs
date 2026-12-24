@@ -1,5 +1,6 @@
 mod background;
 mod commands;
+mod widget;
 
 use std::sync::Arc;
 
@@ -103,10 +104,25 @@ pub fn run() {
             background::start_background_care(handle.clone());
             if !start_hidden {
                 background::show_window(&handle);
+            } else if handle.state::<commands::Db>().get_settings().widget_on_close {
+                // Started quietly in the tray: the widget is the only thing on screen.
+                let h = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(6));
+                    widget::show(&h);
+                });
             }
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == widget::LABEL {
+                match event {
+                    tauri::WindowEvent::Moved(p) => widget::note_moved(p.x, p.y),
+                    tauri::WindowEvent::CloseRequested { .. } => widget::persist_position(window.app_handle()),
+                    _ => {}
+                }
+                return;
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 let to_tray = app.try_state::<commands::Db>().map(|db| db.get_settings().close_to_tray).unwrap_or(false);
@@ -200,6 +216,13 @@ pub fn run() {
             commands::list_tweaks,
             commands::apply_tweak,
             commands::undo_tweak,
+            widget::widget_show,
+            widget::widget_close,
+            widget::widget_open_app,
+            widget::widget_set_pinned,
+            widget::widget_set_locked,
+            widget::widget_quick_scan,
+            widget::widget_quick_clean,
             commands::export_tweak_setup,
             commands::import_tweak_setup,
             commands::list_trends,

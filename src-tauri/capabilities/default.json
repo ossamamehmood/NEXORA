@@ -3,7 +3,8 @@
   "identifier": "default",
   "description": "Default capabilities for NEXORA desktop client",
   "windows": [
-    "main"
+    "main",
+    "widget"
   ],
   "permissions": [
     "core:default",

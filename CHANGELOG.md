@@ -2,6 +2,13 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.11.0] - 2026-12-24
+
+### Added
+- **Desktop widget.** When you close NEXORA to the tray, a small widget appears in the top right corner of your main screen. It shows live processor, memory and free disk space, and has Free RAM, Quick scan then Clean, and a Game Mode switch, so you never have to open the app. Pin it on top of other windows, lock it where you put it, drag it anywhere, or close it with the X. It remembers its place, and it also starts on its own if NEXORA launches straight into the tray. Turn it off in Settings, or bring it back from the tray menu.
+- **Light on purpose.** The widget is built only when it is shown and destroyed when closed, so a closed widget costs nothing. While visible it refreshes every 2 seconds and pauses when hidden. The tray helper is still the same tiny Rust process.
+- **Quick clean uses only the safest rules:** low-risk, no administrator needed, skipping any app that is running. Cleaned files stay restorable when Quarantine is on.
+
 ## [2.10.0] - 2026-12-24
 
 ### Added

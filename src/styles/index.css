@@ -86,6 +86,11 @@
   #root {
     height: 100%;
   }
+  html.widget,
+  html.widget body,
+  html.widget #root {
+    background: transparent !important;
+  }
   body {
     @apply text-ink font-sans antialiased;
     font-size: 14px;

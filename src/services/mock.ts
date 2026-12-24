@@ -44,6 +44,7 @@ let settings: AppSettings = {
   widget_on_close: true,
   widget_on_top: true,
   widget_locked: false,
+  widget_animated: true,
   widget_x: null,
   widget_y: null,
   guide_hidden: typeof location !== 'undefined' && location.search.includes('capture') && !location.search.includes('guide'),
@@ -259,7 +260,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.13.0');
+      return r('2.14.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {

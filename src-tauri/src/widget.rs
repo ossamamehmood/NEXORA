@@ -13,8 +13,8 @@ use nexora_core::storage::AppDatabase as Db;
 use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
 
 pub const LABEL: &str = "widget";
-const WIDTH: f64 = 264.0;
-const HEIGHT: f64 = 388.0;
+const WIDTH: f64 = 232.0;
+const HEIGHT: f64 = 340.0;
 const MARGIN: f64 = 24.0;
 
 const NO_POS: i32 = i32::MIN;

@@ -276,6 +276,7 @@ export interface AppSettings {
   widget_on_close: boolean;
   widget_on_top: boolean;
   widget_locked: boolean;
+  widget_animated: boolean;
   widget_x: number | null;
   widget_y: number | null;
 }

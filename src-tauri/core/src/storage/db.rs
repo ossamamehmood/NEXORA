@@ -69,6 +69,8 @@ pub struct AppSettings {
     pub widget_on_top: bool,
     /// Lock the widget in place (no dragging).
     pub widget_locked: bool,
+    /// Let the widget's assistant move and animate. Independent of Lite mode.
+    pub widget_animated: bool,
     /// Where you last left the widget (screen pixels). None = top right corner.
     pub widget_x: Option<i32>,
     pub widget_y: Option<i32>,
@@ -107,6 +109,7 @@ impl Default for AppSettings {
             widget_on_close: true,
             widget_on_top: true,
             widget_locked: false,
+            widget_animated: true,
             widget_x: None,
             widget_y: None,
         }
@@ -510,6 +513,15 @@ impl AppDatabase {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn widget_defaults_and_old_settings_files() {
+        let d = AppSettings::default();
+        assert!(d.widget_on_close && d.widget_animated && !d.widget_locked);
+        // A settings file written before the widget existed still loads, with the widget on.
+        let old: AppSettings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
+        assert!(old.widget_animated && old.widget_on_close);
+    }
 
     fn store() -> (tempfile::TempDir, AppDatabase) {
         let d = tempfile::tempdir().unwrap();

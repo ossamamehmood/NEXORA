@@ -173,7 +173,7 @@ export function SettingsView() {
           <Row title="Warn me when the disk is almost full" body="A notification, at most once a day, when your Windows drive has less than 10% free (and under 15 GB).">
             <Toggle checked={settings.low_disk_alert} onChange={(v) => updateSettings({ low_disk_alert: v })} label="Low disk warning" />
           </Row>
-          <Row title="Desktop widget" body="When you close NEXORA to the tray, a small widget appears in the top right corner with live CPU, memory and disk, Free RAM, a quick junk scan and clean, and a Game Mode switch. It only exists while it's on screen. Close it with the X, pin it on top, or lock it where you like.">
+          <Row title="Desktop widget" body="When you close NEXORA to the tray, a small widget appears in the top right corner of your desktop, behind your other windows, with live CPU, memory and disk, Free RAM, a quick scan and clean, Game Mode, Recycle Bin and power plan. It goes away by itself when Game Mode starts and returns afterwards. Close it with the X, or lock it where you like.">
             <div className="flex items-center gap-3">
               <button className="btn-ghost btn-sm" onClick={() => api.widgetShow()}>Show now</button>
               <Toggle checked={settings.widget_on_close} onChange={(v) => updateSettings({ widget_on_close: v })} label="Show the desktop widget when NEXORA is closed" />

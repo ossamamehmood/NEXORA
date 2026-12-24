@@ -348,3 +348,226 @@ html[data-lite='true'] *::after {
   backdrop-filter: none !important;
   box-shadow: 0 40px 120px -30px rgb(0 0 0 / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.08);
 }
+
+/* Nex, the widget assistant. Transforms and opacity only, so it stays on the compositor. */
+.bd {
+  display: block;
+  overflow: visible;
+  cursor: pointer;
+}
+.bd .body {
+  transform-origin: 90px 106px;
+  animation: bd-breathe 3.6s ease-in-out infinite;
+}
+.bd .legL {
+  transform-origin: 79px 100px;
+  animation: bd-swing 3s ease-in-out infinite;
+}
+.bd .legR {
+  transform-origin: 101px 100px;
+  animation: bd-swing 3s ease-in-out infinite reverse;
+}
+.bd .blink {
+  transform-origin: 90px 43px;
+  animation: bd-blink 5s infinite;
+}
+.bd .armL {
+  transform-origin: 68px 70px;
+  transition: transform 0.25s;
+}
+.bd .armR {
+  transform-origin: 112px 70px;
+  transition: transform 0.25s;
+}
+.bd .head {
+  transform-origin: 90px 64px;
+}
+.bd .all {
+  transform-origin: 90px 106px;
+}
+.bd .tool,
+.bd .open,
+.bd .headset,
+.bd .spark {
+  opacity: 0;
+}
+.bd .glow {
+  opacity: 0;
+}
+.bd[data-s='wave'] .armL {
+  animation: bd-wave 0.45s ease-in-out infinite alternate;
+}
+.bd[data-s='wave'] .open,
+.bd[data-s='cheer'] .open,
+.bd[data-s='game'] .open {
+  opacity: 1;
+}
+.bd[data-s='wave'] .smile,
+.bd[data-s='cheer'] .smile,
+.bd[data-s='game'] .smile {
+  opacity: 0;
+}
+.bd[data-s='scan'] .tool-scan,
+.bd[data-s='clean'] .tool-clean {
+  opacity: 1;
+}
+.bd[data-s='scan'] .armR {
+  animation: bd-scan 0.9s ease-in-out infinite alternate;
+}
+.bd[data-s='scan'] .head {
+  animation: bd-look 1.2s ease-in-out infinite alternate;
+}
+.bd[data-s='scan'] .glow {
+  animation: bd-glow 0.9s ease-in-out infinite alternate;
+}
+.bd[data-s='clean'] .armR {
+  animation: bd-brush 0.34s ease-in-out infinite alternate;
+}
+.bd[data-s='clean'] .all {
+  animation: bd-bob 0.34s ease-in-out infinite alternate;
+}
+.bd[data-s='clean'] .spark,
+.bd[data-s='cheer'] .spark {
+  animation: bd-spark 1s ease-out infinite;
+}
+.bd .s2 {
+  animation-delay: 0.25s !important;
+}
+.bd .s3 {
+  animation-delay: 0.5s !important;
+}
+.bd .s4 {
+  animation-delay: 0.75s !important;
+}
+.bd[data-s='cheer'] .armL {
+  transform: rotate(150deg);
+  animation: bd-cheerL 0.3s ease-in-out infinite alternate;
+}
+.bd[data-s='cheer'] .armR {
+  transform: rotate(-150deg);
+  animation: bd-cheerR 0.3s ease-in-out infinite alternate;
+}
+.bd[data-s='cheer'] .all {
+  animation: bd-jump 0.6s ease-out infinite;
+}
+.bd[data-s='game'] .headset {
+  opacity: 1;
+}
+.bd[data-s='game'] .armR {
+  transform: rotate(-150deg);
+  animation: bd-cheerR 0.3s ease-in-out infinite alternate;
+}
+.bd[data-s='game'] .glow {
+  animation: bd-glow 0.5s ease-in-out infinite alternate;
+}
+.bd-paused,
+.bd-paused * {
+  animation-play-state: paused !important;
+}
+html[data-lite='true'] .bd *,
+html[data-lite='true'] .bd {
+  animation: none !important;
+}
+@keyframes bd-breathe {
+  50% {
+    transform: translateY(-1.6px);
+  }
+}
+@keyframes bd-swing {
+  50% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes bd-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes bd-wave {
+  from {
+    transform: rotate(135deg);
+  }
+  to {
+    transform: rotate(172deg);
+  }
+}
+@keyframes bd-scan {
+  from {
+    transform: rotate(-92deg);
+  }
+  to {
+    transform: rotate(-128deg);
+  }
+}
+@keyframes bd-look {
+  from {
+    transform: rotate(-4deg);
+  }
+  to {
+    transform: rotate(4deg);
+  }
+}
+@keyframes bd-glow {
+  from {
+    stroke-opacity: 0;
+  }
+  to {
+    stroke-opacity: 0.55;
+  }
+}
+@keyframes bd-brush {
+  from {
+    transform: rotate(-30deg);
+  }
+  to {
+    transform: rotate(-78deg);
+  }
+}
+@keyframes bd-bob {
+  to {
+    transform: translateY(-2px);
+  }
+}
+@keyframes bd-spark {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px);
+  }
+}
+@keyframes bd-cheerL {
+  from {
+    transform: rotate(140deg);
+  }
+  to {
+    transform: rotate(165deg);
+  }
+}
+@keyframes bd-cheerR {
+  from {
+    transform: rotate(-140deg);
+  }
+  to {
+    transform: rotate(-165deg);
+  }
+}
+@keyframes bd-jump {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-9px);
+  }
+}

@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.11.0" src="https://img.shields.io/badge/version-2.11.0-B04CFF?style=flat-square" />
+  <img alt="version 2.12.0" src="https://img.shields.io/badge/version-2.12.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -35,6 +35,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 
 ## What's new in 2.9
 
+- **2.12.0:** A new look for the desktop widget: round Free RAM, Quick scan and Game Mode buttons, ring gauges, Recycle Bin and power plan chips, and Nex, a small animated assistant who reacts to everything. The widget now stays on the desktop behind your other windows, has a solid readable background, and closes itself while Game Mode is on.
 - **2.11.0:** A small desktop widget appears in the top right corner when you close NEXORA to the tray: live CPU, memory and disk, Free RAM, a quick junk scan and clean, and a Game Mode switch. It exists only while on screen, and you can pin, lock or close it.
 - **2.10.0:** 18 reversible Windows tweaks in groups (privacy, ads and suggestions, Explorer, gaming, speed), and "Copy my setup" to re-apply your tweaks after a fresh install.
 - **2.9.2:** Delete all and Select all in History to free the restorable copies for good, Select all bars on every long list, Game Mode no longer mistakes chat apps like WhatsApp for a game, and the FPS meter shows its real error.

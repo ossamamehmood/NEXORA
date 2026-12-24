@@ -30,7 +30,6 @@ import type {
   StartupEntry,
   SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section, CleanupHandler, DiskCleanupResult, DriverUpdate, DriverInstallResult, TweakStatus, ImportSummary, ThrottleStatus, TrendSnapshot, BatteryStatus, BatteryHealth, ShortcutScan,
 } from '../types';
-import { mockInvoke } from './mock';
 
 /** True inside the desktop app; false in a normal browser (preview data is used). */
 export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -44,6 +43,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
       throw new Error(typeof e === 'string' ? e : (e as Error)?.message ?? 'Something went wrong');
     }
   }
+  const { mockInvoke } = await import('./mock');
   return mockInvoke<T>(cmd, args);
 }
 
@@ -78,12 +78,12 @@ export const api = {
   hideToTray: () => call<void>('hide_to_tray'),
   freeMemoryNow: () => call<number>('free_memory_now'),
   // Desktop widget
+  widgetDiskSpace: () => call<[number, number]>('widget_disk_space'),
   widgetQuickScan: () => call<[number, number]>('widget_quick_scan'),
   widgetQuickClean: () => call<[number, number]>('widget_quick_clean'),
   widgetClose: () => call<void>('widget_close'),
   widgetShow: () => call<void>('widget_show'),
   widgetOpenApp: () => call<void>('widget_open_app'),
-  widgetSetPinned: (on: boolean) => call<void>('widget_set_pinned', { on }),
   widgetSetLocked: (on: boolean) => call<void>('widget_set_locked', { on }),
   diskCleanupList: () => call<CleanupHandler[]>('list_disk_cleanup'),
   runDiskCleanup: (ids: string[]) => call<DiskCleanupResult>('run_disk_cleanup', { ids }),

@@ -1,11 +1,20 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { App } from './App';
-import { Widget } from './features/Widget';
 import './styles/index.css';
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    {location.search.includes('widget') ? <Widget /> : <App />}
-  </React.StrictMode>,
-);
+// The desktop widget is its own tiny page: it never loads the rest of the app, so it
+// stays small in memory.
+const isWidget = location.search.includes('widget');
+const root = ReactDOM.createRoot(document.getElementById('root')!);
+
+if (isWidget) {
+  import('./features/Widget').then(({ Widget }) => root.render(<Widget />));
+} else {
+  import('./App').then(({ App }) =>
+    root.render(
+      <React.StrictMode>
+        <App />
+      </React.StrictMode>,
+    ),
+  );
+}

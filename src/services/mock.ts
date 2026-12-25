@@ -71,6 +71,18 @@ let tweaks: import('../types').TweakStatus[] = [
   { id: 'task_view_button', category: 'Explorer', title: "Hide the Task View button", body: "Takes the Task View button off the taskbar. Win+Tab still works.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
   { id: 'startup_delay', category: 'Speed', title: "Start your startup apps sooner", body: "Windows waits about 10 seconds after sign-in before it starts your startup apps. This removes that wait, so the desktop is ready sooner.", effect: "Next time you sign in.", admin: false, applied: false, undoable: false, frees_bytes: null },
   { id: 'game_bar_popups', category: 'Gaming', title: "Game Bar tips and controller shortcut off", body: "Stops the Xbox Game Bar startup tips and stops the controller's Xbox button opening Game Bar over your game.", effect: "Next time a game starts.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: "widgets_button", category: "Ads and suggestions", title: "Hide the Widgets and news button", body: "Takes the Widgets button (weather and news feed) off the taskbar. You can still open Widgets with Win+W.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: "chat_button", category: "Ads and suggestions", title: "Hide the Chat button", body: "Removes the Chat (Teams) button from the taskbar. Teams itself is not touched.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: "settings_suggestions", category: "Ads and suggestions", title: "No suggestions in the Settings app", body: "Stops the Settings app showing suggested content, tips and promotions in its pages.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: "explorer_promos", category: "Ads and suggestions", title: "No promotions in File Explorer", body: "Stops File Explorer showing sync provider notices and upsell banners above your files.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: "search_highlights", category: "Privacy", title: "Plain Start search, no highlights", body: "Removes the daily search highlights picture and keeps Start search from querying your work or Microsoft account in the cloud.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: "typing_data", category: "Privacy", title: "Stop collecting typing and handwriting data", body: "Windows stops gathering what you type and write to build its word suggestions. Autocorrect keeps working.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: "feedback_prompts", category: "Privacy", title: "No feedback pop-ups", body: "Windows stops asking you to rate things and give feedback.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: "start_tracking", category: "Privacy", title: "Do not track apps and files for Start", body: "Start stops remembering which apps you launch and which files you open to build its Most used and Recent lists. Pinned apps stay.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: "explorer_this_pc", category: "Explorer", title: "Open File Explorer on This PC", body: "New Explorer windows open on This PC (your drives) instead of Home with recent and pinned files.", effect: "Next time you open Explorer.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: "snap_flyout", category: "Explorer", title: "No snap layout pop-up on the maximize button", body: "Stops the layout picker appearing when you hover the maximize button. Win+Z and dragging to the screen edge still snap windows.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: "aero_shake", category: "Explorer", title: "Turn off shake to minimize", body: "Shaking a window by its title bar no longer minimizes all your other windows, a common accident with a mouse or touchpad.", effect: "Right away.", admin: false, applied: false, undoable: false, frees_bytes: null },
+  { id: "telemetry_tasks", category: "Privacy", title: "Pause Windows data-collection tasks", body: "Turns off six scheduled tasks that gather usage and compatibility data (the Customer Experience Improvement Program and feedback tasks). Windows Update, Defender and your apps are not touched, and Undo turns them back on.", effect: "Right away. Needs administrator rights.", admin: true, applied: false, undoable: false, frees_bytes: null },
   { id: 'hibernation', category: 'Disk', title: 'Hibernation off', body: 'Deletes hiberfil.sys, often 3 to 13 GB. Sleep keeps working, but Hibernate and Fast Startup stop until you undo this.', effect: 'Right away. Needs administrator rights.', admin: true, applied: false, undoable: false, frees_bytes: 6_400_000_000 },
 ];
 const taskStarts: Record<string, number> = {};
@@ -263,7 +275,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.16.0');
+      return r('2.17.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {

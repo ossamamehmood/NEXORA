@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, isDesktop } from '../services/api';
 import { applyTheme } from '../lib/app-state';
 import { Buddy, type BuddyKind, type BuddyState } from './Buddy';
+import { ShipGlass, ShipHull } from './Ship';
 import { petListen, petSend, onTauri, type PetMsg } from '../services/petbus';
 import {
-  clampToArea,
   countReversals,
+  flightSpeed,
   homePos,
   inertiaStep,
   nearHome,
@@ -22,28 +23,38 @@ import {
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
 const between = (a: number, b: number) => a + Math.random() * (b - a);
 
+type How = 'walk' | 'run' | 'dash' | 'ship' | 'glide';
+type Ship = 'off' | 'in' | 'on' | 'out';
+
 /**
  * The desktop buddy: a small transparent window with Nex or Mira in it. It sits on top of the
- * widget, wanders the desktop (behind your apps), runs to whichever widget button you press,
- * and can be dragged, tossed and shaken. Everything runs only while it is visible, the walking
- * loop only exists during a trip, and the window is destroyed when Game Mode starts.
+ * widget, wanders the desktop behind your apps, flies like a superhero to the widget button you
+ * press and taps it with his hand, sweeps the desktop with a brush or scanner while a job runs,
+ * rides his spaceship, and can be dragged, tossed, shaken, dropped (double-click) and teased.
+ * Everything runs only while it is visible, the movement loop only exists during a trip, and
+ * the window is destroyed when Game Mode starts.
  */
 export function Pet() {
   const [kind, setKind] = useState<BuddyKind>('nex');
   const [base, setBase] = useState<BuddyState>('idle');
-  const [walking, setWalking] = useState<'walk' | 'run' | null>(null);
+  const [walking, setWalking] = useState<How | null>(null);
   const [flip, setFlip] = useState(false);
+  const [tilt, setTilt] = useState(0);
   const [said, setSaid] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
+  const [ship, setShip] = useState<Ship>('off');
+  const [boarded, setBoarded] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
   const envRef = useRef<Env | null>(null);
   const posRef = useRef<Pt>({ x: 0, y: 0 });
   const mode = useRef<'home' | 'roam' | 'busy' | 'drag'>('home');
   const trip = useRef(0);
+  const epoch = useRef(0);
+  const sweepOn = useRef(false);
   const stateTimer = useRef<number>();
   const sayTimer = useRef<number>();
   const lastActive = useRef(Date.now());
-  const nextWander = useRef(Date.now() + 20_000);
+  const nextWander = useRef(Date.now() + 15_000);
   const roam = useRef(true);
   const still = useRef(false);
   const baseRef = useRef<BuddyState>('idle');
@@ -53,6 +64,9 @@ export function Pet() {
   const eyeRaf = useRef(0);
   const flipRef = useRef(false);
   flipRef.current = flip;
+  const lastClick = useRef(0);
+  const pokes = useRef<number[]>([]);
+  const holdTimer = useRef<number>();
 
   const play = useCallback((s: BuddyState, ms = 0) => {
     window.clearTimeout(stateTimer.current);
@@ -74,16 +88,18 @@ export function Pet() {
     return e;
   }, []);
 
-  /** Walk (or run) to a spot. Resolves true on arrival, false if something else took over. */
+  /** Moves the window to a spot. Resolves true on arrival, false if something else took over. */
   const goTo = useCallback(
-    (to: Pt, errand: boolean) =>
+    (to: Pt, how: How) =>
       new Promise<boolean>((resolve) => {
         const e = envRef.current;
         if (!e) return resolve(false);
         const id = ++trip.current;
         let p = { ...posRef.current };
-        const speed = walkSpeed(Math.hypot(to.x - p.x, to.y - p.y), e.scale, errand);
-        setWalking(errand ? 'run' : 'walk');
+        const d = Math.hypot(to.x - p.x, to.y - p.y);
+        const speed =
+          how === 'walk' ? walkSpeed(d, e.scale, false) : how === 'run' ? walkSpeed(d, e.scale, true) : how === 'glide' ? 300 * e.scale : flightSpeed(d, e.scale, how === 'ship');
+        setWalking(how === 'glide' ? null : how);
         let last = performance.now();
         const timer = window.setInterval(() => {
           if (trip.current !== id) {
@@ -94,13 +110,17 @@ export function Pet() {
           const dt = Math.min(0.1, (now - last) / 1000);
           last = now;
           const st = stepToward(p, to, speed * dt);
-          if (Math.abs(st.dx) > 6) setFlip(st.dx < 0);
+          if (Math.abs(st.dx) > 6) {
+            setFlip(st.dx < 0);
+            if (how === 'ship') setTilt(st.dx < 0 ? -9 : 9);
+          }
           p = { x: st.x, y: st.y };
           posRef.current = p;
           void api.petMove(p.x, p.y);
           if (st.done) {
             window.clearInterval(timer);
             setWalking(null);
+            setTilt(0);
             resolve(true);
           }
         }, 33);
@@ -108,20 +128,25 @@ export function Pet() {
     [],
   );
 
+  /** Stops whatever he was doing (a trip, a sweep, a ride in progress). */
   const cancelTrip = useCallback(() => {
     trip.current++;
+    epoch.current++;
+    sweepOn.current = false;
     setWalking(null);
+    setTilt(0);
   }, []);
 
   const goHome = useCallback(
-    async (errand = false) => {
+    async (how: How = 'walk') => {
+      const ep = epoch.current;
       const e = await refreshEnv();
       const h = e ? homePos(e) : null;
-      if (!e || !h) return;
+      if (!e || !h || ep !== epoch.current) return;
       if (still.current) {
         posRef.current = h;
         void api.petMove(h.x, h.y);
-      } else if (!(await goTo(h, errand))) return;
+      } else if (!(await goTo(h, how))) return;
       mode.current = 'home';
       setFlip(false);
       nextWander.current = Date.now() + between(20_000, 45_000);
@@ -130,56 +155,251 @@ export function Pet() {
     [goTo, refreshEnv],
   );
 
-  // A job from the widget: run to the button, stomp it, tell the widget, go back.
+  // A job from the widget: fly to the button like a superhero, tap it with his hand, fly back.
   const errand = useCallback(
     async (m: Extract<PetMsg, { t: 'errand' }>) => {
       lastActive.current = Date.now();
       if (mode.current === 'drag') return void petSend({ t: 'pressed', rid: m.rid });
       cancelTrip();
+      const ep = epoch.current;
       mode.current = 'busy';
       window.clearTimeout(stateTimer.current);
+      setShip('off');
+      setBoarded(false);
       const e = await refreshEnv();
       const spot = e ? standOn(e, { x: m.x, y: m.y, w: m.w, h: m.h }) : null;
+      if (ep !== epoch.current) return;
       if (!e || !spot || still.current) {
         void petSend({ t: 'pressed', rid: m.rid });
         mode.current = 'home';
         return;
       }
-      const target = clampToArea(spot, e);
-      if (!(await goTo(target, true))) return;
+      if (!(await goTo(spot, 'dash'))) return;
+      setFlip(false);
       void api.petRestack();
       setBase('press');
-      await wait(190);
+      await wait(330);
       void petSend({ t: 'pressed', rid: m.rid });
-      await wait(260);
+      await wait(430);
+      if (ep !== epoch.current) return;
+      setBase('cheer');
+      await wait(350);
+      if (ep !== epoch.current) return;
       setBase('idle');
-      await goHome(true);
+      await goHome('dash');
     },
     [cancelTrip, goHome, goTo, refreshEnv],
   );
+
+  // While a scan or clean runs, he sweeps around the desktop with the scanner or the brush.
+  const startSweep = useCallback(
+    async (tool: 'scan' | 'clean') => {
+      window.clearTimeout(stateTimer.current);
+      if (mode.current === 'drag') return;
+      cancelTrip();
+      const ep = epoch.current;
+      setShip('off');
+      setBoarded(false);
+      setBase(tool);
+      if (!roam.current || still.current) return;
+      sweepOn.current = true;
+      mode.current = 'busy';
+      const e = await refreshEnv();
+      if (!e || ep !== epoch.current) return;
+      const t0 = Date.now();
+      while (ep === epoch.current && Date.now() - t0 < 20_000) {
+        if (!(await goTo(randomSpot(e), 'glide'))) return;
+      }
+      if (ep === epoch.current) {
+        sweepOn.current = false;
+        await goHome('dash');
+      }
+    },
+    [cancelTrip, goHome, goTo, refreshEnv],
+  );
+
+  const finishSweep = useCallback(async () => {
+    cancelTrip();
+    const ep = epoch.current;
+    play('cheer', 1500);
+    say('All done!', 1800);
+    await wait(900);
+    if (ep === epoch.current) await goHome('dash');
+  }, [cancelTrip, goHome, play, say]);
+
+  // Double-click: he falls to the bottom of the screen, lies there, gets up and walks back.
+  const fall = useCallback(async () => {
+    if (mode.current === 'drag') return;
+    cancelTrip();
+    const ep = epoch.current;
+    mode.current = 'busy';
+    window.clearTimeout(stateTimer.current);
+    setShip('off');
+    setBoarded(false);
+    setSaid(null);
+    const e = await refreshEnv();
+    if (!e || ep !== epoch.current) return;
+    const origin = { ...posRef.current };
+    say('Whoa!', 1200);
+    setBase('fly');
+    if (!still.current) {
+      const floor = e.area.y + e.area.h - e.pet.h;
+      let y = origin.y;
+      let vy = -420 * e.scale;
+      let t = performance.now();
+      await new Promise<void>((res) => {
+        const timer = window.setInterval(() => {
+          if (ep !== epoch.current) {
+            window.clearInterval(timer);
+            return res();
+          }
+          const n = performance.now();
+          const dt = Math.min(0.05, (n - t) / 1000);
+          t = n;
+          vy += 2600 * e.scale * dt;
+          y += vy * dt;
+          if (y >= floor) {
+            y = floor;
+            if (vy > 700 * e.scale) vy = -vy * 0.28;
+            else {
+              window.clearInterval(timer);
+              posRef.current = { x: origin.x, y };
+              void api.petMove(origin.x, y);
+              return res();
+            }
+          }
+          posRef.current = { x: origin.x, y };
+          void api.petMove(origin.x, y);
+        }, 16);
+      });
+    }
+    if (ep !== epoch.current) return;
+    setBase('lie');
+    say('Ouch…', 1600);
+    await wait(1700);
+    if (ep !== epoch.current) return;
+    setBase('getup');
+    await wait(900);
+    if (ep !== epoch.current) return;
+    play('cheer', 1200);
+    say("I'm okay!", 1400);
+    await wait(700);
+    if (ep !== epoch.current) return;
+    if (!still.current && (await goTo(origin, 'run'))) {
+      const e2 = await refreshEnv();
+      if (e2 && nearHome(e2, posRef.current)) await goHome();
+      else mode.current = 'roam';
+    } else if (ep === epoch.current) mode.current = 'roam';
+    nextWander.current = Date.now() + between(15_000, 35_000);
+    void api.petRestack();
+  }, [cancelTrip, goHome, goTo, play, refreshEnv, say]);
+
+  // Hop into the spaceship, fly to a spot, park and climb out.
+  const rideShip = useCallback(
+    async (to?: Pt) => {
+      if (mode.current === 'drag') return;
+      cancelTrip();
+      const ep = epoch.current;
+      mode.current = 'busy';
+      window.clearTimeout(stateTimer.current);
+      setBase('idle');
+      const e = await refreshEnv();
+      if (!e || ep !== epoch.current) return;
+      const target = to ?? randomSpot(e);
+      setShip('in');
+      say('Ship time!', 1400);
+      await wait(650);
+      if (ep !== epoch.current) return;
+      setBoarded(true);
+      setBase('sit');
+      await wait(650);
+      if (ep !== epoch.current) return;
+      if (!still.current && !(await goTo(target, 'ship'))) return;
+      await wait(250);
+      if (ep !== epoch.current) return;
+      setBoarded(false);
+      await wait(550);
+      if (ep !== epoch.current) return;
+      setShip('out');
+      play('wave', 1500);
+      say("Parked!", 1500);
+      await wait(650);
+      if (ep !== epoch.current) return;
+      setShip('off');
+      mode.current = 'roam';
+      void api.petRestack();
+      nextWander.current = Date.now() + between(12_000, 26_000);
+    },
+    [cancelTrip, goTo, play, refreshEnv, say],
+  );
+
+  const annoyed = useCallback(async () => {
+    if (mode.current === 'drag' || mode.current === 'busy') return;
+    say('Hey! Stop poking me!', 2400);
+    play('annoyed', 2600);
+  }, [play, say]);
+
+  const huff = useCallback(async () => {
+    if (mode.current === 'drag' || mode.current === 'busy') return;
+    cancelTrip();
+    const ep = epoch.current;
+    mode.current = 'busy';
+    pokes.current = [];
+    say("That's it, I'm leaving!", 2000);
+    play('annoyed');
+    await wait(1700);
+    const e = await refreshEnv();
+    if (!e || ep !== epoch.current) return;
+    if (!still.current && !(await goTo(randomSpot(e), 'dash'))) return;
+    play('sit', 9000);
+    say('Hmph.', 2200);
+    await wait(9000);
+    if (ep !== epoch.current) return;
+    say('…okay, I forgive you.', 2200);
+    await wait(1200);
+    if (ep === epoch.current) await goHome('dash');
+  }, [cancelTrip, goHome, goTo, play, refreshEnv, say]);
 
   const wander = useCallback(async () => {
     if (!roam.current || still.current) return;
     const e = await refreshEnv();
     if (!e || mode.current === 'drag' || mode.current === 'busy') return;
+    const ep = epoch.current;
     const away = !nearHome(e, posRef.current);
     const r = Math.random();
-    if (away && r < 0.45) return void goHome();
-    if (r < 0.7) {
+    if (away && r < 0.4) return void goHome();
+    if (r < 0.3) {
       mode.current = 'roam';
-      const ok = await goTo(randomSpot(e), false);
-      if (!ok) return;
+      if (!(await goTo(randomSpot(e), 'walk'))) return;
+    } else if (r < 0.45) {
+      return void rideShip();
+    } else if (r < 0.6) {
       mode.current = 'roam';
-      void api.petRestack();
-      const t = Math.random();
-      if (t < 0.4) play('wave', 1400);
-      else if (t < 0.65) play('cheer', 1300);
-      nextWander.current = Date.now() + between(9_000, 24_000);
+      say('Patrol time!', 1400);
+      if (!(await goTo(randomSpot(e), 'dash'))) return;
+    } else if (r < 0.72) {
+      play('music', 4200);
+      nextWander.current = Date.now() + between(12_000, 26_000);
+      return;
     } else {
-      play(r < 0.85 ? 'wave' : 'cheer', 1400);
+      play(r < 0.86 ? 'wave' : 'cheer', 1400);
       nextWander.current = Date.now() + between(14_000, 32_000);
+      return;
     }
-  }, [goHome, goTo, play, refreshEnv]);
+    if (ep !== epoch.current) return;
+    mode.current = 'roam';
+    setFlip(false);
+    void api.petRestack();
+    const t = Math.random();
+    if (t < 0.4) {
+      const ms = between(12_000, 22_000);
+      play('sit', ms);
+      nextWander.current = Date.now() + ms + 4000;
+    } else {
+      if (t < 0.7) play('wave', 1400);
+      nextWander.current = Date.now() + between(9_000, 24_000);
+    }
+  }, [goHome, goTo, play, refreshEnv, rideShip, say]);
 
   const endDrag = useCallback(async () => {
     const pts = samples.current;
@@ -193,6 +413,7 @@ export function Pet() {
     const speed = Math.hypot(v.x, v.y);
     lastActive.current = Date.now();
     nextWander.current = Date.now() + between(15_000, 35_000);
+    const ep = ++epoch.current;
     if (reversals >= 4) {
       mode.current = 'busy';
       play('dizzy', 2300);
@@ -205,6 +426,10 @@ export function Pet() {
       let t = performance.now();
       await new Promise<void>((res) => {
         const timer = window.setInterval(() => {
+          if (ep !== epoch.current) {
+            window.clearInterval(timer);
+            return res();
+          }
           const n = performance.now();
           const dt = Math.min(0.05, (n - t) / 1000);
           t = n;
@@ -217,10 +442,14 @@ export function Pet() {
           }
         }, 16);
       });
+      if (ep !== epoch.current) return;
       play('cheer', 1400);
       say('Wheee!', 1600);
       await wait(1200);
+    } else {
+      play('sit', 6000);
     }
+    if (ep !== epoch.current) return;
     const e2 = await refreshEnv();
     if (e2 && nearHome(e2, posRef.current)) await goHome();
     else mode.current = 'roam';
@@ -246,7 +475,7 @@ export function Pet() {
       await refreshEnv();
       await goHome();
       play('wave', 1600);
-      say('Hi! Drag me anywhere.', 3000);
+      say('Hi! Double-click me. Right-click for my ship.', 4200);
     })();
     const offs: Array<() => void> = [];
     let dead = false;
@@ -255,7 +484,11 @@ export function Pet() {
       petListen((m) => {
         if (m.t === 'play') {
           lastActive.current = Date.now();
-          if (m.state && mode.current !== 'drag') play(m.state, m.ms ?? 0);
+          if (m.state && mode.current !== 'drag') {
+            if (m.state === 'scan' || m.state === 'clean') void startSweep(m.state);
+            else if (sweepOn.current) void finishSweep();
+            else play(m.state, m.ms ?? 0);
+          }
           if (m.say) say(m.say, m.sayMs);
         } else if (m.t === 'errand') void errand(m);
         else if (m.t === 'home') void goHome();
@@ -330,6 +563,7 @@ export function Pet() {
     }
   };
 
+  // Eyes follow the cursor, and the whole figure tilts a little toward it for a soft 3D feel.
   const onMouse = (e: React.MouseEvent) => {
     wake();
     if (eyeRaf.current) return;
@@ -340,9 +574,11 @@ export function Pet() {
       if (!el) return;
       const b = el.getBoundingClientRect();
       const c = (v: number) => Math.max(-1, Math.min(1, v));
-      const dx = c((clientX - (b.left + b.width / 2)) / 120);
+      const dx = c((clientX - (b.left + b.width / 2)) / 140);
+      const dy = c((clientY - (b.top + b.height * 0.3)) / 140);
       el.style.setProperty('--ex', String(flipRef.current ? -dx : dx));
-      el.style.setProperty('--ey', String(c((clientY - (b.top + b.height * 0.3)) / 120)));
+      el.style.setProperty('--ey', String(dy));
+      el.style.transform = `perspective(420px) rotateY(${(flipRef.current ? -dx : dx) * 9}deg) rotateX(${-dy * 5}deg)`;
     });
   };
 
@@ -352,13 +588,23 @@ export function Pet() {
     if (e.button !== 0) return;
     wake();
     down.current = { x: e.clientX, y: e.clientY };
+    window.clearTimeout(holdTimer.current);
+    holdTimer.current = window.setTimeout(() => {
+      if (!down.current || mode.current === 'drag' || mode.current === 'busy') return;
+      down.current = null;
+      play('cheer', 1600);
+      say('Hehe, that tickles!', 1800);
+    }, 700);
   };
   const onMove = async (e: React.PointerEvent) => {
     const d = down.current;
     if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) return;
     down.current = null;
+    window.clearTimeout(holdTimer.current);
     if (!isDesktop) return;
     cancelTrip();
+    setShip('off');
+    setBoarded(false);
     window.clearTimeout(stateTimer.current);
     mode.current = 'drag';
     samples.current = [];
@@ -371,32 +617,63 @@ export function Pet() {
     releaseTimer.current = window.setTimeout(() => void endDrag(), 400);
   };
   const onUp = () => {
-    if (down.current) {
-      down.current = null;
+    window.clearTimeout(holdTimer.current);
+    if (!down.current) return;
+    down.current = null;
+    if (mode.current === 'busy' || mode.current === 'drag') return;
+    const now = Date.now();
+    if (now - lastClick.current < 420) {
+      lastClick.current = 0;
+      pokes.current = [];
+      void fall();
+      return;
+    }
+    lastClick.current = now;
+    pokes.current = [...pokes.current.filter((t) => now - t < 6000), now];
+    if (pokes.current.length >= 7) void huff();
+    else if (pokes.current.length >= 4) void annoyed();
+    else {
       play('wave', 1200);
       void petSend({ t: 'clicked' });
     }
   };
 
-  const shown: BuddyState = walking ?? base;
+  const shown: BuddyState = walking === 'ship' ? 'sit' : walking === 'dash' ? 'super' : walking === 'run' ? 'run' : walking === 'walk' ? 'walk' : base;
+  const onShip = ship !== 'off';
 
   return (
-    <div className="relative h-full w-full" onMouseMove={onMouse} onMouseLeave={() => undefined}>
+    <div className="relative h-full w-full overflow-hidden" onMouseMove={onMouse} onContextMenu={(e) => { e.preventDefault(); if (mode.current !== 'busy' && mode.current !== 'drag') void rideShip(); }}>
       {said && (
-        <div
-          className="pet-bubble absolute left-1/2 top-1 z-10 w-max max-w-[150px] -translate-x-1/2 rounded-2xl rounded-bl-sm border border-line/25 bg-surface px-2.5 py-1.5 text-center text-[11px] leading-tight text-ink shadow-md"
-        >
+        <div className="pet-bubble absolute left-1/2 top-1 z-30 w-max max-w-[170px] -translate-x-1/2 rounded-2xl rounded-bl-sm border border-line/25 bg-surface px-2.5 py-1.5 text-center text-[11px] leading-tight text-ink shadow-md">
           {said}
         </div>
       )}
-      <div
-        className="absolute bottom-[4px] left-1/2 -ml-[72px] touch-none"
-        style={{ width: 144, height: 106, transform: flip ? 'scaleX(-1)' : undefined }}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-      >
-        <Buddy kind={kind} state={shown} paused={paused} onClick={() => undefined} svgRef={svgRef} />
+      <div className="absolute inset-0" style={{ transform: tilt ? `rotate(${tilt}deg)` : undefined, transformOrigin: '50% 92%', transition: 'transform .3s ease-out' }}>
+        {onShip && (
+          <div className={`absolute bottom-[2px] left-1/2 -ml-[75px] z-10 ${ship === 'in' ? 'ship-in' : ship === 'out' ? 'ship-out' : 'ship-bob'}`} style={{ width: 150, height: 92 }}>
+            <ShipHull />
+          </div>
+        )}
+        <div
+          className="absolute bottom-[4px] left-1/2 -ml-[72px] z-20 touch-none"
+          style={{
+            width: 144,
+            height: 106,
+            transformOrigin: '50% 70%',
+            transform: `${flip ? 'scaleX(-1) ' : ''}${boarded ? 'translateY(-8px) scale(0.42)' : ''}` || undefined,
+            transition: 'transform .45s cubic-bezier(.3,1.3,.5,1)',
+          }}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+        >
+          <Buddy kind={kind} state={shown} paused={paused} onClick={() => undefined} svgRef={svgRef} moving={walking !== null} />
+        </div>
+        {onShip && (
+          <div className={`pointer-events-none absolute bottom-[2px] left-1/2 -ml-[75px] z-30 ${ship === 'in' ? 'ship-in' : ship === 'out' ? 'ship-out' : 'ship-bob'}`} style={{ width: 150, height: 92 }}>
+            <ShipGlass />
+          </div>
+        )}
       </div>
     </div>
   );

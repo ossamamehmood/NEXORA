@@ -855,3 +855,305 @@ html.pet body,
 html.pet #root {
   background: transparent !important;
 }
+
+/* Hero buddy (2.16): hand presses, superhero flight, sit, fall, annoyed, music. Transforms and opacity only. */
+.bd .cape,
+.bd .brow,
+.bd .vein,
+.bd .frown,
+.bd .notes,
+.bd .lines {
+  opacity: 0;
+}
+.bd .cape {
+  transform-origin: 90px 68px;
+  transition: opacity 0.2s;
+}
+.bd .sleeveR {
+  transform-origin: 113px 65px;
+}
+.bd .headset {
+  opacity: 0;
+}
+.bd[data-s='game'] .cup-glow {
+  animation: bd-glow 0.5s ease-in-out infinite alternate;
+}
+.bd[data-s='press'] .all {
+  animation: bd-hover 0.5s ease-in-out infinite alternate;
+}
+.bd[data-s='press'] .armL {
+  transform: rotate(26deg);
+}
+.bd[data-s='press'] .armR {
+  transform: rotate(-9deg);
+  animation: none;
+}
+.bd[data-s='press'] .sleeveR {
+  transform: scaleY(1.55);
+}
+.bd[data-s='press'] .handR {
+  animation: bd-tap 0.3s ease-in-out infinite alternate;
+}
+.bd[data-s='press'] .fist-glow {
+  animation: bd-fist 0.3s ease-in-out infinite alternate;
+}
+.bd[data-s='press'] .cape,
+.bd[data-s='fly'] .cape {
+  opacity: 0.95;
+}
+.bd[data-s='press'] .open {
+  opacity: 0;
+}
+.bd[data-s='super'] .all {
+  transform-origin: 90px 86px;
+  animation: bd-super 0.45s ease-in-out infinite alternate;
+}
+.bd[data-s='super'] .armR {
+  transform: rotate(178deg);
+}
+.bd[data-s='super'] .armL {
+  transform: rotate(150deg);
+}
+.bd[data-s='super'] .legL {
+  animation: none;
+  transform: rotate(10deg);
+}
+.bd[data-s='super'] .legR {
+  animation: none;
+  transform: rotate(-6deg);
+}
+.bd[data-s='super'] .cape {
+  opacity: 1;
+  animation: bd-cape 0.22s ease-in-out infinite alternate;
+}
+.bd[data-s='super'] .lines {
+  opacity: 1;
+  animation: bd-lines 0.25s linear infinite;
+}
+.bd[data-s='super'] .smile,
+.bd[data-s='super'] .open {
+  opacity: 1;
+}
+.bd[data-s='super'] .smile {
+  opacity: 0;
+}
+.bd[data-s='sit'] .all {
+  transform: translateY(9px);
+}
+.bd[data-s='sit'] .legL {
+  animation: none;
+  transform: rotate(58deg);
+}
+.bd[data-s='sit'] .legR {
+  animation: none;
+  transform: rotate(-58deg);
+}
+.bd[data-s='sit'] .armL {
+  transform: rotate(14deg);
+}
+.bd[data-s='sit'] .armR {
+  transform: rotate(-14deg);
+}
+.bd[data-s='lie'] .all {
+  transform-origin: 90px 98px;
+  transform: translateY(-2px) rotate(88deg);
+}
+.bd[data-s='lie'] .blink {
+  animation: none;
+  transform: scaleY(0.12);
+}
+.bd[data-s='lie'] .open {
+  opacity: 1;
+}
+.bd[data-s='lie'] .smile {
+  opacity: 0;
+}
+.bd[data-s='lie'] .stars {
+  opacity: 1;
+  transform-origin: 90px -6px;
+  animation: w-spin 1.2s linear infinite;
+}
+.bd[data-s='getup'] .all {
+  transform-origin: 90px 98px;
+  animation: bd-getup 0.85s cubic-bezier(0.3, 1.4, 0.5, 1) forwards;
+}
+.bd[data-s='getup'] .open {
+  opacity: 1;
+}
+.bd[data-s='annoyed'] .brow,
+.bd[data-s='annoyed'] .frown {
+  opacity: 1;
+}
+.bd[data-s='annoyed'] .vein {
+  opacity: 1;
+  animation: bd-pulse 0.5s ease-in-out infinite;
+}
+.bd[data-s='annoyed'] .smile,
+.bd[data-s='annoyed'] .open {
+  opacity: 0;
+}
+.bd[data-s='annoyed'] .armL {
+  transform: rotate(38deg);
+}
+.bd[data-s='annoyed'] .armR {
+  transform: rotate(-38deg);
+}
+.bd[data-s='annoyed'] .head {
+  animation: bd-shake 0.22s ease-in-out infinite alternate;
+}
+.bd[data-s='music'] .notes {
+  opacity: 1;
+}
+.bd[data-s='music'] .note {
+  animation: bd-note 1.4s ease-in-out infinite alternate;
+}
+.bd[data-s='music'] .n2 {
+  animation-delay: 0.5s;
+}
+.bd[data-s='music'] .head {
+  animation: bd-wobble 0.5s ease-in-out infinite alternate;
+}
+.bd[data-s='music'] .cup-glow {
+  animation: bd-glow 0.5s ease-in-out infinite alternate;
+}
+.bd[data-s='music'] .armL {
+  animation: bd-wave 0.5s ease-in-out infinite alternate;
+}
+@keyframes bd-hover {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-3px);
+  }
+}
+@keyframes bd-tap {
+  from {
+    transform: translateY(10px);
+  }
+  to {
+    transform: translateY(16px);
+  }
+}
+@keyframes bd-fist {
+  from {
+    fill-opacity: 0;
+  }
+  to {
+    fill-opacity: 0.55;
+  }
+}
+@keyframes bd-super {
+  from {
+    transform: rotate(77deg) translateY(0);
+  }
+  to {
+    transform: rotate(83deg) translateY(-3px);
+  }
+}
+@keyframes bd-cape {
+  from {
+    transform: skewY(-6deg) scaleX(1.05);
+  }
+  to {
+    transform: skewY(6deg) scaleX(0.9);
+  }
+}
+@keyframes bd-lines {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-14px);
+  }
+}
+@keyframes bd-getup {
+  0% {
+    transform: translateY(-2px) rotate(88deg);
+  }
+  55% {
+    transform: rotate(-8deg) scale(0.96, 1.04);
+  }
+  80% {
+    transform: rotate(3deg) scale(1.04, 0.94);
+  }
+  100% {
+    transform: rotate(0) scale(1);
+  }
+}
+@keyframes bd-shake {
+  from {
+    transform: translateX(-1.4px) rotate(-2deg);
+  }
+  to {
+    transform: translateX(1.4px) rotate(2deg);
+  }
+}
+@keyframes bd-note {
+  from {
+    opacity: 0.2;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-8px);
+  }
+}
+/* the spaceship */
+.ship-flame {
+  transform-origin: 75px 70px;
+  animation: ship-flame 0.14s ease-in-out infinite alternate;
+}
+.ship-light {
+  animation: ship-blink 1s steps(2) infinite;
+}
+.ship-light:nth-child(2) {
+  animation-delay: 0.33s;
+}
+.ship-light:nth-child(3) {
+  animation-delay: 0.66s;
+}
+.ship-in {
+  animation: ship-in 0.6s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+.ship-out {
+  animation: ship-out 0.6s ease-in both;
+}
+.ship-bob {
+  animation: ship-bob 1.2s ease-in-out infinite alternate;
+}
+@keyframes ship-flame {
+  from {
+    transform: scale(1, 0.7);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(1.1, 1.2);
+    opacity: 1;
+  }
+}
+@keyframes ship-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes ship-in {
+  from {
+    opacity: 0;
+    transform: translateY(-90px) scale(0.6);
+  }
+}
+@keyframes ship-out {
+  to {
+    opacity: 0;
+    transform: translateY(-120px) scale(0.5);
+  }
+}
+@keyframes ship-bob {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-4px);
+  }
+}

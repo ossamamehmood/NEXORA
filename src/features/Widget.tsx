@@ -286,6 +286,9 @@ export function Widget() {
       cpu >= 85 ? 'The processor is busy right now.' : 'Processor is calm.',
       disk[1] > 0 && pctOf(disk[0], disk[1]) < 10 ? 'Your drive is nearly full. Try Scan.' : 'Quick scan only touches safe junk.',
       'Cleaned files stay restorable.',
+      'Try double-clicking me. I dare you.',
+      'Right-click me for a spaceship ride.',
+      'Shake me, and I get dizzy.',
       'Game Mode closes me so your game gets everything.',
     ];
     play(Math.random() < 0.5 ? 'wave' : 'cheer', 1500);
@@ -319,27 +322,28 @@ export function Widget() {
       </svg>
 
       <div className="relative mx-1 my-1 flex-1 rounded-[22px] p-px" style={{ background: 'var(--brand)' }}>
-        <div className="relative h-full rounded-[21px] flex flex-col overflow-hidden" style={{ background: 'linear-gradient(165deg, rgb(var(--surface)), rgb(var(--canvas)) 72%)' }}>
-          {/* static HUD backdrop: faint grid and two corner glows, no animation */}
+        <div className="relative h-full rounded-[21px] flex flex-col overflow-hidden" style={{ background: 'linear-gradient(165deg, rgb(var(--surface)), rgb(var(--canvas)) 78%)' }}>
+          {/* static backdrop: soft aurora in the theme colours, a faint grid and a top sheen. No animation. */}
           <div
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                'radial-gradient(circle at 0% 0%, rgb(var(--magenta) / .2), transparent 42%), radial-gradient(circle at 100% 100%, rgb(var(--mint) / .16), transparent 44%)',
+                'radial-gradient(120% 70% at 0% 0%, rgb(var(--magenta) / .34), transparent 56%), radial-gradient(90% 70% at 100% 10%, rgb(var(--indigo) / .3), transparent 60%), radial-gradient(110% 80% at 100% 100%, rgb(var(--mint) / .28), transparent 58%), radial-gradient(70% 50% at 0% 100%, rgb(var(--indigo) / .22), transparent 60%)',
             }}
           />
           <div
-            className="pointer-events-none absolute inset-0 opacity-[0.07]"
+            className="pointer-events-none absolute inset-0 opacity-[0.06]"
             style={{
               backgroundImage: 'linear-gradient(rgb(var(--fg)) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--fg)) 1px, transparent 1px)',
-              backgroundSize: '16px 16px',
-              WebkitMaskImage: 'radial-gradient(circle at 50% 45%, #000, transparent 75%)',
-              maskImage: 'radial-gradient(circle at 50% 45%, #000, transparent 75%)',
+              backgroundSize: '14px 14px',
+              WebkitMaskImage: 'radial-gradient(circle at 50% 45%, #000, transparent 78%)',
+              maskImage: 'radial-gradient(circle at 50% 45%, #000, transparent 78%)',
             }}
           />
+          <div className="pointer-events-none absolute inset-x-3 top-0 h-px" style={{ background: 'linear-gradient(90deg, transparent, rgb(255 255 255 / .55), transparent)' }} />
 
           <div
-            className={cx('relative flex items-center gap-1 pl-3 pr-1.5 h-8 shrink-0 border-b border-line/10', !locked && 'cursor-move')}
+            className={cx('relative flex items-center gap-1 pl-3 pr-1.5 h-7 shrink-0 border-b border-line/10', !locked && 'cursor-move')}
             onMouseDown={(e) => {
               if (e.button === 0 && !lockedRef.current && !(e.target as HTMLElement).closest('button')) void startDrag();
             }}
@@ -357,36 +361,36 @@ export function Widget() {
             </IconBtn>
           </div>
 
-          <div className="relative grid grid-cols-3 px-2 pt-1">
+          <div className="relative mx-2 mt-1.5 grid grid-cols-3 rounded-2xl border border-line/10 bg-fg/[0.045] px-0.5 py-1" style={{ boxShadow: 'inset 0 1px 0 rgb(255 255 255 / .08)' }}>
             <Ring pct={cpu} label="CPU" text={`${cpu}%`} />
             <Ring pct={ramPct} label="RAM" text={`${Math.round(ramPct)}%`} />
             <Ring pct={diskUsed} label="DISK" text={disk[0] ? bytes(disk[0], 0) : '…'} sub="free" />
           </div>
 
-          <div className="relative mx-auto mt-1 flex h-[18px] max-w-[198px] items-center gap-1.5 rounded-full border border-line/15 bg-fg/[0.05] px-2.5 text-[10px] text-ink-2">
+          <div className="relative mx-auto mt-1 flex h-[18px] max-w-[176px] items-center gap-1.5 rounded-full border border-line/15 bg-fg/[0.05] px-2.5 text-[10px] text-ink-2">
             <span className="size-1.5 shrink-0 rounded-full" style={{ background: statusTone, boxShadow: `0 0 6px ${statusTone}` }} />
             <span className="truncate">{status ?? idleHint}</span>
           </div>
 
-          <div className="relative flex items-end justify-center gap-2.5 pt-1.5">
+          <div className="relative flex items-end justify-center gap-1 pt-1.5">
             <Round rid="ram" btnRef={refRam} ripple={ripple} label="Free RAM" busy={busyRam} onClick={() => via(refRam.current, freeRam)} disabled={busyRam}>
-              <Zap className="size-4" />
+              <Zap className="size-3.5" />
             </Round>
             {scan.s === 'found' ? (
               <Round rid="scan" btnRef={refScan} ripple={ripple} label={`Clean ${bytes(scan.bytes)}`} big primary onClick={() => via(refScan.current, quickClean)}>
-                <Sparkles className="size-6" />
+                <Sparkles className="size-5" />
               </Round>
             ) : (
               <Round rid="scan" btnRef={refScan} ripple={ripple} label={scan.s === 'cleaning' ? 'Cleaning' : scan.s === 'scanning' ? 'Scanning' : 'Quick scan'} big primary busy={scanning} onClick={() => via(refScan.current, quickScan)} disabled={scanning}>
-                <Search className="size-6" />
+                <Search className="size-5" />
               </Round>
             )}
             <Round rid="game" btnRef={refGame} ripple={ripple} label={gameOn ? 'Game on' : 'Game Mode'} active={gameOn} onClick={() => via(refGame.current, toggleGame)}>
-              <Gamepad2 className="size-4" />
+              <Gamepad2 className="size-3.5" />
             </Round>
           </div>
 
-          <div className="relative mt-auto grid grid-cols-2 gap-1.5 px-2.5 pb-2.5 pt-2">
+          <div className="relative mt-auto grid grid-cols-2 gap-1.5 px-2 pb-2 pt-1.5">
             <Chip btnRef={refBin} onClick={() => via(refBin.current, emptyBin)} disabled={!bin || bin.items === 0} warn={armBin} title="Empty the Recycle Bin">
               <Trash2 className="size-3 shrink-0" />
               <span className="truncate">{armBin ? 'Tap to confirm' : bin && bin.items > 0 ? `Bin ${bytes(bin.bytes, 0)}` : 'Bin is empty'}</span>
@@ -419,9 +423,9 @@ function Ring({ pct, label, text, sub }: { pct: number; label: string; text: str
   const off = C * (1 - p / 100);
   return (
     <div className="flex flex-col items-center">
-      <div className="relative size-[54px]">
+      <div className="relative size-[48px]">
         <div
-          className="absolute inset-[7px] rounded-full"
+          className="absolute inset-[6px] rounded-full"
           style={{ background: 'radial-gradient(circle at 35% 28%, rgb(var(--raised)), rgb(var(--sunken)))', boxShadow: 'inset 0 2px 3px rgb(var(--fg) / .16), inset 0 -3px 5px rgb(var(--shade) / .45), 0 0 0 1px rgb(var(--line) / .12)' }}
         />
         <svg viewBox="0 0 64 64" className="absolute inset-0 -rotate-90">
@@ -433,7 +437,7 @@ function Ring({ pct, label, text, sub }: { pct: number; label: string; text: str
         </svg>
         <div className="absolute inset-0 grid place-items-center text-center leading-none">
           <div>
-            <div className="num text-[10.5px] font-semibold">{text}</div>
+            <div className="num text-[10px] font-semibold">{text}</div>
             {sub && <div className="text-[7px] text-ink-3 mt-px">{sub}</div>}
           </div>
         </div>
@@ -444,9 +448,9 @@ function Ring({ pct, label, text, sub }: { pct: number; label: string; text: str
 }
 
 function Round({ children, label, onClick, big, primary, busy, active, disabled, rid, btnRef, ripple }: { children: ReactNode; label: string; onClick: () => void; big?: boolean; primary?: boolean; busy?: boolean; active?: boolean; disabled?: boolean; rid: string; btnRef: Ref<HTMLButtonElement>; ripple: string | null }) {
-  const size = big ? 58 : 42;
+  const size = big ? 50 : 37;
   return (
-    <div className="flex flex-col items-center gap-1 w-[66px]">
+    <div className="flex flex-col items-center gap-0.5 w-[58px]">
       <div className="relative" style={{ width: size, height: size }}>
         {primary && !busy && <span className="w-ring-slow absolute -inset-[4px] rounded-full border border-transparent" style={{ borderTopColor: 'rgb(var(--mint) / .7)', borderRightColor: 'rgb(var(--magenta) / .45)' }} />}
         {ripple === rid && <span className="w-ripple absolute inset-0 rounded-full" style={{ background: 'rgb(var(--mint) / .45)' }} />}

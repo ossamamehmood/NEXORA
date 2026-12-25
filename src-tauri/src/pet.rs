@@ -13,11 +13,11 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWi
 
 pub const LABEL: &str = "pet";
 /// Window size in logical pixels.
-const PET_W: f64 = 168.0;
-const PET_H: f64 = 176.0;
+const PET_W: f64 = 224.0;
+const PET_H: f64 = 200.0;
 /// Where the character's feet are inside the window (logical pixels from the top left).
-pub const FEET_X: f64 = 84.0;
-pub const FEET_Y: f64 = 172.0;
+pub const FEET_X: f64 = 112.0;
+pub const FEET_Y: f64 = 196.0;
 /// How far his legs hang over the widget's top edge when he sits on it.
 const SEAT_OVERLAP: f64 = 22.0;
 

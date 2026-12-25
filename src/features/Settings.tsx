@@ -180,7 +180,7 @@ export function SettingsView() {
               <Toggle checked={settings.widget_on_close} onChange={(v) => updateSettings({ widget_on_close: v })} label="Show the desktop widget when NEXORA is closed" />
             </div>
           </Row>
-          <Row title="Desktop buddy" body="Nex or Mira lives with the widget. They walk around your desktop behind your apps, run to the widget button you press, and react when you drag, toss or shake them. They are tiny, only exist while the widget does, and leave the moment Game Mode starts. Turn off roaming and they just sit on the widget.">
+          <Row title="Desktop buddy" body="Nex or Mira lives with the widget. They wander your desktop behind your apps, fly like a superhero to the widget button you press and tap it with their hand, sweep the desktop with a brush or scanner while a job runs, and ride their spaceship. Drag, toss or shake them, double-click to drop them, right-click for a ship ride, poke them too much and they get annoyed. They are tiny, only exist while the widget does, and leave the moment Game Mode starts. Turn off roaming and they just sit on the widget.">
             <div className="flex items-center gap-3">
               <select
                 className="field w-28"

@@ -11,13 +11,16 @@ export function homePos(env: Env): Pt | null {
   return { x: w.x + w.w / 2 - env.feetX * env.scale, y: w.y + env.seatOverlap * env.scale - env.feetY * env.scale };
 }
 
-/** Window position that puts his feet on top of a widget button. `r` is the button's box in the widget's CSS pixels. */
+/** Where his fist is, relative to his feet, in CSS pixels, while he hovers and presses. */
+export const HAND = { x: 18, y: -20 };
+
+/** Window position that puts his fist on the middle of a widget button. `r` is the button's box in the widget's CSS pixels. */
 export function standOn(env: Env, r: Rect): Pt | null {
   const w = env.widget;
   if (!w) return null;
-  const fx = w.x + (r.x + r.w / 2) * env.scale;
-  const fy = w.y + (r.y + 3) * env.scale;
-  return { x: fx - env.feetX * env.scale, y: fy - env.feetY * env.scale };
+  const bx = w.x + (r.x + r.w / 2) * env.scale;
+  const by = w.y + (r.y + r.h / 2) * env.scale;
+  return { x: bx - (env.feetX + HAND.x) * env.scale, y: by - (env.feetY + HAND.y) * env.scale };
 }
 
 /** Keeps the whole window inside the usable desktop. */
@@ -45,6 +48,11 @@ export function stepToward(from: Pt, to: Pt, dist: number): Pt & { dx: number; d
   const d = Math.hypot(dx, dy);
   if (d <= dist || d < 0.5) return { x: to.x, y: to.y, dx, done: true };
   return { x: from.x + (dx / d) * dist, y: from.y + (dy / d) * dist, dx, done: false };
+}
+
+/** Speed of a superhero dash or a spaceship ride, px per second. */
+export function flightSpeed(distance: number, scale: number, ship: boolean): number {
+  return ship ? Math.max(380 * scale, distance / 1.7) : Math.max(760 * scale, distance / 0.9);
 }
 
 /** How long a trip should take: unhurried when wandering, brisk when running an errand. */

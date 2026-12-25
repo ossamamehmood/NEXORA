@@ -14,7 +14,7 @@ use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuild
 
 pub const LABEL: &str = "widget";
 const WIDTH: f64 = 232.0;
-const HEIGHT: f64 = 340.0;
+const HEIGHT: f64 = 256.0;
 const MARGIN: f64 = 24.0;
 
 const NO_POS: i32 = i32::MIN;
@@ -59,7 +59,8 @@ fn default_position(app: &AppHandle) -> Option<PhysicalPosition<i32>> {
     let scale = m.scale_factor();
     let (p, s) = (m.position(), m.size());
     let x = p.x + s.width as i32 - ((WIDTH + MARGIN) * scale) as i32;
-    let y = p.y + (MARGIN * scale) as i32;
+    // Leave room above for the buddy who sits on the widget's top edge.
+    let y = p.y + ((MARGIN + 96.0) * scale) as i32;
     Some(PhysicalPosition::new(x, y))
 }
 
@@ -67,6 +68,7 @@ fn default_position(app: &AppHandle) -> Option<PhysicalPosition<i32>> {
 pub fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.show();
+        crate::pet::show(app);
         return;
     }
     let s = app.try_state::<Db>().map(|d| d.get_settings()).unwrap_or_default();
@@ -83,6 +85,8 @@ pub fn show(app: &AppHandle) {
         // Desktop only: it sits behind every other window and never covers a browser or Explorer.
         .always_on_bottom(true)
         .focused(false)
+        // Clicking it never pulls it in front of the window you are working in.
+        .focusable(false)
         .build();
     let Ok(w) = built else { return };
     let spot = match (s.widget_x, s.widget_y) {
@@ -93,11 +97,13 @@ pub fn show(app: &AppHandle) {
         let _ = w.set_position(p);
         note_moved(p.x, p.y);
     }
+    crate::pet::show(app);
 }
 
 /// Closes the widget completely so it uses no memory.
 pub fn close(app: &AppHandle) {
     persist_position(app);
+    crate::pet::close(app);
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.destroy();
         std::thread::spawn(|| {

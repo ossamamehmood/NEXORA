@@ -1,13 +1,16 @@
 import type { Ref } from 'react';
 
-export type BuddyState = 'idle' | 'wave' | 'scan' | 'clean' | 'cheer' | 'game' | 'run' | 'press' | 'sleep';
+export type BuddyState = 'idle' | 'wave' | 'scan' | 'clean' | 'cheer' | 'game' | 'run' | 'press' | 'sleep' | 'walk' | 'dizzy' | 'fly';
+export type BuddyKind = 'nex' | 'mira';
 
 /**
  * Nex, the widget's assistant: a chibi hooded buddy with cat ears, an infinity visor in
  * the theme gradient and a glowing antenna. Pure SVG with gradients for the toy-like
  * look, moved with CSS transforms only (no canvas, no 3D engine, no images).
  */
-export function Buddy({ state, paused, onClick, svgRef }: { state: BuddyState; paused: boolean; onClick: () => void; svgRef?: Ref<SVGSVGElement> }) {
+export function Buddy({ state, paused, onClick, svgRef, kind = 'nex' }: { state: BuddyState; paused: boolean; onClick: () => void; svgRef?: Ref<SVGSVGElement>; kind?: BuddyKind }) {
+  const mira = kind === 'mira';
+  const name = mira ? 'Mira' : 'Nex';
   return (
     <svg
       ref={svgRef}
@@ -18,7 +21,7 @@ export function Buddy({ state, paused, onClick, svgRef }: { state: BuddyState; p
       data-s={state}
       onClick={onClick}
       role="button"
-      aria-label="Nex, your assistant. Click for a tip."
+      aria-label={`${name}, your desktop buddy. Click for a tip.`}
     >
       <defs>
         <linearGradient id="bd-brand" x1="0" y1="0" x2="1" y2="0">
@@ -34,6 +37,11 @@ export function Buddy({ state, paused, onClick, svgRef }: { state: BuddyState; p
         <linearGradient id="bd-hair" x1="0" y1="0" x2="0.4" y2="1">
           <stop offset="0" stopColor="#4a3f78" />
           <stop offset="1" stopColor="#120c28" />
+        </linearGradient>
+        <linearGradient id="bd-hair2" x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0" stopColor="#ff8fd8" />
+          <stop offset="0.55" stopColor="#b25cf0" />
+          <stop offset="1" stopColor="#4b2a9c" />
         </linearGradient>
         <linearGradient id="bd-shirt" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#38306a" />
@@ -81,6 +89,8 @@ export function Buddy({ state, paused, onClick, svgRef }: { state: BuddyState; p
           <circle cx="90" cy="88" r="8" fill="none" stroke="#ffffff" strokeOpacity="0.4" strokeWidth="1" />
           <ellipse cx="87.5" cy="85.5" rx="2.6" ry="1.8" fill="#ffffff" fillOpacity="0.6" />
 
+          {mira && <path d="M62 96 Q90 88 118 96 L124 112 Q90 120 56 112 Z" fill="url(#bd-pants)" stroke="url(#bd-brand)" strokeWidth="1.6" strokeOpacity="0.8" />}
+
           {/* left arm (waves, cheers) */}
           <g className="armL">
             <rect x="62" y="66" width="12" height="24" rx="6" fill="url(#bd-shirt)" />
@@ -107,23 +117,49 @@ export function Buddy({ state, paused, onClick, svgRef }: { state: BuddyState; p
 
           {/* head: hood with cat ears, round face, soft fringe */}
           <g className="head">
-            <polygon points="58,34 56,4 82,22" fill="url(#bd-shirt)" />
-            <polygon points="122,34 124,4 98,22" fill="url(#bd-shirt)" />
-            <polygon points="62,28 61,12 74,22" fill="#ff5fc6" fillOpacity="0.9" />
-            <polygon points="118,28 119,12 106,22" fill="#45e3f2" fillOpacity="0.9" />
-            <ellipse cx="90" cy="52" rx="37" ry="31" fill="url(#bd-shirt)" />
+            {mira ? (
+              <>
+                {/* twin pigtails with glowing ties */}
+                <g className="tailL">
+                  <path d="M58 40 C40 44 36 70 46 88 C52 76 56 62 62 52 Z" fill="url(#bd-hair2)" />
+                  <circle cx="57" cy="40" r="4.4" fill="#45e3f2" />
+                </g>
+                <g className="tailR">
+                  <path d="M122 40 C140 44 144 70 134 88 C128 76 124 62 118 52 Z" fill="url(#bd-hair2)" />
+                  <circle cx="123" cy="40" r="4.4" fill="#ff5fc6" />
+                </g>
+                <ellipse cx="90" cy="48" rx="36" ry="33" fill="url(#bd-hair2)" />
+              </>
+            ) : (
+              <>
+                <polygon points="58,34 56,4 82,22" fill="url(#bd-shirt)" />
+                <polygon points="122,34 124,4 98,22" fill="url(#bd-shirt)" />
+                <polygon points="62,28 61,12 74,22" fill="#ff5fc6" fillOpacity="0.9" />
+                <polygon points="118,28 119,12 106,22" fill="#45e3f2" fillOpacity="0.9" />
+                <ellipse cx="90" cy="52" rx="37" ry="31" fill="url(#bd-shirt)" />
+              </>
+            )}
             <circle cx="90" cy="46" r="29.5" fill="url(#bd-skin)" />
             <circle cx="70" cy="58" r="5" fill="#ff7aa8" fillOpacity="0.38" />
             <circle cx="110" cy="58" r="5" fill="#ff7aa8" fillOpacity="0.38" />
             {/* fringe */}
-            <path d="M61 44 C58 22 74 13 90 13 C106 13 122 22 119 44 C115 33 109 31 102 36 C97 29 83 29 78 36 C71 31 65 33 61 44 Z" fill="url(#bd-hair)" />
+            <path d="M61 44 C58 22 74 13 90 13 C106 13 122 22 119 44 C115 33 109 31 102 36 C97 29 83 29 78 36 C71 31 65 33 61 44 Z" fill={mira ? 'url(#bd-hair2)' : 'url(#bd-hair)'} />
             <path d="M72 22 Q82 15 94 19" stroke="#ffffff" strokeOpacity="0.2" strokeWidth="2.2" fill="none" strokeLinecap="round" />
             {/* glowing antenna */}
-            <g className="ahoge">
-              <path d="M90 14 C88 6 94 2 98 0" stroke="url(#bd-hair)" strokeWidth="3" fill="none" strokeLinecap="round" />
-              <circle cx="98" cy="0" r="4.2" fill="#45e3f2" />
-              <circle cx="97" cy="-1" r="1.4" fill="#ffffff" />
-            </g>
+            {mira ? (
+              <g className="ahoge">
+                {/* bow */}
+                <path d="M96 14 L108 6 L108 22 Z" fill="#ff5fc6" />
+                <path d="M96 14 L84 6 L84 22 Z" fill="#ff5fc6" />
+                <circle cx="96" cy="14" r="3.6" fill="#ffd3f1" />
+              </g>
+            ) : (
+              <g className="ahoge">
+                <path d="M90 14 C88 6 94 2 98 0" stroke="url(#bd-hair)" strokeWidth="3" fill="none" strokeLinecap="round" />
+                <circle cx="98" cy="0" r="4.2" fill="#45e3f2" />
+                <circle cx="97" cy="-1" r="1.4" fill="#ffffff" />
+              </g>
+            )}
             {/* infinity visor in the theme gradient */}
             <path className="glow" d="M90 47 C86 35 65 35 65 47 C65 59 86 59 90 47 C94 35 115 35 115 47 C115 59 94 59 90 47 Z" fill="none" stroke="#45e3f2" strokeWidth="10" strokeOpacity="0" />
             <path d="M90 47 C86 35 65 35 65 47 C65 59 86 59 90 47 C94 35 115 35 115 47 C115 59 94 59 90 47 Z" fill="#ffffff" fillOpacity="0.95" stroke="url(#bd-brand)" strokeWidth="4.8" strokeLinejoin="round" />
@@ -139,6 +175,12 @@ export function Buddy({ state, paused, onClick, svgRef }: { state: BuddyState; p
                 <circle cx="104.6" cy="49.6" r="0.9" fill="#ffffff" />
               </g>
             </g>
+            {mira && (
+              <g stroke="#2a1450" strokeWidth="2" strokeLinecap="round" fill="none">
+                <path d="M70 41 L66.5 38.5 M73 39.5 L71.5 36" />
+                <path d="M110 41 L113.5 38.5 M107 39.5 L108.5 36" />
+              </g>
+            )}
             <path className="smile" d="M85 62 Q90 66.5 95 62" stroke="#c2506a" strokeWidth="2.2" fill="none" strokeLinecap="round" />
             <ellipse className="open" cx="90" cy="63.5" rx="4" ry="3.4" fill="#8a2040" />
             {/* headset, only while Game Mode starts */}
@@ -148,6 +190,12 @@ export function Buddy({ state, paused, onClick, svgRef }: { state: BuddyState; p
               <rect x="115" y="40" width="10" height="17" rx="5" fill="#ff5fc6" />
             </g>
           </g>
+        </g>
+
+        <g className="stars">
+          <circle className="star st1" cx="72" cy="6" r="3" fill="#ffd45e" />
+          <circle className="star st2" cx="90" cy="2" r="2.6" fill="#ff5fc6" />
+          <circle className="star st3" cx="108" cy="6" r="3" fill="#45e3f2" />
         </g>
 
         <g className="zzs" fill="#b9a8ff" fontFamily="monospace" fontWeight="700">

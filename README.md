@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.14.0" src="https://img.shields.io/badge/version-2.14.0-B04CFF?style=flat-square" />
+  <img alt="version 2.15.0" src="https://img.shields.io/badge/version-2.15.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -35,6 +35,8 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 
 ## What's new in 2.9
 
+- **2.15.0:** A desktop buddy. Pick Nex (boy) or Mira (girl) in Settings and they live on your desktop behind your apps: they wander around, run to the widget button you press and stomp it, nap when it's quiet, and react when you drag, toss or shake them. They leave when Game Mode starts.
+- **2.14.0:** A smaller, cuter widget and a fix for Nex not moving on PCs with Windows animations turned off.
 - **2.13.0:** Nex now runs to the button you press and jumps on it, his eyes follow your cursor, he naps when it's quiet and does small tricks. The widget panel got a sharper look: ring gauges with tick marks, glass buttons with a slow orbit ring, a status pill and a faint HUD grid.
 - **2.12.0:** A new look for the desktop widget: round Free RAM, Quick scan and Game Mode buttons, ring gauges, Recycle Bin and power plan chips, and Nex, a small animated assistant who reacts to everything. The widget now stays on the desktop behind your other windows, has a solid readable background, and closes itself while Game Mode is on.
 - **2.11.0:** A small desktop widget appears in the top right corner when you close NEXORA to the tray: live CPU, memory and disk, Free RAM, a quick junk scan and clean, and a Game Mode switch. It exists only while on screen, and you can pin, lock or close it.

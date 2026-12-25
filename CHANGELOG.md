@@ -2,6 +2,17 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.15.0] - 2026-12-25
+
+### Added
+- **Desktop buddy.** Pick Nex (boy) or Mira (girl) under Settings, Desktop buddy. They live in their own tiny transparent window behind your other windows, wander around the desktop, nap when it is quiet, and sit on top of the widget when idle. When you press a widget button they run to it, stomp it, and then the scan, clean or RAM job starts, with the brush and scanner animations as before.
+- **Play with them.** Drag to pick them up, toss them and they slide and bounce off the screen edges, shake them and they get dizzy, drop them near the widget and they hop back on. Their eyes follow your cursor.
+- **Settings:** show or hide the buddy, choose Nex or Mira, and turn roaming off if you want them to just sit on the widget.
+
+### Changed
+- The widget panel is now 232 by 256 because the character moved into the buddy window. The widget no longer takes focus when you click it, so it stays behind your apps.
+- The buddy exists only while the widget does, and both close when Game Mode starts. It adds one small extra window, so memory use of the widget rises a little. Turn the buddy off in Settings on a very low-end PC.
+
 ## [2.14.0] - 2026-12-25
 
 ### Fixed

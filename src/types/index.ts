@@ -277,9 +277,23 @@ export interface AppSettings {
   widget_on_top: boolean;
   widget_locked: boolean;
   widget_animated: boolean;
+  /** The roaming desktop buddy (Nex or Mira) that lives with the widget. */
+  pet_on: boolean;
+  pet_kind: 'nex' | 'mira';
+  pet_roam: boolean;
   widget_x: number | null;
   widget_y: number | null;
 }
+
+export type PetEnv = {
+  area: { x: number; y: number; w: number; h: number };
+  scale: number;
+  pet: { x: number; y: number; w: number; h: number };
+  widget: { x: number; y: number; w: number; h: number } | null;
+  feetX: number;
+  feetY: number;
+  seatOverlap: number;
+};
 
 export type WeekDay = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 

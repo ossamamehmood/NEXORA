@@ -1,5 +1,6 @@
 mod background;
 mod commands;
+mod pet;
 mod widget;
 
 use std::sync::Arc;
@@ -7,7 +8,7 @@ use std::sync::Arc;
 use nexora_core::cleaner::CleanerService;
 use nexora_core::gaming::GamingEngine;
 use nexora_core::storage::{AppDatabase, ClutterService, DuplicateService};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub fn run() {
     // A copy restarted with administrator rights waits for the old copy to close,
@@ -115,9 +116,16 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == pet::LABEL {
+                return;
+            }
             if window.label() == widget::LABEL {
                 match event {
-                    tauri::WindowEvent::Moved(p) => widget::note_moved(p.x, p.y),
+                    tauri::WindowEvent::Moved(p) => {
+                        widget::note_moved(p.x, p.y);
+                        // The buddy follows if he is sitting on it.
+                        let _ = window.app_handle().emit_to(pet::LABEL, "widget-moved", ());
+                    }
                     tauri::WindowEvent::CloseRequested { .. } => widget::persist_position(window.app_handle()),
                     _ => {}
                 }
@@ -216,6 +224,10 @@ pub fn run() {
             commands::list_tweaks,
             commands::apply_tweak,
             commands::undo_tweak,
+            pet::pet_env,
+            pet::pet_move,
+            pet::pet_restack,
+            pet::pet_refresh,
             widget::widget_show,
             widget::widget_disk_space,
             widget::widget_close,

@@ -45,6 +45,9 @@ let settings: AppSettings = {
   widget_on_top: true,
   widget_locked: false,
   widget_animated: true,
+  pet_on: true,
+  pet_kind: typeof location !== 'undefined' && location.search.includes('mira') ? 'mira' : 'nex',
+  pet_roam: true,
   widget_x: null,
   widget_y: null,
   guide_hidden: typeof location !== 'undefined' && location.search.includes('capture') && !location.search.includes('guide'),
@@ -260,7 +263,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.14.0');
+      return r('2.15.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -593,7 +596,12 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'widget_show':
     case 'widget_open_app':
     case 'widget_set_locked':
+    case 'pet_move':
+    case 'pet_restack':
+    case 'pet_refresh':
       return r(undefined);
+    case 'pet_env':
+      return r({ area: { x: 0, y: 0, w: 1280, h: 720 }, scale: 1, pet: { x: 0, y: 0, w: 168, h: 176 }, widget: { x: 980, y: 140, w: 232, h: 256 }, feetX: 84, feetY: 172, seatOverlap: 22 });
     case 'free_memory_now':
       await wait(1500);
       return r(1_288_000_000);

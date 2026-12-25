@@ -176,8 +176,23 @@ export function SettingsView() {
           <Row title="Desktop widget" body="When you close NEXORA to the tray, a small widget appears in the top right corner of your desktop, behind your other windows, with live CPU, memory and disk, Free RAM, a quick scan and clean, Game Mode, Recycle Bin and power plan. It goes away by itself when Game Mode starts and returns afterwards. Close it with the X, or lock it where you like.">
             <div className="flex items-center gap-3">
               <button className="btn-ghost btn-sm" onClick={() => api.widgetShow()}>Show now</button>
-              <Toggle checked={settings.widget_animated} onChange={(v) => updateSettings({ widget_animated: v })} label="Animate the widget assistant" />
+              <Toggle checked={settings.widget_animated} onChange={(v) => { updateSettings({ widget_animated: v }); window.setTimeout(() => api.petRefresh(), 400); }} label="Animate the widget assistant" />
               <Toggle checked={settings.widget_on_close} onChange={(v) => updateSettings({ widget_on_close: v })} label="Show the desktop widget when NEXORA is closed" />
+            </div>
+          </Row>
+          <Row title="Desktop buddy" body="Nex or Mira lives with the widget. They walk around your desktop behind your apps, run to the widget button you press, and react when you drag, toss or shake them. They are tiny, only exist while the widget does, and leave the moment Game Mode starts. Turn off roaming and they just sit on the widget.">
+            <div className="flex items-center gap-3">
+              <select
+                className="field w-28"
+                value={settings.pet_kind}
+                onChange={(e) => { updateSettings({ pet_kind: e.target.value === 'mira' ? 'mira' : 'nex' }); window.setTimeout(() => api.petRefresh(), 400); }}
+                aria-label="Which buddy"
+              >
+                <option value="nex">Nex (boy)</option>
+                <option value="mira">Mira (girl)</option>
+              </select>
+              <Toggle checked={settings.pet_roam} onChange={(v) => { updateSettings({ pet_roam: v }); window.setTimeout(() => api.petRefresh(), 400); }} label="Let the buddy roam the desktop" />
+              <Toggle checked={settings.pet_on} onChange={(v) => { updateSettings({ pet_on: v }); window.setTimeout(() => api.petRefresh(), 400); }} label="Show the desktop buddy" />
             </div>
           </Row>
           <Row title="Battery mode (laptops)" body="Turns on Windows Energy Saver when you unplug and keeps NEXORA quiet on battery. Choose when it starts under Performance › Battery. Nothing changes on a desktop PC.">

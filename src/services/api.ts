@@ -1,5 +1,6 @@
 import type {
   AppSettings,
+  PetEnv,
   AppUpdate,
   BackgroundAppCandidate,
   CleanLog,
@@ -85,6 +86,11 @@ export const api = {
   widgetShow: () => call<void>('widget_show'),
   widgetOpenApp: () => call<void>('widget_open_app'),
   widgetSetLocked: (on: boolean) => call<void>('widget_set_locked', { on }),
+  // Desktop buddy
+  petEnv: () => call<PetEnv | null>('pet_env'),
+  petMove: (x: number, y: number) => call<void>('pet_move', { x: Math.round(x), y: Math.round(y) }),
+  petRestack: () => call<void>('pet_restack'),
+  petRefresh: () => call<void>('pet_refresh'),
   diskCleanupList: () => call<CleanupHandler[]>('list_disk_cleanup'),
   runDiskCleanup: (ids: string[]) => call<DiskCleanupResult>('run_disk_cleanup', { ids }),
   driverUpdates: () => call<DriverUpdate[]>('search_driver_updates'),

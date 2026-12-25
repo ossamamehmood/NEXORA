@@ -71,6 +71,12 @@ pub struct AppSettings {
     pub widget_locked: bool,
     /// Let the widget's assistant move and animate. Independent of Lite mode.
     pub widget_animated: bool,
+    /// Show the desktop buddy next to the widget.
+    pub pet_on: bool,
+    /// Which buddy: "nex" (boy) or "mira" (girl).
+    pub pet_kind: String,
+    /// Let the buddy wander around the desktop (otherwise he stays on the widget).
+    pub pet_roam: bool,
     /// Where you last left the widget (screen pixels). None = top right corner.
     pub widget_x: Option<i32>,
     pub widget_y: Option<i32>,
@@ -110,6 +116,9 @@ impl Default for AppSettings {
             widget_on_top: true,
             widget_locked: false,
             widget_animated: true,
+            pet_on: true,
+            pet_kind: "nex".into(),
+            pet_roam: true,
             widget_x: None,
             widget_y: None,
         }
@@ -124,6 +133,10 @@ impl AppSettings {
             "aurora" | "midnight" | "daylight" => self.theme,
             "light" => "daylight".into(),
             _ => "aurora".into(),
+        };
+        self.pet_kind = match self.pet_kind.as_str() {
+            "nex" | "mira" => self.pet_kind,
+            _ => "nex".into(),
         };
         self.keep_quarantine_days = self.keep_quarantine_days.clamp(1, 90);
         self.battery_saver_at = match self.battery_saver_at {
@@ -521,6 +534,11 @@ mod tests {
         // A settings file written before the widget existed still loads, with the widget on.
         let old: AppSettings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
         assert!(old.widget_animated && old.widget_on_close);
+        assert!(old.pet_on && old.pet_roam && old.pet_kind == "nex");
+        let odd = AppSettings { pet_kind: "robot".into(), ..AppSettings::default() }.sanitized();
+        assert_eq!(odd.pet_kind, "nex");
+        let mira = AppSettings { pet_kind: "mira".into(), ..AppSettings::default() }.sanitized();
+        assert_eq!(mira.pet_kind, "mira");
     }
 
     fn store() -> (tempfile::TempDir, AppDatabase) {

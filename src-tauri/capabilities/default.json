@@ -4,7 +4,8 @@
   "description": "Default capabilities for NEXORA desktop client",
   "windows": [
     "main",
-    "widget"
+    "widget",
+    "pet"
   ],
   "permissions": [
     "core:default",

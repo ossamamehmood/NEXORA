@@ -3,14 +3,16 @@ import { ExternalLink, Gamepad2, Lock, Search, Sparkles, Unlock, X, Zap, Gauge, 
 import { api, isDesktop, onGameModeChanged } from '../services/api';
 import { applyTheme } from '../lib/app-state';
 import { bytes, cx } from '../lib/format';
-import { Buddy, type BuddyState } from './Buddy';
+import { petListen, petSend } from '../services/petbus';
+import type { BuddyState } from './Buddy';
 import type { AppSettings, GamingModeState, PowerPlan, RecycleBinInfo } from '../types';
 
 type Scan = { s: 'idle' } | { s: 'scanning' } | { s: 'found'; bytes: number; files: number } | { s: 'cleaning' };
 
-const CHAR_H = 106;
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 const pctOf = (n: number, d: number) => (d > 0 ? Math.min(100, Math.max(0, (n / d) * 100)) : 0);
+
+let errandId = 0;
 
 async function startDrag() {
   if (!isDesktop) return;
@@ -21,8 +23,8 @@ async function startDrag() {
 /**
  * The desktop widget. It sits on the desktop behind your other windows, shows live
  * numbers, and gives one-tap Free RAM, Quick scan and clean, Game Mode, Recycle Bin
- * and power plan. Nex, the assistant on top, reacts to everything. It only polls
- * while visible, and the whole window goes away when Game Mode starts.
+ * and power plan. The desktop buddy (its own little window) runs to the button you press and
+ * reacts to everything. It only polls while visible, and the whole window goes away when Game Mode starts.
  */
 export function Widget() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -35,45 +37,26 @@ export function Widget() {
   const [scan, setScan] = useState<Scan>({ s: 'idle' });
   const [busyRam, setBusyRam] = useState(false);
   const [locked, setLocked] = useState(false);
-  const [buddy, setBuddy] = useState<BuddyState>('idle');
-  const [said, setSaid] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [armBin, setArmBin] = useState(false);
   const [paused, setPaused] = useState(false);
   const [version, setVersion] = useState('');
-  const nexRef = useRef<HTMLDivElement>(null);
-  const posRef = useRef({ x: 0, y: 0, s: 1 });
-  const [moving, setMoving] = useState(false);
   const [ripple, setRipple] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
-  const eyeRaf = useRef(0);
   const trip = useRef(false);
-  const lastMove = useRef(Date.now());
-  const lastTrick = useRef(Date.now());
-  const buddyRef = useRef<BuddyState>('idle');
+  const tapBuddyRef = useRef<() => void>(() => undefined);
   const refRam = useRef<HTMLButtonElement>(null);
   const refScan = useRef<HTMLButtonElement>(null);
   const refGame = useRef<HTMLButtonElement>(null);
   const refBin = useRef<HTMLButtonElement>(null);
   const refPlan = useRef<HTMLButtonElement>(null);
-  buddyRef.current = buddy;
   const lockedRef = useRef(false);
   lockedRef.current = locked;
-  const buddyTimer = useRef<number>();
-  const sayTimer = useRef<number>();
   const warned = useRef(false);
 
-  const play = useCallback((s: BuddyState, ms = 0) => {
-    window.clearTimeout(buddyTimer.current);
-    setBuddy(s);
-    if (ms > 0) buddyTimer.current = window.setTimeout(() => setBuddy('idle'), ms);
-  }, []);
-  const say = useCallback((text: string, ms = 3800) => {
-    window.clearTimeout(sayTimer.current);
-    setSaid(text);
-    sayTimer.current = window.setTimeout(() => setSaid(null), ms);
-  }, []);
+  // The buddy lives in its own window; these just send it a mood and a line.
+  const play = useCallback((state: BuddyState, ms = 0) => void petSend({ t: 'play', state, ms }), []);
+  const say = useCallback((text: string, ms = 3800) => void petSend({ t: 'play', say: text, sayMs: ms }), []);
 
   const loadSlow = useCallback(() => {
     api.widgetDiskSpace().then(setDisk).catch(() => undefined);
@@ -92,12 +75,7 @@ export function Widget() {
     }).catch(() => undefined);
     api.version().then(setVersion).catch(() => undefined);
     loadSlow();
-    const hi = window.setTimeout(() => {
-      play('wave', 1600);
-      say("Hi, I'm Nex. Tap me for tips.", 3500);
-    }, 500);
-    return () => window.clearTimeout(hi);
-  }, [loadSlow, play, say]);
+  }, [loadSlow]);
 
   // Fresh numbers every 3 s, but only while the widget is actually visible.
   useEffect(() => {
@@ -143,86 +121,47 @@ export function Widget() {
     return () => off?.();
   }, [play, say]);
 
-  // Hop along an arc to a spot on the widget. Uses the Web Animations API so it works whatever the
-  // system's animation settings are, and costs nothing once it lands.
-  const moveTo = async (to: { x: number; y: number; s: number }, ms: number) => {
-    const el = nexRef.current;
-    if (!el) return;
-    const from = posRef.current;
-    const tf = (p: { x: number; y: number; s: number }) => `translate(${p.x}px, ${p.y}px) scale(${p.s})`;
-    const arc = Math.min(40, 16 + Math.hypot(to.x - from.x, to.y - from.y) / 5);
-    const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 - arc, s: (from.s + to.s) / 2 };
-    posRef.current = to;
-    el.style.transform = tf(to);
-    const a = el.animate([{ transform: tf(from) }, { transform: tf(mid), offset: 0.5 }, { transform: tf(to) }], { duration: ms, easing: 'ease-in-out' });
-    await a.finished.catch(() => undefined);
-  };
-
-  // Nex hops to the button you pressed, jumps on it, then hops home while the job runs.
+  // The buddy runs to the button you pressed, stomps it, and only then does the job runs.
+  // If the buddy is off or animations are off, the job just runs right away.
   const via = async (el: HTMLElement | null, fn: () => void | Promise<unknown>) => {
     const root = rootRef.current;
     if (trip.current) return;
-    if (!el || !root || document.documentElement.dataset.still === 'true') {
+    trip.current = true;
+    const live = el && root ? await api.settings().catch(() => null) : null;
+    if (!el || !root || !live?.pet_on || document.documentElement.dataset.still === 'true') {
       void fn();
+      window.setTimeout(() => (trip.current = false), 300);
       return;
     }
-    trip.current = true;
-    const rr = root.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    window.clearTimeout(buddyTimer.current);
-    setMoving(true);
-    await moveTo({ x: r.left - rr.left + r.width / 2 - rr.width / 2, y: r.top - rr.top + 3 - CHAR_H, s: 0.6 }, 620);
-    setMoving(false);
-    setBuddy('press');
-    await wait(190);
+    const rid = ++errandId;
+    const pressed = new Promise<void>((res) => {
+      let off: (() => void) | undefined;
+      const done = () => {
+        off?.();
+        res();
+      };
+      void petListen((m) => {
+        if (m.t === 'pressed' && m.rid === rid) done();
+      }).then((u) => (off = u));
+      window.setTimeout(done, 3500);
+    });
+    void petSend({ t: 'errand', rid, x: r.left, y: r.top, w: r.width, h: r.height });
+    await pressed;
     setRipple(el.dataset.rid ?? null);
     window.setTimeout(() => setRipple(null), 600);
     void fn();
-    await wait(130);
-    setMoving(true);
-    await moveTo({ x: 0, y: 0, s: 1 }, 560);
-    setMoving(false);
-    trip.current = false;
+    window.setTimeout(() => (trip.current = false), 700);
   };
 
-  const wake = useCallback(() => {
-    lastMove.current = Date.now();
-    if (buddyRef.current === 'sleep') {
-      play('wave', 1300);
-      say('Oh, hi! I was resting.', 2500);
-    }
-  }, [play, say]);
-
-  const onMouse = (e: React.MouseEvent) => {
-    wake();
-    if (eyeRaf.current) return;
-    const { clientX, clientY } = e;
-    eyeRaf.current = requestAnimationFrame(() => {
-      eyeRaf.current = 0;
-      const el = svgRef.current;
-      if (!el) return;
-      const b = el.getBoundingClientRect();
-      const c = (v: number) => Math.max(-1, Math.min(1, v));
-      el.style.setProperty('--ex', String(c((clientX - (b.left + b.width / 2)) / 120)));
-      el.style.setProperty('--ey', String(c((clientY - (b.top + b.height * 0.3)) / 120)));
-    });
-  };
-
-  // A nap after a minute of quiet, and a small trick now and then. One slow timer, nothing else.
+  // Tapping the buddy gets a tip from here, since only the widget knows the numbers.
   useEffect(() => {
-    const id = window.setInterval(() => {
-      if (document.visibilityState !== 'visible' || trip.current) return;
-      const now = Date.now();
-      const b = buddyRef.current;
-      if (b === 'idle' && now - lastMove.current > 60_000) {
-        setBuddy('sleep');
-      } else if (b === 'idle' && now - lastTrick.current > 28_000) {
-        lastTrick.current = now;
-        play(Math.random() < 0.6 ? 'wave' : 'cheer', 1400);
-      }
-    }, 5000);
-    return () => window.clearInterval(id);
-  }, [play]);
+    let off: (() => void) | undefined;
+    void petListen((m) => {
+      if (m.t === 'clicked') tapBuddyRef.current();
+    }).then((u) => (off = u));
+    return () => off?.();
+  }, []);
 
   const freeRam = async () => {
     if (busyRam) return;
@@ -340,7 +279,7 @@ export function Widget() {
     }
   };
 
-  const tapBuddy = () => {
+  tapBuddyRef.current = () => {
     const ramPct = pctOf(ram.used, ram.total);
     const tips = [
       ramPct >= 80 ? 'Memory is getting full. Free RAM helps.' : 'Memory looks healthy.',
@@ -369,7 +308,7 @@ export function Widget() {
   const idleHint = ramPct >= 85 ? 'Memory is nearly full' : cpu >= 90 ? 'Processor is flat out' : 'Everything looks fine';
 
   return (
-    <div ref={rootRef} onMouseMove={onMouse} onMouseDown={wake} className={cx('relative h-full flex flex-col', paused && 'w-paused')} style={{ width: '100%' }}>
+    <div ref={rootRef} className={cx('relative h-full flex flex-col', paused && 'w-paused')} style={{ width: '100%' }}>
       <svg width="0" height="0" className="absolute" aria-hidden>
         <defs>
           <linearGradient id="wg-ring" x1="0" y1="0" x2="1" y2="1">
@@ -379,18 +318,7 @@ export function Widget() {
         </defs>
       </svg>
 
-      <div className="relative z-10 h-[84px] shrink-0">
-        {said && (
-          <div className="absolute left-1.5 top-2 z-40 max-w-[76px] rounded-2xl rounded-br-sm border border-line/20 bg-surface px-2 py-1.5 text-[10.5px] leading-tight text-ink shadow-md">
-            {said}
-          </div>
-        )}
-      </div>
-      <div ref={nexRef} className="nexwrap absolute z-30" style={{ left: '50%', top: 0, width: 144, height: CHAR_H, marginLeft: -72 }}>
-        <Buddy state={moving ? 'run' : buddy} paused={paused} onClick={tapBuddy} svgRef={svgRef} />
-      </div>
-
-      <div className="relative mx-1 mb-1 flex-1 rounded-[22px] p-px" style={{ background: 'var(--brand)' }}>
+      <div className="relative mx-1 my-1 flex-1 rounded-[22px] p-px" style={{ background: 'var(--brand)' }}>
         <div className="relative h-full rounded-[21px] flex flex-col overflow-hidden" style={{ background: 'linear-gradient(165deg, rgb(var(--surface)), rgb(var(--canvas)) 72%)' }}>
           {/* static HUD backdrop: faint grid and two corner glows, no animation */}
           <div

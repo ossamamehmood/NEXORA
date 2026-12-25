@@ -13,8 +13,8 @@ use nexora_core::storage::AppDatabase as Db;
 use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
 
 pub const LABEL: &str = "widget";
-const WIDTH: f64 = 232.0;
-const HEIGHT: f64 = 256.0;
+const WIDTH: f64 = 208.0;
+const HEIGHT: f64 = 238.0;
 const MARGIN: f64 = 24.0;
 
 const NO_POS: i32 = i32::MIN;
@@ -60,7 +60,7 @@ fn default_position(app: &AppHandle) -> Option<PhysicalPosition<i32>> {
     let (p, s) = (m.position(), m.size());
     let x = p.x + s.width as i32 - ((WIDTH + MARGIN) * scale) as i32;
     // Leave room above for the buddy who sits on the widget's top edge.
-    let y = p.y + ((MARGIN + 96.0) * scale) as i32;
+    let y = p.y + ((MARGIN + 112.0) * scale) as i32;
     Some(PhysicalPosition::new(x, y))
 }
 

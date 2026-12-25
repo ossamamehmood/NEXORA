@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampToArea, countReversals, homePos, inertiaStep, nearHome, randomSpot, standOn, stepToward, velocityOf, walkSpeed, type Env } from './petmath';
+import { HAND, flightSpeed, clampToArea, countReversals, homePos, inertiaStep, nearHome, randomSpot, standOn, stepToward, velocityOf, walkSpeed, type Env } from './petmath';
 
 const env: Env = {
   area: { x: 0, y: 0, w: 1920, h: 1040 },
@@ -20,10 +20,15 @@ describe('pet maths', () => {
     expect(homePos({ ...env, widget: null })).toBeNull();
   });
 
-  it('stands on the top edge of a button', () => {
+  it('puts his fist in the middle of a button', () => {
     const p = standOn(env, { x: 20, y: 150, w: 40, h: 40 })!;
-    expect(p.x + env.feetX * env.scale).toBeCloseTo(1500 + 40 * 1.5);
-    expect(p.y + env.feetY * env.scale).toBeCloseTo(200 + 153 * 1.5);
+    expect(p.x + (env.feetX + HAND.x) * env.scale).toBeCloseTo(1500 + 40 * 1.5);
+    expect(p.y + (env.feetY + HAND.y) * env.scale).toBeCloseTo(200 + 170 * 1.5);
+  });
+
+  it('flies fast, and the ship is slower than a dash', () => {
+    expect(flightSpeed(1000, 1, false)).toBeGreaterThan(flightSpeed(1000, 1, true));
+    expect(flightSpeed(10, 1, false)).toBe(760);
   });
 
   it('keeps the window on the desktop and picks wander spots inside it', () => {

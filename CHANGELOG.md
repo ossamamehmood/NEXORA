@@ -2,6 +2,19 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.16.0] - 2026-12-25
+
+### Added
+- **A new Nex and a refreshed Mira:** white knit beanie, over-ear headphones, a holographic visor and a tie-dye tee in soft 3D-style shading. The figure tilts toward your cursor.
+- **Superhero flight and a proper button press.** When you press a widget button the buddy flies to it with a cape, hovers, and taps the button with his hand (no more stomping).
+- **Cleaning for real.** While a scan or clean runs he glides around your desktop with the scanner or the brush, then flies back with a cheer.
+- **Spaceship.** He hops into his ship, flies to a spot and parks. Right-click him for a ride, or wait, he does it on his own now and then.
+- **More ways to play.** Double-click and he falls to the bottom of the screen, lies there, gets up and walks back. Poke him a few times and he gets annoyed, too many and he storms off. Press and hold to tickle him. He sits down anywhere you drop him, listens to music, and patrols the desktop.
+
+### Changed
+- **Smaller widget** (208 by 238) with a soft theme-coloured aurora background, a glass card behind the gauges and smaller round buttons.
+- The buddy window is a little larger (224 by 200) to fit the ship.
+
 ## [2.15.0] - 2026-12-25
 
 ### Added

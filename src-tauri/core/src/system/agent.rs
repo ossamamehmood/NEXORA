@@ -47,7 +47,7 @@ mod tests {
         assert_eq!(target("cmd.exe"), None);
         assert_eq!(target("shell:Downloads"), None);
         assert_eq!(target("../x"), None);
-        assert!(open("calc").is_err());
+        assert!(open("calc.exe").is_err());
     }
 
     #[test]

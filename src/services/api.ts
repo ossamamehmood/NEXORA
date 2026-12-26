@@ -71,6 +71,7 @@ export const api = {
   batteryStatus: () => call<BatteryStatus>('battery_status'),
   batteryHealth: () => call<BatteryHealth | null>('battery_health'),
   devices: () => call<DevicesSnapshot>('devices_snapshot'),
+  devicesHidReport: () => call<string>('devices_hid_report'),
   deviceSetEnabled: (id: string, enabled: boolean) => call<void>('device_set_enabled', { id, enabled }),
   deviceEject: (letter: string) => call<void>('device_eject', { letter }),
   /** Progress (0..1) a long Windows tool reports for a running task, if any. */
@@ -95,6 +96,7 @@ export const api = {
   petRestack: () => call<void>('pet_restack'),
   petRefresh: () => call<void>('pet_refresh'),
   petSavePos: (x: number, y: number) => call<void>('pet_save_pos', { x: Math.round(x), y: Math.round(y) }),
+  petCursor: () => call<[number, number] | null>('pet_cursor'),
   agentOpen: (id: string) => call<void>('agent_open', { id }),
   diskCleanupList: () => call<CleanupHandler[]>('list_disk_cleanup'),
   runDiskCleanup: (ids: string[]) => call<DiskCleanupResult>('run_disk_cleanup', { ids }),

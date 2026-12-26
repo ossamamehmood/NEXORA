@@ -1,6 +1,6 @@
 [package]
 name = "nexora-core"
-version = "2.19.0"
+version = "2.20.0"
 description = "NEXORA safety-first Windows maintenance engine (no UI dependencies)"
 edition = "2021"
 license = "MIT"
@@ -24,6 +24,8 @@ ureq = { version = "2.10", default-features = false, features = ["tls", "json"] 
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
+# Reads the battery of wireless mice and keyboards over HID (read-only queries). No C code, no driver.
+hidapi = { version = "2", default-features = false, features = ["windows-native"] }
 
 [dev-dependencies]
 tempfile = "3.8"

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bluetooth, Camera, Gamepad2, HardDrive, Headphones, RefreshCcw, Smartphone, Usb, type LucideIcon } from 'lucide-react';
+import { Battery, Bluetooth, Camera, ClipboardCopy, Gamepad2, HardDrive, Headphones, Keyboard, Mouse, RefreshCcw, Smartphone, Usb, Zap, type LucideIcon } from 'lucide-react';
 import { api } from '../services/api';
 import { useAction, useApp, usePoll } from '../lib/app-state';
 import { cx } from '../lib/format';
@@ -18,9 +18,11 @@ function gb(bytes: number): string {
   return `${(bytes / 1e9).toFixed(bytes >= 1e11 ? 0 : 1)} GB`;
 }
 
+const PICTURE: Record<DeviceBattery['icon'], LucideIcon> = { headset: Headphones, mouse: Mouse, keyboard: Keyboard, controller: Gamepad2, other: Battery };
+
 function BatteryCard({ b }: { b: DeviceBattery }) {
   const tone = b.percent <= 15 ? 'bad' : b.percent <= 30 ? 'warn' : 'mint';
-  const Icon = b.kind === 'controller' ? Gamepad2 : Headphones;
+  const Icon = PICTURE[b.icon] ?? Battery;
   return (
     <div className="panel !rounded-2xl p-4 flex items-center gap-3.5">
       <div className={cx('size-11 rounded-2xl grid place-items-center shrink-0', tone === 'bad' ? 'bg-bad/15 text-bad' : tone === 'warn' ? 'bg-warn/15 text-warn' : 'bg-ok/15 text-ok')}>
@@ -30,12 +32,12 @@ function BatteryCard({ b }: { b: DeviceBattery }) {
         <div className="flex items-baseline justify-between gap-2">
           <div className="font-medium truncate">{b.name}</div>
           <div className="num font-display text-lg font-semibold">
-            {b.wired ? 'Wired' : `${b.approx ? '~' : ''}${b.percent}%`}
+            {b.wired ? 'Wired' : <>{b.charging && <Zap className="inline size-3.5 mr-0.5 text-info" />}{b.approx ? '~' : ''}{b.percent}%</>}
           </div>
         </div>
         {!b.wired && <Meter value={b.percent} tone={tone} className="mt-2" />}
         <div className="text-xs text-ink-3 mt-1.5">
-          {b.kind === 'controller' ? (b.wired ? 'Plugged in, nothing to charge.' : 'Controllers report four steps, so this is a range.') : b.percent <= 15 ? 'Low. Charge it soon.' : 'Level reported by Windows.'}
+          {b.kind === 'controller' ? (b.wired ? 'Plugged in, nothing to charge.' : 'Controllers report four steps, so this is a range.') : b.percent <= 15 ? 'Low. Charge it soon.' : b.kind === 'hid' ? 'Read from the device itself.' : 'Level reported by Windows.'}
         </div>
       </div>
     </div>
@@ -62,6 +64,15 @@ export function DevicesView() {
       return rest;
     });
     reload();
+  };
+
+  const copyReport = async () => {
+    try {
+      await navigator.clipboard.writeText(await api.devicesHidReport());
+      toast('Device list copied. Paste it into a message.');
+    } catch {
+      toast('Could not copy the list.');
+    }
   };
 
   const eject = async (letter: string) => {
@@ -94,7 +105,7 @@ export function DevicesView() {
             <SectionTitle action={<Chip tone="muted">{snap.batteries.length} found</Chip>}>Battery levels</SectionTitle>
             {snap.batteries.length === 0 ? (
               <div className="panel !rounded-2xl p-6 text-[13px] text-ink-2">
-                No wireless device is reporting a battery level right now. Connect your headphones or controller and press Refresh. Some devices (certain mice, keyboards and PlayStation controllers) keep their level to themselves, and NEXORA only shows what Windows itself reports.
+                No wireless device is reporting a battery level right now. Connect your headphones, mouse or controller and press Refresh. NEXORA reads Bluetooth devices, Xbox-style controllers and Logitech mice, keyboards and headsets (including ones on a USB receiver). Other brands that use their own private protocol can't be read yet.
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-3">
@@ -103,10 +114,27 @@ export function DevicesView() {
             )}
             <div className="panel !rounded-2xl px-4 py-3 mt-3 flex items-center gap-3">
               <div className="flex-1">
+                <div className="text-[13px] font-medium">Battery icons by the clock</div>
+                <div className="text-xs text-ink-3">One small icon per device with its picture and charge, next to the Windows tray. On Windows 11 new icons start in the ^ menu: drag them out to keep them visible. Windows doesn't allow apps to put anything in the Start menu itself.</div>
+              </div>
+              <Toggle checked={settings?.device_tray ?? true} onChange={(v) => updateSettings({ device_tray: v })} label="Battery icons in the tray" />
+            </div>
+            <div className="panel !rounded-2xl px-4 py-3 mt-3 flex items-center gap-3">
+              <div className="flex-1">
                 <div className="text-[13px] font-medium">Low battery alert</div>
                 <div className="text-xs text-ink-3">A notification at 15% or less, once a day per device. Checks every 10 minutes while NEXORA runs in the tray, never during a game.</div>
               </div>
               <Toggle checked={settings?.device_alerts ?? true} onChange={(v) => updateSettings({ device_alerts: v })} label="Low battery alert" />
+            </div>
+          </section>
+
+          <section>
+            <div className="panel !rounded-2xl px-4 py-3 flex items-center gap-3">
+              <div className="flex-1">
+                <div className="text-[13px] font-medium">Device not showing a battery?</div>
+                <div className="text-xs text-ink-3">Copy the list of devices Windows can see and send it to the NEXORA developer. It has only vendor, product and model names, no serial numbers or files.</div>
+              </div>
+              <button className="btn-ghost btn-sm" onClick={copyReport}><ClipboardCopy className="size-3.5" /> Copy device list</button>
             </div>
           </section>
 

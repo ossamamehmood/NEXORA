@@ -3,6 +3,7 @@ pub mod apps;
 pub mod battery;
 pub mod devices;
 pub mod diagnostics;
+pub mod hid;
 pub mod info;
 pub mod leftovers;
 pub mod maintenance;

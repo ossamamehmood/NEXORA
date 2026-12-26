@@ -11,6 +11,7 @@ import {
   homePos,
   inertiaStep,
   nearHome,
+  clampToArea,
   randomSpot,
   standOn,
   stepToward,
@@ -390,6 +391,33 @@ export function Pet() {
     say(tips[Math.floor(Math.random() * tips.length)], 4200);
   }, [play, say]);
 
+  /** "Follow me": for about 25 seconds he trots after the mouse pointer and stands next to it. */
+  const followMe = useCallback(async () => {
+    cancelTrip();
+    mode.current = 'busy';
+    const ep = epoch.current;
+    say('Lead the way!', 1500);
+    const until = Date.now() + 25_000;
+    while (Date.now() < until && ep === epoch.current) {
+      const e = await refreshEnv();
+      const c = await api.petCursor().catch(() => null);
+      if (!e || !c) break;
+      // Stand just to the right of the pointer, feet on its level.
+      const goal = clampToArea({ x: c[0] + 28 * e.scale - e.feetX * e.scale, y: c[1] - e.feetY * e.scale + 12 * e.scale }, e);
+      const far = Math.hypot(goal.x - posRef.current.x, goal.y - posRef.current.y) > 260 * e.scale;
+      if (Math.hypot(goal.x - posRef.current.x, goal.y - posRef.current.y) > 14 * e.scale) {
+        if (!(await goTo(goal, far ? 'run' : 'walk'))) return;
+      } else {
+        await new Promise((r) => window.setTimeout(r, 350));
+      }
+    }
+    if (ep !== epoch.current) return;
+    play('cheer', 1400);
+    say('That was fun!', 1800);
+    mode.current = 'roam';
+    nextWander.current = Date.now() + between(8_000, 16_000);
+  }, [cancelTrip, goTo, play, say]);
+
   const quick = useCallback(
     async (id: string) => {
       setMenu(false);
@@ -400,12 +428,38 @@ export function Pet() {
         say(n === null ? 'Could not free memory right now.' : n > 5_000_000 ? `Freed ${(n / 1_048_576).toFixed(0)} MB!` : 'Memory is already tidy.', 2800);
       } else if (id === 'app') {
         await api.widgetOpenApp().catch(() => undefined);
+      } else if (id === 'follow') {
+        void followMe();
+      } else if (id === 'dance') {
+        play('music', 6500);
+        say('Watch this!', 1800);
+      } else if (id === 'nap') {
+        play('sleep', 9000);
+        say('Zzz... wake me with a poke.', 2200);
+      } else if (id === 'ship') {
+        void rideShip();
+      } else if (id === 'wave') {
+        play('wave', 2200);
+        say('Hi hi hi!', 1600);
+      } else if (id === 'follow') {
+        void followMe();
+      } else if (id === 'dance') {
+        play('music', 6500);
+        say('Watch this!', 1800);
+      } else if (id === 'nap') {
+        play('sleep', 9000);
+        say('Zzz... wake me with a poke.', 2200);
+      } else if (id === 'ship') {
+        void rideShip();
+      } else if (id === 'wave') {
+        play('wave', 2200);
+        say('Hi hi hi!', 1600);
       } else {
         const r = await api.agentOpen(id).then(() => true).catch(() => false);
         say(r ? 'Opening it!' : 'I could not open that.', 1600);
       }
     },
-    [play, say],
+    [play, say, followMe, rideShip],
   );
 
   const wander = useCallback(async () => {
@@ -750,25 +804,47 @@ export function Pet() {
   );
 }
 
-const MENU: Array<[string, string]> = [
-  ['ram', 'Free RAM'],
-  ['downloads', 'Downloads'],
-  ['desktop', 'Desktop'],
-  ['taskmgr', 'Tasks'],
-  ['recyclebin', 'Bin'],
-  ['app', 'NEXORA'],
+const MENUS: Array<Array<[string, string]>> = [
+  [
+    ['ram', 'Free RAM'],
+    ['downloads', 'Downloads'],
+    ['desktop', 'Desktop'],
+    ['taskmgr', 'Tasks'],
+    ['recyclebin', 'Bin'],
+    ['app', 'NEXORA'],
+  ],
+  [
+    ['calc', 'Calculator'],
+    ['notepad', 'Notepad'],
+    ['snip', 'Screenshot'],
+    ['startup', 'Startup'],
+    ['storage', 'Storage'],
+    ['updates', 'Updates'],
+  ],
+  [
+    ['follow', 'Follow me'],
+    ['dance', 'Dance'],
+    ['ship', 'Ship ride'],
+    ['nap', 'Nap'],
+    ['wave', 'Wave'],
+    ['bluetooth', 'Bluetooth'],
+  ],
 ];
 
 /** The shortcut bubble above the buddy. Fixed list, six buttons, nothing else. */
 function QuickMenu({ onPick, onClose }: { onPick: (id: string) => void; onClose: () => void }) {
+  const [page, setPage] = useState(0);
   return (
     <div className="pet-bubble absolute left-1/2 top-1 z-30 w-[206px] -translate-x-1/2 rounded-2xl border border-line/25 bg-surface p-1.5 shadow-md" role="menu" aria-label="Buddy shortcuts">
       <div className="grid grid-cols-3 gap-1">
-        {MENU.map(([id, label]) => (
+        {MENUS[page].map(([id, label]) => (
           <button key={id} role="menuitem" className="pet-chip" onClick={() => onPick(id)}>{label}</button>
         ))}
       </div>
-      <button className="pet-chip mt-1 w-full opacity-70" onClick={onClose}>Close</button>
+      <div className="mt-1 grid grid-cols-2 gap-1">
+        <button className="pet-chip opacity-80" onClick={() => setPage((p) => (p + 1) % MENUS.length)}>More ({page + 1}/{MENUS.length})</button>
+        <button className="pet-chip opacity-70" onClick={onClose}>Close</button>
+      </div>
     </div>
   );
 }

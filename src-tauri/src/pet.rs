@@ -192,6 +192,12 @@ pub fn pet_save_pos(app: AppHandle, x: i32, y: i32) {
     }
 }
 
+/// Where the mouse pointer is, in screen pixels (for "Follow me").
+#[tauri::command]
+pub fn pet_cursor(app: AppHandle) -> Option<(i32, i32)> {
+    app.cursor_position().ok().map(|p| (p.x as i32, p.y as i32))
+}
+
 /// Opens one of the buddy's fixed quick-action places (Downloads, Desktop, Task Manager ...).
 #[tauri::command]
 pub fn agent_open(id: String) -> Result<(), String> {

@@ -1,5 +1,6 @@
 mod background;
 mod commands;
+mod devtray;
 mod pet;
 mod widget;
 
@@ -102,6 +103,7 @@ pub fn run() {
                 eprintln!("tray: {}", e);
             }
             background::start_memory_care(handle.clone());
+            devtray::start(handle.clone());
             background::start_background_care(handle.clone());
             if !start_hidden {
                 background::show_window(&handle);
@@ -230,6 +232,7 @@ pub fn run() {
             pet::pet_refresh,
             pet::pet_save_pos,
             pet::agent_open,
+            pet::pet_cursor,
             widget::widget_show,
             widget::widget_disk_space,
             widget::widget_close,
@@ -245,6 +248,7 @@ pub fn run() {
             commands::open_windows_settings,
             commands::battery_health,
             commands::devices_snapshot,
+            commands::devices_hid_report,
             commands::device_set_enabled,
             commands::device_eject,
             commands::system_drive_free,

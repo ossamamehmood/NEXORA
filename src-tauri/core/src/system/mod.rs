@@ -1,5 +1,6 @@
 pub mod apps;
 pub mod battery;
+pub mod devices;
 pub mod diagnostics;
 pub mod info;
 pub mod leftovers;

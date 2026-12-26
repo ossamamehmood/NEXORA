@@ -41,6 +41,7 @@ let settings: AppSettings = {
   battery_saver_at: 100,
   auto_clean_days: 7,
   low_disk_alert: true,
+  device_alerts: true,
   widget_on_close: true,
   widget_on_top: true,
   widget_locked: false,
@@ -275,7 +276,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.17.0');
+      return r('2.18.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -572,6 +573,27 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       const unplugged = typeof location !== 'undefined' && location.search.includes('unplugged');
       return r(desk ? { present: false, on_battery: false, charging: false, percent: null, seconds_left: null, saver_on: false } : { present: true, on_battery: unplugged, charging: !unplugged, percent: unplugged ? 64 : 82, seconds_left: unplugged ? 3 * 3600 + 20 * 60 : null, saver_on: unplugged });
     }
+    case 'devices_snapshot':
+      await wait(500);
+      return r({
+        batteries: [
+          { id: 'b1', name: 'Galaxy Buds2 Pro', kind: 'bluetooth', percent: 12, approx: false, wired: false },
+          { id: 'b2', name: 'Controller 1', kind: 'controller', percent: 60, approx: true, wired: false },
+          { id: 'b3', name: 'WH-1000XM4', kind: 'bluetooth', percent: 78, approx: false, wired: false },
+        ],
+        devices: [
+          { id: 'd1', name: 'WH-1000XM4', kind: 'bluetooth', enabled: true },
+          { id: 'd2', name: 'Galaxy Buds2 Pro', kind: 'bluetooth', enabled: true },
+          { id: 'd3', name: 'Integrated Webcam', kind: 'camera', enabled: true },
+          { id: 'd4', name: 'SanDisk Ultra USB Device', kind: 'usb_drive', enabled: true },
+        ],
+        drives: [{ letter: 'E:', label: 'SANDISK', size_bytes: 32e9, free_bytes: 11e9 }],
+        can_toggle: typeof location !== 'undefined' && location.search.includes('admin'),
+      });
+    case 'device_set_enabled':
+    case 'device_eject':
+      await wait(400);
+      return r(undefined);
     case 'battery_health':
       await wait(700);
       return r(typeof location !== 'undefined' && location.search.includes('desktop') ? null : { name: 'LGC 5B10W51867', chemistry: 'LiP', design_mwh: 57000, full_mwh: 48450, health_pct: 85, cycles: 212 });

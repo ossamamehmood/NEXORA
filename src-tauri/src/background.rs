@@ -273,6 +273,7 @@ pub fn start_background_care(app: AppHandle) {
             let started = Instant::now();
             let mut was_on_battery = nexora_core::system::battery::on_battery();
             let mut last_hourly: Option<Instant> = None;
+            let mut last_devices: Option<Instant> = None;
             let mut was_gaming = false;
             loop {
                 std::thread::sleep(Duration::from_secs(30));
@@ -291,6 +292,20 @@ pub fn start_background_care(app: AppHandle) {
                     let _ = app.emit("power-changed", on_battery);
                     if on_battery && gaming {
                         notify(&app, "You're gaming on battery", "Games drain a laptop battery in an hour or two and the heat wears it out faster. Plug your charger back in, or save and quit when you can.");
+                    }
+                }
+
+                // Low battery on a Bluetooth device or controller: checked every 10 minutes,
+                // only if you left the alert on, never during a game, once per device per day.
+                if settings.device_alerts && !gaming && last_devices.map_or(started.elapsed() > Duration::from_secs(120), |t| t.elapsed() > Duration::from_secs(600)) {
+                    last_devices = Some(Instant::now());
+                    let snap = nexora_core::system::devices::snapshot();
+                    if let Some(b) = nexora_core::system::devices::low_one(&snap.batteries, 15) {
+                        let key = format!("device-low-{}", b.name.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>());
+                        if now_secs().saturating_sub(read_stamp(&key)) > 86_400 {
+                            write_stamp(&key);
+                            notify(&app, &format!("{} battery is low", b.name), &format!("It's at {}{}%. Charge it soon so it doesn't cut out.", if b.approx { "about " } else { "" }, b.percent));
+                        }
                     }
                 }
 

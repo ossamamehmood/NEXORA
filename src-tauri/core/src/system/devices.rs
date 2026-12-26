@@ -204,7 +204,7 @@ fn controllers() -> Vec<DeviceBattery> {
         #[link(name = "kernel32")]
         extern "system" {
             fn LoadLibraryW(name: *const u16) -> *mut c_void;
-            fn GetProcAddress(module: *mut c_void, name: *const u8) -> *mut c_void;
+            fn GetProcAddress(module: *mut c_void, name: *const std::ffi::c_char) -> *mut c_void;
             fn FreeLibrary(module: *mut c_void) -> i32;
         }
         #[repr(C)]
@@ -223,7 +223,7 @@ fn controllers() -> Vec<DeviceBattery> {
                 return Vec::new();
             }
             let mut out = Vec::new();
-            let p = GetProcAddress(m, b"XInputGetBatteryInformation\0".as_ptr());
+            let p = GetProcAddress(m, c"XInputGetBatteryInformation".as_ptr());
             if !p.is_null() {
                 let f: GetBattery = std::mem::transmute::<*mut c_void, GetBattery>(p);
                 for i in 0..4u32 {

@@ -12,6 +12,7 @@ import { SmartCareView } from './features/SmartCare';
 import { CleanerView } from './features/Cleaner';
 import { ProtectionView } from './features/Protection';
 import { PerformanceView } from './features/Performance';
+import { DevicesView } from './features/Devices';
 import { GameModeView } from './features/GameMode';
 import { AppsView } from './features/Apps';
 import { ClutterView } from './features/Clutter';
@@ -30,6 +31,7 @@ const VIEWS = {
   cleaner: CleanerView,
   protection: ProtectionView,
   performance: PerformanceView,
+  devices: DevicesView,
   game: GameModeView,
   apps: AppsView,
   clutter: ClutterView,

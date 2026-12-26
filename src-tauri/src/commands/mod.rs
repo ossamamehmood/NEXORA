@@ -565,6 +565,24 @@ pub fn battery_status() -> nexora_core::system::battery::BatteryStatus {
     nexora_core::system::battery::status()
 }
 
+/// Bluetooth and controller batteries, switchable devices and USB drives.
+#[tauri::command]
+pub async fn devices_snapshot() -> Result<nexora_core::system::devices::DevicesSnapshot, String> {
+    blocking(nexora_core::system::devices::snapshot).await
+}
+
+/// Switches one allow-listed device on or off (needs administrator rights).
+#[tauri::command]
+pub async fn device_set_enabled(id: String, enabled: bool) -> Result<(), String> {
+    blocking(move || nexora_core::system::devices::set_enabled(&id, enabled)).await?
+}
+
+/// Safely ejects a USB drive.
+#[tauri::command]
+pub async fn device_eject(letter: String) -> Result<(), String> {
+    blocking(move || nexora_core::system::devices::eject(&letter)).await?
+}
+
 /// Battery health from Windows' battery report (cached for 10 minutes).
 #[tauri::command]
 pub async fn battery_health() -> Result<Option<nexora_core::system::battery::BatteryHealth>, String> {

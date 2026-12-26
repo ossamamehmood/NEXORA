@@ -273,6 +273,7 @@ export interface AppSettings {
   /** Background cleanup every N days, 0 = off. */
   auto_clean_days: number;
   low_disk_alert: boolean;
+  device_alerts: boolean;
   widget_on_close: boolean;
   widget_on_top: boolean;
   widget_locked: boolean;
@@ -443,6 +444,7 @@ export type Section =
   | 'cleaner'
   | 'protection'
   | 'performance'
+  | 'devices'
   | 'game'
   | 'apps'
   | 'clutter'
@@ -555,6 +557,36 @@ export interface BrokenShortcut {
 export interface ShortcutScan {
   items: BrokenShortcut[];
   checked: number;
+}
+
+export interface DeviceBattery {
+  id: string;
+  name: string;
+  kind: 'bluetooth' | 'controller';
+  percent: number;
+  approx: boolean;
+  wired: boolean;
+}
+
+export interface ToggleDevice {
+  id: string;
+  name: string;
+  kind: 'bluetooth' | 'camera' | 'usb_drive' | 'phone';
+  enabled: boolean;
+}
+
+export interface UsbDrive {
+  letter: string;
+  label: string;
+  size_bytes: number;
+  free_bytes: number;
+}
+
+export interface DevicesSnapshot {
+  batteries: DeviceBattery[];
+  devices: ToggleDevice[];
+  drives: UsbDrive[];
+  can_toggle: boolean;
 }
 
 export interface BatteryStatus {

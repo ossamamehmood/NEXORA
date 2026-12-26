@@ -69,7 +69,7 @@ unsafe fn is_elevated_win() -> bool {
 }
 
 /// Pages NEXORA may reopen on after a restart. Anything else opens Smart Care.
-pub const PAGES: &[&str] = &["care", "cleaner", "protection", "performance", "game", "apps", "clutter", "health", "history", "settings"];
+pub const PAGES: &[&str] = &["care", "cleaner", "protection", "performance", "devices", "game", "apps", "clutter", "health", "history", "settings"];
 
 pub fn safe_page(p: &str) -> Option<&'static str> {
     PAGES.iter().copied().find(|x| *x == p)

@@ -2,6 +2,14 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.18.0] - 2026-12-26
+
+### Added
+- **Devices tab.** Battery levels for Bluetooth devices (the level Windows itself stores for the device) and Xbox or other XInput controllers (four steps, shown as an approximate percentage). A low-battery notification at 15% or less, once a day per device, checked every 10 minutes while NEXORA runs in the tray, never during a game, and it can be turned off on the page.
+- Switch Bluetooth devices, cameras, USB drives and phones off and on with Windows' own Disable/Enable device switch (administrator rights needed). Keyboards, mice, touchpads, pens, the Bluetooth radio, screens, network and system devices are never listed, and an id is re-checked against a fresh list before anything changes.
+- Safe eject for USB drives, the same action as the tray icon.
+- Nothing runs while the page is closed. No vendor-specific protocols are read. Windows can't show content inside the Start menu, so levels are shown here and in notifications.
+
 ## [2.17.0] - 2026-12-25
 
 ### Added

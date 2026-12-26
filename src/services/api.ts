@@ -29,7 +29,7 @@ import type {
   ScanLog,
   ScanSummary,
   StartupEntry,
-  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section, CleanupHandler, DiskCleanupResult, DriverUpdate, DriverInstallResult, TweakStatus, ImportSummary, ThrottleStatus, TrendSnapshot, BatteryStatus, BatteryHealth, ShortcutScan,
+  SystemOverview, ScanProgress, UpdateInfo, LeftoverScan, LeftoverResult, PowerPlan, LaunchIntent, FpsMeasurement, Section, CleanupHandler, DiskCleanupResult, DriverUpdate, DriverInstallResult, TweakStatus, ImportSummary, ThrottleStatus, TrendSnapshot, BatteryStatus, BatteryHealth, DevicesSnapshot, ShortcutScan,
 } from '../types';
 
 /** True inside the desktop app; false in a normal browser (preview data is used). */
@@ -70,6 +70,9 @@ export const api = {
   trends: () => call<TrendSnapshot[]>('list_trends'),
   batteryStatus: () => call<BatteryStatus>('battery_status'),
   batteryHealth: () => call<BatteryHealth | null>('battery_health'),
+  devices: () => call<DevicesSnapshot>('devices_snapshot'),
+  deviceSetEnabled: (id: string, enabled: boolean) => call<void>('device_set_enabled', { id, enabled }),
+  deviceEject: (letter: string) => call<void>('device_eject', { letter }),
   /** Progress (0..1) a long Windows tool reports for a running task, if any. */
   taskProgress: (taskId: string) => call<number | null>('task_progress', { taskId }),
   systemDriveFree: () => call<number>('system_drive_free'),

@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.17.0" src="https://img.shields.io/badge/version-2.17.0-B04CFF?style=flat-square" />
+  <img alt="version 2.18.0" src="https://img.shields.io/badge/version-2.18.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -35,6 +35,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 
 ## What's new in 2.9
 
+- **2.18.0:** A Devices tab. See the battery level of your Bluetooth headphones and Xbox controllers (as Windows reports it), get a low-battery alert, switch Bluetooth devices, cameras, USB drives and phones off and on, and eject USB drives safely. Keyboards, mice and system devices are never offered.
 - **2.17.0:** 12 more reversible Windows tweaks (30 in all): hide the Widgets and Chat buttons, no suggestions in Settings or File Explorer, plain Start search, stop typing and handwriting data collection, no feedback pop-ups, don't track apps and files for Start, open Explorer on This PC, no snap pop-up, no shake to minimize, and pause Windows data-collection tasks.
 - **2.16.0:** A new look for the buddy (beanie, headphones, holographic visor, tie-dye tee) and a smaller widget with a richer background. The buddy now flies like a superhero to the button you press and taps it with his hand, sweeps the desktop with a brush or scanner while a job runs, and has a spaceship. Double-click to drop him, right-click for a ship ride, poke him too much and he gets annoyed.
 - **2.15.0:** A desktop buddy. Pick Nex (boy) or Mira (girl) in Settings and they live on your desktop behind your apps: they wander around, run to the widget button you press and stomp it, nap when it's quiet, and react when you drag, toss or shake them. They leave when Game Mode starts.

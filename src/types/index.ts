@@ -282,6 +282,15 @@ export interface AppSettings {
   pet_on: boolean;
   pet_kind: 'nex' | 'mira';
   pet_roam: boolean;
+  pet_voice: boolean;
+  pet_menu: boolean;
+  pet_stay: boolean;
+  pet_x: number | null;
+  pet_y: number | null;
+  pet_hat: string;
+  pet_tee: string;
+  pet_visor: string;
+  pet_skin: string;
   widget_x: number | null;
   widget_y: number | null;
 }
@@ -445,6 +454,7 @@ export type Section =
   | 'protection'
   | 'performance'
   | 'devices'
+  | 'agent'
   | 'game'
   | 'apps'
   | 'clutter'

@@ -1157,3 +1157,46 @@ html.pet #root {
     transform: translateY(-4px);
   }
 }
+
+/* Super Agent (2.19): no focus box or text selection on the desktop windows, shortcut chips, home scene. */
+html.pet svg,
+html.pet button,
+html.pet div,
+html.widget svg,
+html.widget div {
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+html.pet,
+html.pet * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pet-chip {
+  height: 24px;
+  border-radius: 9px;
+  font-size: 10.5px;
+  line-height: 1;
+  color: rgb(var(--ink));
+  background: rgb(var(--fg) / 0.08);
+  border: 1px solid rgb(var(--fg) / 0.12);
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.pet-chip:hover {
+  background: rgb(var(--fg) / 0.18);
+}
+.ah-twinkle {
+  animation: ah-tw 3.2s ease-in-out infinite;
+}
+.ah-twinkle.t2 {
+  animation-delay: 1.1s;
+}
+.ah-twinkle.t3 {
+  animation-delay: 2s;
+}
+@keyframes ah-tw {
+  50% {
+    opacity: 0.25;
+  }
+}

@@ -36,7 +36,7 @@ function Row({ title, body, children }: { title: string; body: string; children:
 }
 
 export function SettingsView() {
-  const { settings, updateSettings, isLowEnd, lite, toast } = useApp();
+  const { settings, updateSettings, isLowEnd, lite, toast, go } = useApp();
   const [exclusions, setExclusions] = useState<string[]>([]);
   const [newEx, setNewEx] = useState('');
   const [version, setVersion] = useState('');
@@ -173,27 +173,8 @@ export function SettingsView() {
           <Row title="Warn me when the disk is almost full" body="A notification, at most once a day, when your Windows drive has less than 10% free (and under 15 GB).">
             <Toggle checked={settings.low_disk_alert} onChange={(v) => updateSettings({ low_disk_alert: v })} label="Low disk warning" />
           </Row>
-          <Row title="Desktop widget" body="When you close NEXORA to the tray, a small widget appears in the top right corner of your desktop, behind your other windows, with live CPU, memory and disk, Free RAM, a quick scan and clean, Game Mode, Recycle Bin and power plan. It goes away by itself when Game Mode starts and returns afterwards. Close it with the X, or lock it where you like.">
-            <div className="flex items-center gap-3">
-              <button className="btn-ghost btn-sm" onClick={() => api.widgetShow()}>Show now</button>
-              <Toggle checked={settings.widget_animated} onChange={(v) => { updateSettings({ widget_animated: v }); window.setTimeout(() => api.petRefresh(), 400); }} label="Animate the widget assistant" />
-              <Toggle checked={settings.widget_on_close} onChange={(v) => updateSettings({ widget_on_close: v })} label="Show the desktop widget when NEXORA is closed" />
-            </div>
-          </Row>
-          <Row title="Desktop buddy" body="Nex or Mira lives with the widget. They wander your desktop behind your apps, fly like a superhero to the widget button you press and tap it with their hand, sweep the desktop with a brush or scanner while a job runs, and ride their spaceship. Drag, toss or shake them, double-click to drop them, right-click for a ship ride, poke them too much and they get annoyed. They are tiny, only exist while the widget does, and leave the moment Game Mode starts. Turn off roaming and they just sit on the widget.">
-            <div className="flex items-center gap-3">
-              <select
-                className="field w-28"
-                value={settings.pet_kind}
-                onChange={(e) => { updateSettings({ pet_kind: e.target.value === 'mira' ? 'mira' : 'nex' }); window.setTimeout(() => api.petRefresh(), 400); }}
-                aria-label="Which buddy"
-              >
-                <option value="nex">Nex (boy)</option>
-                <option value="mira">Mira (girl)</option>
-              </select>
-              <Toggle checked={settings.pet_roam} onChange={(v) => { updateSettings({ pet_roam: v }); window.setTimeout(() => api.petRefresh(), 400); }} label="Let the buddy roam the desktop" />
-              <Toggle checked={settings.pet_on} onChange={(v) => { updateSettings({ pet_on: v }); window.setTimeout(() => api.petRefresh(), 400); }} label="Show the desktop buddy" />
-            </div>
+          <Row title="Desktop widget and buddy" body="Moved to the Super Agent page: choose Nex or Mira, how they look, what they say and do, and turn them or the widget on and off.">
+            <button className="btn-ghost btn-sm" onClick={() => go('agent')}>Open Super Agent</button>
           </Row>
           <Row title="Battery mode (laptops)" body="Turns on Windows Energy Saver when you unplug and keeps NEXORA quiet on battery. Choose when it starts under Performance › Battery. Nothing changes on a desktop PC.">
             <Toggle checked={settings.battery_mode} onChange={(v) => updateSettings({ battery_mode: v })} label="Battery mode" />

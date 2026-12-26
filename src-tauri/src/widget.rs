@@ -89,6 +89,7 @@ pub fn show(app: &AppHandle) {
         .focusable(false)
         .build();
     let Ok(w) = built else { return };
+    crate::pet::no_border(&w);
     let spot = match (s.widget_x, s.widget_y) {
         (Some(x), Some(y)) if on_a_screen(app, x, y) => Some(PhysicalPosition::new(x, y)),
         _ => default_position(app),

@@ -79,6 +79,19 @@ pub struct AppSettings {
     pub pet_kind: String,
     /// Let the buddy wander around the desktop (otherwise he stays on the widget).
     pub pet_roam: bool,
+    /// The buddy talks out loud (Windows' own voices, on this PC only).
+    pub pet_voice: bool,
+    /// A click opens the quick-action menu.
+    pub pet_menu: bool,
+    /// The buddy stays where you drop him instead of wandering back.
+    pub pet_stay: bool,
+    pub pet_x: Option<i32>,
+    pub pet_y: Option<i32>,
+    /// Look: preset ids (see the Super Agent page).
+    pub pet_hat: String,
+    pub pet_tee: String,
+    pub pet_visor: String,
+    pub pet_skin: String,
     /// Where you last left the widget (screen pixels). None = top right corner.
     pub widget_x: Option<i32>,
     pub widget_y: Option<i32>,
@@ -122,6 +135,15 @@ impl Default for AppSettings {
             pet_on: true,
             pet_kind: "nex".into(),
             pet_roam: true,
+            pet_voice: false,
+            pet_menu: true,
+            pet_stay: false,
+            pet_x: None,
+            pet_y: None,
+            pet_hat: "white".into(),
+            pet_tee: "tiedye".into(),
+            pet_visor: "aurora".into(),
+            pet_skin: "light".into(),
             widget_x: None,
             widget_y: None,
         }

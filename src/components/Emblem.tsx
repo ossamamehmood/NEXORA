@@ -1,7 +1,7 @@
 import { useId } from 'react';
-import { Activity, BatteryCharging, AppWindow, Archive, Gamepad2, HeartPulse, Settings2, ShieldCheck, Sparkles, Wand2, FolderOpen, type LucideIcon } from 'lucide-react';
+import { Activity, BatteryCharging, Bot, AppWindow, Archive, Gamepad2, HeartPulse, Settings2, ShieldCheck, Sparkles, Wand2, FolderOpen, type LucideIcon } from 'lucide-react';
 
-export type Module = 'care' | 'clean' | 'protect' | 'perf' | 'devices' | 'apps' | 'clutter' | 'game' | 'health' | 'history' | 'settings';
+export type Module = 'care' | 'clean' | 'protect' | 'perf' | 'agent' | 'devices' | 'apps' | 'clutter' | 'game' | 'health' | 'history' | 'settings';
 
 /** Each module's tint pair (light top, deep bottom) and glyph. */
 export const MODULES: Record<Module, { from: string; to: string; glow: string; icon: LucideIcon }> = {
@@ -9,6 +9,7 @@ export const MODULES: Record<Module, { from: string; to: string; glow: string; i
   clean: { from: '#7DF7CF', to: '#0E9B78', glow: '#34D8A0', icon: Wand2 },
   protect: { from: '#FF9CC0', to: '#D2205E', glow: '#FF6096', icon: ShieldCheck },
   perf: { from: '#FFD27A', to: '#E0661A', glow: '#FFAA40', icon: Activity },
+  agent: { from: '#B8A4FF', to: '#5A3BD8', glow: '#8E6BFF', icon: Bot },
   devices: { from: '#9DF0B0', to: '#12935B', glow: '#3ED68A', icon: BatteryCharging },
   apps: { from: '#93C2FF', to: '#2F5BE0', glow: '#5496FF', icon: AppWindow },
   clutter: { from: '#8FF2FA', to: '#0E8FA8', glow: '#30CDDC', icon: FolderOpen },

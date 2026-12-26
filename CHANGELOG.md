@@ -2,6 +2,20 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.19.0] - 2026-12-26
+
+### Added
+- **Super Agent tab.** The buddy and widget settings now live on their own page, with a live preview in a home scene, a Nex or Mira switch, and colour presets for beanie or hair, tee, visor and skin.
+- Click the buddy on the desktop for six shortcuts: Free RAM, Downloads, Desktop, Task Manager, Recycle Bin and NEXORA. They open only those fixed places.
+- Optional voice: the buddy can say its messages out loud with Windows' own offline voices (off by default; nothing leaves your PC).
+- "Stay where I put them": drag the buddy anywhere and it stays there, even after a restart, instead of wandering back.
+- The buddy now greets you by time of day, warns when memory is almost full, and offers a tip every 9 to 14 minutes while idle.
+- More detail on the avatar (shading, folds, highlights) and a bigger preview in the new tab.
+
+### Changed
+- Removed the thin box that appeared around the buddy and widget while moving them: the focus outline is gone, and on Windows 11 the window border and rounded frame are switched off for those two windows.
+- The Settings page now points to Super Agent instead of repeating the same toggles.
+
 ## [2.18.0] - 2026-12-26
 
 ### Added

@@ -57,6 +57,36 @@ fn home_position(app: &AppHandle, scale: f64) -> Option<PhysicalPosition<i32>> {
     Some(PhysicalPosition::new(x as i32, y as i32))
 }
 
+/// Removes the thin outline Windows 11 draws around a window (and the rounded-corner
+/// frame), so the transparent buddy and widget windows show no box while they move.
+/// On Windows 10 these settings don't exist and the calls simply fail, which is fine.
+pub fn no_border(w: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        #[link(name = "dwmapi")]
+        extern "system" {
+            fn DwmSetWindowAttribute(hwnd: *mut c_void, attr: u32, value: *const c_void, size: u32) -> i32;
+        }
+        const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+        const DWMWA_BORDER_COLOR: u32 = 34;
+        const DWMWCP_DONOTROUND: u32 = 1;
+        const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
+        if let Ok(h) = w.hwnd() {
+            let hwnd = h.0 as usize as *mut c_void;
+            // SAFETY: a valid window handle of our own window and pointers to 4-byte values.
+            unsafe {
+                let none = DWMWA_COLOR_NONE;
+                let square = DWMWCP_DONOTROUND;
+                DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &none as *const u32 as *const c_void, 4);
+                DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &square as *const u32 as *const c_void, 4);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = w;
+}
+
 /// Puts the pet window above the widget in the stack (both stay behind normal windows).
 pub fn restack(app: &AppHandle) {
     for label in [LABEL, crate::widget::LABEL] {
@@ -94,8 +124,14 @@ pub fn show(app: &AppHandle) {
         .focusable(false)
         .build();
     let Ok(w) = built else { return };
+    no_border(&w);
     let scale = w.scale_factor().unwrap_or(1.0);
-    if let Some(p) = home_position(app, scale) {
+    // "Stay where I put him": come back exactly where he was left, if that is still on a screen.
+    let saved = match (s.pet_stay, s.pet_x, s.pet_y) {
+        (true, Some(x), Some(y)) if on_a_screen(app, x, y) => Some(PhysicalPosition::new(x, y)),
+        _ => None,
+    };
+    if let Some(p) = saved.or_else(|| home_position(app, scale)) {
         let _ = w.set_position(p);
     }
     restack(app);
@@ -130,6 +166,36 @@ pub fn pet_move(app: AppHandle, x: i32, y: i32) {
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.set_position(PhysicalPosition::new(x, y));
     }
+}
+
+fn on_a_screen(app: &AppHandle, x: i32, y: i32) -> bool {
+    app.available_monitors()
+        .map(|ms| {
+            ms.iter().any(|m| {
+                let (p, s) = (m.position(), m.size());
+                x + 40 >= p.x && x < p.x + s.width as i32 - 40 && y + 40 >= p.y && y < p.y + s.height as i32 - 40
+            })
+        })
+        .unwrap_or(true)
+}
+
+/// Remembers where he was dropped (only used when "stay where I put him" is on).
+#[tauri::command]
+pub fn pet_save_pos(app: AppHandle, x: i32, y: i32) {
+    if let Some(db) = app.try_state::<Db>() {
+        let mut s = db.get_settings();
+        if s.pet_x != Some(x) || s.pet_y != Some(y) {
+            s.pet_x = Some(x);
+            s.pet_y = Some(y);
+            db.update_settings(s);
+        }
+    }
+}
+
+/// Opens one of the buddy's fixed quick-action places (Downloads, Desktop, Task Manager ...).
+#[tauri::command]
+pub fn agent_open(id: String) -> Result<(), String> {
+    nexora_core::system::agent::open(&id)
 }
 
 /// Keeps him in front of the widget when he walks over to press a button.

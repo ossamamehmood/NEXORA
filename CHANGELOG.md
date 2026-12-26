@@ -2,6 +2,15 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.17.0] - 2026-12-25
+
+### Added
+- **12 more Windows tweaks (30 in all)**, each saved first and undone exactly with its own button:
+  - Ads and suggestions: hide the Widgets and news button, hide the Chat button, no suggestions in the Settings app, no promotions in File Explorer.
+  - Privacy: plain Start search with no highlights or cloud lookups, stop collecting typing and handwriting data, no feedback pop-ups, don't track launched apps and opened files for Start, and pause six Windows data-collection scheduled tasks (administrator rights needed; they are paused, never deleted).
+  - Explorer: open File Explorer on This PC, no snap layout pop-up on the maximize button, turn off shake to minimize.
+- These were chosen after comparing NEXORA with other Windows tuning projects. Anything that weakens security (Defender, CPU protections, Windows Update), removes services or changes drivers was left out on purpose.
+
 ## [2.16.0] - 2026-12-25
 
 ### Added

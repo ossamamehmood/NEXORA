@@ -51,8 +51,8 @@ fn system_wide_tasks_are_admin_only_and_user_tasks_are_not() {
 #[test]
 fn per_user_tweaks_never_need_admin_and_system_ones_do() {
     for t in tweaks::list() {
-        // Hibernation is the only tweak that changes Windows for every user.
-        assert_eq!(t.admin, t.id == "hibernation", "{} has the wrong role", t.id);
+        // Hibernation and the data-collection tasks are the only tweaks that change Windows for every user.
+        assert_eq!(t.admin, t.id == "hibernation" || t.id == "telemetry_tasks", "{} has the wrong role", t.id);
         assert!(!t.title.is_empty() && !t.body.is_empty() && !t.effect.is_empty());
     }
 }

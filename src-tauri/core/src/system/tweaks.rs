@@ -227,10 +227,147 @@ pub const TWEAKS: &[Tweak] = &[
         admin: false,
     },
     Tweak {
+        id: "widgets_button",
+        category: "Ads and suggestions",
+        title: "Hide the Widgets and news button",
+        body: "Takes the Widgets button (weather and news feed) off the taskbar. You can still open Widgets with Win+W.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "TaskbarDa", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "chat_button",
+        category: "Ads and suggestions",
+        title: "Hide the Chat button",
+        body: "Removes the Chat (Teams) button from the taskbar. Teams itself is not touched.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "TaskbarMn", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "settings_suggestions",
+        category: "Ads and suggestions",
+        title: "No suggestions in the Settings app",
+        body: "Stops the Settings app showing suggested content, tips and promotions in its pages.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "SubscribedContent-338393Enabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "SubscribedContent-353694Enabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", name: "SubscribedContent-353698Enabled", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "explorer_promos",
+        category: "Ads and suggestions",
+        title: "No promotions in File Explorer",
+        body: "Stops File Explorer showing sync provider notices and upsell banners above your files.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "ShowSyncProviderNotifications", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "search_highlights",
+        category: "Privacy",
+        title: "Plain Start search, no highlights",
+        body: "Removes the daily search highlights picture and keeps Start search from querying your work or Microsoft account in the cloud.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", name: "IsDynamicSearchBoxEnabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", name: "IsAADCloudSearchEnabled", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings", name: "IsMSACloudSearchEnabled", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "typing_data",
+        category: "Privacy",
+        title: "Stop collecting typing and handwriting data",
+        body: "Windows stops gathering what you type and write to build its word suggestions. Autocorrect keeps working.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\InputPersonalization", name: "RestrictImplicitTextCollection", on: 1, default: 0 },
+            Value { key: "Software\\Microsoft\\InputPersonalization", name: "RestrictImplicitInkCollection", on: 1, default: 0 },
+            Value { key: "Software\\Microsoft\\Input\\TIPC", name: "Enabled", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "feedback_prompts",
+        category: "Privacy",
+        title: "No feedback pop-ups",
+        body: "Windows stops asking you to rate things and give feedback.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Siuf\\Rules", name: "NumberOfSIUFInPeriod", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "start_tracking",
+        category: "Privacy",
+        title: "Do not track apps and files for Start",
+        body: "Start stops remembering which apps you launch and which files you open to build its Most used and Recent lists. Pinned apps stay.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "Start_TrackProgs", on: 0, default: 1 },
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "Start_TrackDocs", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "explorer_this_pc",
+        category: "Explorer",
+        title: "Open File Explorer on This PC",
+        body: "New Explorer windows open on This PC (your drives) instead of Home with recent and pinned files.",
+        effect: "Next time you open Explorer.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "LaunchTo", on: 1, default: 2 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "snap_flyout",
+        category: "Explorer",
+        title: "No snap layout pop-up on the maximize button",
+        body: "Stops the layout picker appearing when you hover the maximize button. Win+Z and dragging to the screen edge still snap windows.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "EnableSnapAssistFlyout", on: 0, default: 1 },
+        ],
+        admin: false,
+    },
+    Tweak {
+        id: "aero_shake",
+        category: "Explorer",
+        title: "Turn off shake to minimize",
+        body: "Shaking a window by its title bar no longer minimizes all your other windows, a common accident with a mouse or touchpad.",
+        effect: "Right away.",
+        values: &[
+            Value { key: "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", name: "DisallowShaking", on: 1, default: 0 },
+        ],
+        admin: false,
+    },
+    Tweak {
         id: "hibernation",
         category: "Disk",
         title: "Hibernation off",
         body: "Deletes hiberfil.sys, often 3 to 13 GB. Sleep keeps working, but Hibernate and Fast Startup stop until you undo this.",
+        effect: "Right away. Needs administrator rights.",
+        values: &[],
+        admin: true,
+    },
+    Tweak {
+        id: "telemetry_tasks",
+        category: "Privacy",
+        title: "Pause Windows data-collection tasks",
+        body: "Turns off six scheduled tasks that gather usage and compatibility data (the Customer Experience Improvement Program and feedback tasks). Windows Update, Defender and your apps are not touched, and Undo turns them back on.",
         effect: "Right away. Needs administrator rights.",
         values: &[],
         admin: true,
@@ -327,7 +464,79 @@ fn powercfg_hibernate(on: bool) -> Result<(), String> {
     }
 }
 
+/// Scheduled tasks that only collect usage data. Paused, never deleted, so Undo can turn them back on.
+const TELEMETRY_TASKS: &[&str] = &[
+    "\\Microsoft\\Windows\\Customer Experience Improvement Program\\Consolidator",
+    "\\Microsoft\\Windows\\Customer Experience Improvement Program\\UsbCeip",
+    "\\Microsoft\\Windows\\Customer Experience Improvement Program\\KernelCeipTask",
+    "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater",
+    "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClient",
+    "\\Microsoft\\Windows\\Feedback\\Siuf\\DmClientOnScenarioDownload",
+];
+
+/// Some(true) = enabled, Some(false) = disabled, None = this PC doesn't have the task.
+fn task_enabled(task: &str) -> Option<bool> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let out = crate::platform::hidden_command(&crate::platform::system_tool("schtasks.exe")).args(["/Query", "/TN", task, "/XML"]).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let xml = String::from_utf8_lossy(&out.stdout).replace('\0', "");
+    Some(!xml.contains("<Enabled>false</Enabled>"))
+}
+
+fn set_task(task: &str, on: bool) -> bool {
+    crate::platform::hidden_command(&crate::platform::system_tool("schtasks.exe"))
+        .args(["/Change", "/TN", task, if on { "/ENABLE" } else { "/DISABLE" }])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+fn telemetry_paused() -> bool {
+    let states: Vec<bool> = TELEMETRY_TASKS.iter().filter_map(|t| task_enabled(t)).collect();
+    !states.is_empty() && states.iter().all(|e| !e)
+}
+
+fn pause_telemetry(st: &mut Store) -> Result<(), String> {
+    if !crate::platform::elevation::is_elevated() {
+        return Err("This one needs administrator rights.".into());
+    }
+    let mut was_on: Vec<(String, String, Option<u32>)> = vec![];
+    for t in TELEMETRY_TASKS {
+        if task_enabled(t) == Some(true) {
+            if set_task(t, false) {
+                was_on.push(((*t).to_string(), String::new(), Some(1)));
+            } else {
+                for (k, _, _) in &was_on {
+                    set_task(k, true);
+                }
+                return Err("Windows didn't let a task be paused, so nothing was changed.".into());
+            }
+        }
+    }
+    st.saved.entry("telemetry_tasks".into()).or_insert(was_on);
+    Ok(())
+}
+
+fn resume_telemetry(st: &mut Store) -> Result<(), String> {
+    if !crate::platform::elevation::is_elevated() {
+        return Err("This one needs administrator rights.".into());
+    }
+    for (k, _, _) in st.saved.remove("telemetry_tasks").unwrap_or_default() {
+        if TELEMETRY_TASKS.contains(&k.as_str()) {
+            set_task(&k, true);
+        }
+    }
+    Ok(())
+}
+
 fn is_applied(t: &Tweak) -> bool {
+    if t.id == "telemetry_tasks" {
+        return telemetry_paused();
+    }
     if t.id == "hibernation" {
         return cfg!(windows) && !hibernation_on();
     }
@@ -362,6 +571,10 @@ pub fn apply(id: &str) -> Result<(), String> {
         return Err("Only available on Windows.".into());
     }
     let mut st = load();
+    if t.id == "telemetry_tasks" {
+        pause_telemetry(&mut st)?;
+        return save(&st);
+    }
     if t.id == "hibernation" {
         powercfg_hibernate(false)?;
         st.saved.insert(t.id.into(), vec![]);
@@ -384,6 +597,10 @@ pub fn apply(id: &str) -> Result<(), String> {
 pub fn undo(id: &str) -> Result<(), String> {
     let t = find(id)?;
     let mut st = load();
+    if t.id == "telemetry_tasks" {
+        resume_telemetry(&mut st)?;
+        return save(&st);
+    }
     if t.id == "hibernation" {
         powercfg_hibernate(true)?;
         st.saved.remove(t.id);

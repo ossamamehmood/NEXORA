@@ -49,6 +49,15 @@ let settings: AppSettings = {
   pet_on: true,
   pet_kind: typeof location !== 'undefined' && location.search.includes('mira') ? 'mira' : 'nex',
   pet_roam: true,
+  pet_voice: false,
+  pet_menu: true,
+  pet_stay: false,
+  pet_x: null,
+  pet_y: null,
+  pet_hat: 'white',
+  pet_tee: 'tiedye',
+  pet_visor: 'aurora',
+  pet_skin: 'light',
   widget_x: null,
   widget_y: null,
   guide_hidden: typeof location !== 'undefined' && location.search.includes('capture') && !location.search.includes('guide'),
@@ -276,7 +285,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.18.0');
+      return r('2.19.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -631,6 +640,8 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'widget_open_app':
     case 'widget_set_locked':
     case 'pet_move':
+    case 'pet_save_pos':
+    case 'agent_open':
     case 'pet_restack':
     case 'pet_refresh':
       return r(undefined);

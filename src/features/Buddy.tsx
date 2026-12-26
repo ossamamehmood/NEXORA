@@ -1,4 +1,5 @@
 import type { Ref } from 'react';
+import { DEFAULT_LOOK, HATS, SKINS, TEES, VISORS, type Look } from '../lib/look';
 
 export type BuddyState =
   | 'idle'
@@ -34,6 +35,8 @@ export function Buddy({
   svgRef,
   kind = 'nex',
   moving,
+  look = DEFAULT_LOOK,
+  scale = 1,
 }: {
   state: BuddyState;
   paused: boolean;
@@ -41,15 +44,21 @@ export function Buddy({
   svgRef?: Ref<SVGSVGElement>;
   kind?: BuddyKind;
   moving?: boolean;
+  look?: Look;
+  scale?: number;
 }) {
+  const hat = HATS[look.hat] ?? HATS.white;
+  const tee = TEES[look.tee] ?? TEES.tiedye;
+  const vis = VISORS[look.visor] ?? VISORS.aurora;
+  const skin = SKINS[look.skin] ?? SKINS.light;
   const mira = kind === 'mira';
   const name = mira ? 'Mira' : 'Nex';
   return (
     <svg
       ref={svgRef}
       viewBox="0 0 180 132"
-      width="144"
-      height="106"
+      width={144 * scale}
+      height={106 * scale}
       className={`bd${paused ? ' bd-paused' : ''}`}
       data-s={state}
       data-m={moving ? '1' : undefined}
@@ -64,14 +73,14 @@ export function Buddy({
           <stop offset="1" stopColor="#45e3f2" />
         </linearGradient>
         <radialGradient id="bd-skin" cx="0.38" cy="0.3" r="0.85">
-          <stop offset="0" stopColor="#ffe9dc" />
-          <stop offset="0.6" stopColor="#ffd0b8" />
-          <stop offset="1" stopColor="#eaa68a" />
+          <stop offset="0" stopColor={skin.c[0]} />
+          <stop offset="0.6" stopColor={skin.c[1]} />
+          <stop offset="1" stopColor={skin.c[2]} />
         </radialGradient>
         <linearGradient id="bd-tee" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2f8cff" />
-          <stop offset="0.5" stopColor="#7a5cff" />
-          <stop offset="1" stopColor="#d65cff" />
+          <stop offset="0" stopColor={tee.c[0]} />
+          <stop offset="0.5" stopColor={tee.c[1]} />
+          <stop offset="1" stopColor={tee.c[2]} />
         </linearGradient>
         <radialGradient id="bd-blotch" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stopColor="#ffffff" stopOpacity="0.5" />
@@ -82,13 +91,13 @@ export function Buddy({
           <stop offset="1" stopColor="#0c0818" />
         </linearGradient>
         <linearGradient id="bd-hair2" x1="0" y1="0" x2="0.4" y2="1">
-          <stop offset="0" stopColor="#ff8fd8" />
-          <stop offset="0.55" stopColor="#b25cf0" />
-          <stop offset="1" stopColor="#4b2a9c" />
+          <stop offset="0" stopColor={hat.hair[0]} />
+          <stop offset="0.55" stopColor={hat.hair[1]} />
+          <stop offset="1" stopColor={hat.hair[2]} />
         </linearGradient>
         <linearGradient id="bd-beanie" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset="1" stopColor="#d9d6ee" />
+          <stop offset="0" stopColor={hat.rim} />
+          <stop offset="1" stopColor={hat.top} />
         </linearGradient>
         <linearGradient id="bd-pants" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#4b3f8f" />
@@ -99,10 +108,10 @@ export function Buddy({
           <stop offset="1" stopColor="#0e0a1c" />
         </linearGradient>
         <linearGradient id="bd-visor" x1="0" y1="0" x2="1" y2="0.4">
-          <stop offset="0" stopColor="#2dffb4" />
-          <stop offset="0.3" stopColor="#3aa8ff" />
-          <stop offset="0.65" stopColor="#c05cff" />
-          <stop offset="1" stopColor="#ff5fc6" />
+          <stop offset="0" stopColor={vis.c[0]} />
+          <stop offset="0.3" stopColor={vis.c[1]} />
+          <stop offset="0.65" stopColor={vis.c[2]} />
+          <stop offset="1" stopColor={vis.c[3]} />
         </linearGradient>
         <radialGradient id="bd-iris" cx="0.4" cy="0.35" r="0.85">
           <stop offset="0" stopColor="#a8683a" />
@@ -153,6 +162,9 @@ export function Buddy({
           </g>
           {mira && <path d="M60 98 Q90 90 120 98 L128 114 Q90 122 52 114 Z" fill="url(#bd-pants)" stroke="url(#bd-brand)" strokeWidth="1.6" strokeOpacity="0.8" />}
           <path d="M70 66 Q90 60 110 66" stroke="#ffffff" strokeOpacity="0.28" strokeWidth="2" fill="none" strokeLinecap="round" />
+          <path d="M80 66 Q90 71 100 66" stroke="#000000" strokeOpacity="0.22" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+          <path d="M68 100 Q74 92 71 82 M112 102 Q106 94 109 84" stroke="#000000" strokeOpacity="0.14" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+          <path d="M67 70 C66 80 67 92 70 100" stroke="#ffffff" strokeOpacity="0.2" strokeWidth="2" fill="none" strokeLinecap="round" />
 
           {/* left arm (waves, cheers) */}
           <g className="armL">
@@ -197,6 +209,8 @@ export function Buddy({
               </>
             )}
             <circle cx="90" cy="49" r="29.5" fill="url(#bd-skin)" />
+            <ellipse cx="82" cy="30" rx="9" ry="4" fill="#ffffff" fillOpacity="0.28" />
+            <path d="M74 70 Q90 78 106 70" stroke="#000000" strokeOpacity="0.07" strokeWidth="5" fill="none" strokeLinecap="round" />
             <circle cx="70" cy="60" r="5" fill="#ff7aa8" fillOpacity="0.4" />
             <circle cx="110" cy="60" r="5" fill="#ff7aa8" fillOpacity="0.4" />
             {/* hair under the hat */}
@@ -208,9 +222,9 @@ export function Buddy({
               <>
                 {/* knit beanie */}
                 <path d="M57 38 C54 10 74 2 90 2 C106 2 126 10 123 38 Z" fill="url(#bd-beanie)" />
-                <path d="M66 36 C66 20 70 10 74 6 M78 36 C78 20 80 9 82 4 M90 36 L90 3 M102 36 C102 20 100 9 98 4 M114 36 C114 20 110 10 106 6" stroke="#bdb8dc" strokeWidth="1.2" fill="none" />
-                <rect x="55" y="30" width="70" height="13" rx="6.5" fill="#ffffff" />
-                <path d="M60 36 H120 M60 40 H120" stroke="#cbc7e6" strokeWidth="1" />
+                <path d="M66 36 C66 20 70 10 74 6 M78 36 C78 20 80 9 82 4 M90 36 L90 3 M102 36 C102 20 100 9 98 4 M114 36 C114 20 110 10 106 6" stroke={hat.fold} strokeWidth="1.2" fill="none" />
+                <rect x="55" y="30" width="70" height="13" rx="6.5" fill={hat.rim} />
+                <path d="M60 36 H120 M60 40 H120" stroke={hat.fold} strokeOpacity="0.7" strokeWidth="1" />
                 <path d="M64 12 Q76 5 90 5" stroke="#ffffff" strokeOpacity="0.9" strokeWidth="2.4" fill="none" strokeLinecap="round" />
               </>
             )}
@@ -259,6 +273,7 @@ export function Buddy({
 
             {/* over-ear headphones */}
             <path d="M56 50 C52 -6 128 -6 124 50" stroke="url(#bd-phone)" strokeWidth="5.5" fill="none" strokeLinecap="round" />
+            <path d="M62 24 C70 6 90 1 104 5" stroke="#ffffff" strokeOpacity="0.3" strokeWidth="1.6" fill="none" strokeLinecap="round" />
             <g className="cupL">
               <rect x="47" y="38" width="15" height="26" rx="7.5" fill="url(#bd-phone)" />
               <rect x="49.5" y="41" width="10" height="20" rx="5" fill="none" stroke="#45e3f2" strokeWidth="1.8" />

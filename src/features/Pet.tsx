@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, isDesktop } from '../services/api';
 import { applyTheme } from '../lib/app-state';
+import { lookOf, speak, DEFAULT_LOOK, type Look } from '../lib/look';
 import { Buddy, type BuddyKind, type BuddyState } from './Buddy';
 import { ShipGlass, ShipHull } from './Ship';
 import { petListen, petSend, onTauri, type PetMsg } from '../services/petbus';
@@ -42,6 +43,8 @@ export function Pet() {
   const [tilt, setTilt] = useState(0);
   const [said, setSaid] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
+  const [look, setLook] = useState<Look>(DEFAULT_LOOK);
+  const [menu, setMenu] = useState(false);
   const [ship, setShip] = useState<Ship>('off');
   const [boarded, setBoarded] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -56,6 +59,12 @@ export function Pet() {
   const lastActive = useRef(Date.now());
   const nextWander = useRef(Date.now() + 15_000);
   const roam = useRef(true);
+  const voice = useRef(false);
+  const stay = useRef(false);
+  const menuOn = useRef(true);
+  const kindRef = useRef<BuddyKind>('nex');
+  const clickTimer = useRef<number>();
+  const nextChat = useRef(Date.now() + 8 * 60_000);
   const still = useRef(false);
   const baseRef = useRef<BuddyState>('idle');
   baseRef.current = base;
@@ -76,6 +85,7 @@ export function Pet() {
   const say = useCallback((text: string, ms = 3200) => {
     window.clearTimeout(sayTimer.current);
     setSaid(text);
+    if (voice.current) speak(text, kindRef.current === 'mira');
     sayTimer.current = window.setTimeout(() => setSaid(null), ms);
   }, []);
 
@@ -360,6 +370,44 @@ export function Pet() {
     if (ep === epoch.current) await goHome('dash');
   }, [cancelTrip, goHome, goTo, play, refreshEnv, say]);
 
+  // Now and then (every 9 to 14 minutes, only when nothing else is going on) he says something useful.
+  const chatter = useCallback(async () => {
+    const m = await api.metrics().catch(() => null);
+    const ram = m ? (m.used_memory_bytes / Math.max(1, m.total_memory_bytes)) * 100 : 0;
+    if (ram >= 85) {
+      play('wave', 1500);
+      say(`Memory is ${Math.round(ram)}% full. Click me, then Free RAM.`, 5200);
+      return;
+    }
+    const tips = [
+      'Stretch your shoulders. I will wait.',
+      'Tip: Game Mode puts everything back when you are done.',
+      'Click me for shortcuts to Downloads, Desktop and more.',
+      'Quick scan in the widget changes nothing until you press Clean.',
+      'Drink some water!',
+    ];
+    play('cheer', 1500);
+    say(tips[Math.floor(Math.random() * tips.length)], 4200);
+  }, [play, say]);
+
+  const quick = useCallback(
+    async (id: string) => {
+      setMenu(false);
+      lastActive.current = Date.now();
+      if (id === 'ram') {
+        const n = await api.freeMemoryNow().catch(() => null);
+        play('cheer', 1500);
+        say(n === null ? 'Could not free memory right now.' : n > 5_000_000 ? `Freed ${(n / 1_048_576).toFixed(0)} MB!` : 'Memory is already tidy.', 2800);
+      } else if (id === 'app') {
+        await api.widgetOpenApp().catch(() => undefined);
+      } else {
+        const r = await api.agentOpen(id).then(() => true).catch(() => false);
+        say(r ? 'Opening it!' : 'I could not open that.', 1600);
+      }
+    },
+    [play, say],
+  );
+
   const wander = useCallback(async () => {
     if (!roam.current || still.current) return;
     const e = await refreshEnv();
@@ -451,7 +499,10 @@ export function Pet() {
     }
     if (ep !== epoch.current) return;
     const e2 = await refreshEnv();
-    if (e2 && nearHome(e2, posRef.current)) await goHome();
+    if (stay.current) {
+      void api.petSavePos(posRef.current.x, posRef.current.y);
+      mode.current = 'roam';
+    } else if (e2 && nearHome(e2, posRef.current)) await goHome();
     else mode.current = 'roam';
     setBase((b) => (b === 'fly' ? 'idle' : b));
     void api.petRestack();
@@ -462,7 +513,12 @@ export function Pet() {
     const s = await api.settings().catch(() => null);
     if (!s) return;
     setKind(s.pet_kind === 'mira' ? 'mira' : 'nex');
-    roam.current = s.pet_roam;
+    kindRef.current = s.pet_kind === 'mira' ? 'mira' : 'nex';
+    setLook(lookOf(s));
+    voice.current = s.pet_voice;
+    stay.current = s.pet_stay;
+    menuOn.current = s.pet_menu;
+    roam.current = s.pet_roam && !s.pet_stay;
     still.current = s.widget_animated === false;
     document.documentElement.dataset.still = String(still.current);
     applyTheme(s.theme, false);
@@ -473,9 +529,12 @@ export function Pet() {
     void (async () => {
       await loadSettings();
       await refreshEnv();
-      await goHome();
+      const s0 = await api.settings().catch(() => null);
+      if (s0?.pet_stay && s0.pet_x != null) mode.current = 'roam';
+      else await goHome();
       play('wave', 1600);
-      say('Hi! Double-click me. Right-click for my ship.', 4200);
+      const h = new Date().getHours();
+      say(`${h < 5 ? 'Up late?' : h < 12 ? 'Good morning!' : h < 18 ? 'Good afternoon!' : 'Good evening!'} Click me for shortcuts.`, 4200);
     })();
     const offs: Array<() => void> = [];
     let dead = false;
@@ -540,7 +599,12 @@ export function Pet() {
         return;
       }
       if (baseRef.current === 'sleep') return;
-      if (idle && now >= nextWander.current && (mode.current === 'home' || mode.current === 'roam')) {
+      if (idle && now >= nextChat.current && mode.current !== 'busy' && mode.current !== 'drag') {
+        nextChat.current = now + between(9, 14) * 60_000;
+        void chatter();
+        return;
+      }
+      if (idle && !stay.current && now >= nextWander.current && (mode.current === 'home' || mode.current === 'roam')) {
         nextWander.current = now + 60_000;
         void wander();
       }
@@ -603,6 +667,7 @@ export function Pet() {
     window.clearTimeout(holdTimer.current);
     if (!isDesktop) return;
     cancelTrip();
+    setMenu(false);
     setShip('off');
     setBoarded(false);
     window.clearTimeout(stateTimer.current);
@@ -625,16 +690,21 @@ export function Pet() {
     if (now - lastClick.current < 420) {
       lastClick.current = 0;
       pokes.current = [];
+      window.clearTimeout(clickTimer.current);
+      setMenu(false);
       void fall();
       return;
     }
     lastClick.current = now;
+    window.clearTimeout(clickTimer.current);
     pokes.current = [...pokes.current.filter((t) => now - t < 6000), now];
     if (pokes.current.length >= 7) void huff();
     else if (pokes.current.length >= 4) void annoyed();
     else {
       play('wave', 1200);
       void petSend({ t: 'clicked' });
+      // A single click opens the shortcuts, unless a second click turns it into a double-click.
+      if (menuOn.current) clickTimer.current = window.setTimeout(() => { if (mode.current !== 'busy' && mode.current !== 'drag') setMenu((m) => !m); }, 440);
     }
   };
 
@@ -643,6 +713,7 @@ export function Pet() {
 
   return (
     <div className="relative h-full w-full overflow-hidden" onMouseMove={onMouse} onContextMenu={(e) => { e.preventDefault(); if (mode.current !== 'busy' && mode.current !== 'drag') void rideShip(); }}>
+      {menu && !said && <QuickMenu onPick={(id) => void quick(id)} onClose={() => setMenu(false)} />}
       {said && (
         <div className="pet-bubble absolute left-1/2 top-1 z-30 w-max max-w-[170px] -translate-x-1/2 rounded-2xl rounded-bl-sm border border-line/25 bg-surface px-2.5 py-1.5 text-center text-[11px] leading-tight text-ink shadow-md">
           {said}
@@ -667,7 +738,7 @@ export function Pet() {
           onPointerMove={onMove}
           onPointerUp={onUp}
         >
-          <Buddy kind={kind} state={shown} paused={paused} onClick={() => undefined} svgRef={svgRef} moving={walking !== null} />
+          <Buddy kind={kind} look={look} state={shown} paused={paused} onClick={() => undefined} svgRef={svgRef} moving={walking !== null} />
         </div>
         {onShip && (
           <div className={`pointer-events-none absolute bottom-[2px] left-1/2 -ml-[75px] z-30 ${ship === 'in' ? 'ship-in' : ship === 'out' ? 'ship-out' : 'ship-bob'}`} style={{ width: 150, height: 92 }}>
@@ -675,6 +746,29 @@ export function Pet() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const MENU: Array<[string, string]> = [
+  ['ram', 'Free RAM'],
+  ['downloads', 'Downloads'],
+  ['desktop', 'Desktop'],
+  ['taskmgr', 'Tasks'],
+  ['recyclebin', 'Bin'],
+  ['app', 'NEXORA'],
+];
+
+/** The shortcut bubble above the buddy. Fixed list, six buttons, nothing else. */
+function QuickMenu({ onPick, onClose }: { onPick: (id: string) => void; onClose: () => void }) {
+  return (
+    <div className="pet-bubble absolute left-1/2 top-1 z-30 w-[206px] -translate-x-1/2 rounded-2xl border border-line/25 bg-surface p-1.5 shadow-md" role="menu" aria-label="Buddy shortcuts">
+      <div className="grid grid-cols-3 gap-1">
+        {MENU.map(([id, label]) => (
+          <button key={id} role="menuitem" className="pet-chip" onClick={() => onPick(id)}>{label}</button>
+        ))}
+      </div>
+      <button className="pet-chip mt-1 w-full opacity-70" onClick={onClose}>Close</button>
     </div>
   );
 }

@@ -228,6 +228,8 @@ pub fn run() {
             pet::pet_move,
             pet::pet_restack,
             pet::pet_refresh,
+            pet::pet_save_pos,
+            pet::agent_open,
             widget::widget_show,
             widget::widget_disk_space,
             widget::widget_close,

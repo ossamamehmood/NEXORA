@@ -42,6 +42,7 @@ let settings: AppSettings = {
   auto_clean_days: 7,
   low_disk_alert: true,
   device_alerts: true,
+  device_tray: true,
   widget_on_close: true,
   widget_on_top: true,
   widget_locked: false,
@@ -285,7 +286,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.19.0');
+      return r('2.20.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -586,9 +587,10 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       await wait(500);
       return r({
         batteries: [
-          { id: 'b1', name: 'Galaxy Buds2 Pro', kind: 'bluetooth', percent: 12, approx: false, wired: false },
-          { id: 'b2', name: 'Controller 1', kind: 'controller', percent: 60, approx: true, wired: false },
-          { id: 'b3', name: 'WH-1000XM4', kind: 'bluetooth', percent: 78, approx: false, wired: false },
+          { id: 'b1', name: 'Galaxy Buds2 Pro', kind: 'bluetooth', icon: 'headset', percent: 12, approx: false, wired: false, charging: false },
+          { id: 'b2', name: 'Controller 1', kind: 'controller', icon: 'controller', percent: 60, approx: true, wired: false, charging: false },
+          { id: 'b3', name: 'MX Master 3S', kind: 'hid', icon: 'mouse', percent: 78, approx: false, wired: false, charging: true },
+          { id: 'b4', name: 'MX Keys', kind: 'hid', icon: 'keyboard', percent: 41, approx: false, wired: false, charging: false },
         ],
         devices: [
           { id: 'd1', name: 'WH-1000XM4', kind: 'bluetooth', enabled: true },
@@ -599,6 +601,8 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
         drives: [{ letter: 'E:', label: 'SANDISK', size_bytes: 32e9, free_bytes: 11e9 }],
         can_toggle: typeof location !== 'undefined' && location.search.includes('admin'),
       });
+    case 'devices_hid_report':
+      return r('HID devices (vendor:product, usage page/usage, name)\n046D:C548  FF00/0002  USB Receiver\n');
     case 'device_set_enabled':
     case 'device_eject':
       await wait(400);
@@ -640,6 +644,8 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'widget_open_app':
     case 'widget_set_locked':
     case 'pet_move':
+    case 'pet_cursor':
+      return r(null);
     case 'pet_save_pos':
     case 'agent_open':
     case 'pet_restack':

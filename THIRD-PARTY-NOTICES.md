@@ -64,3 +64,9 @@ SIL Open Font License 1.1.
 
 Each dependency keeps its own license, listed in `src-tauri/Cargo.lock` and
 `package-lock.json`. CI audits them for known vulnerabilities on every change.
+
+## hidapi (Rust crate)
+
+- Project: https://github.com/ruabmbua/hidapi-rs
+- License: MIT
+- Used for: reading the battery of Logitech mice, keyboards and headsets over their own HID interface (read-only questions). The Logitech HID++ message format used is Logitech's publicly documented protocol; NEXORA's implementation is its own code.

@@ -571,6 +571,12 @@ pub async fn devices_snapshot() -> Result<nexora_core::system::devices::DevicesS
     blocking(nexora_core::system::devices::snapshot).await
 }
 
+/// Plain-text list of the HID devices Windows reports, for a "my device isn't listed" report.
+#[tauri::command]
+pub async fn devices_hid_report() -> Result<String, String> {
+    blocking(nexora_core::system::hid::list_report).await
+}
+
 /// Switches one allow-listed device on or off (needs administrator rights).
 #[tauri::command]
 pub async fn device_set_enabled(id: String, enabled: bool) -> Result<(), String> {

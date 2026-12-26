@@ -2,6 +2,17 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.20.0] - 2026-12-27
+
+### Added
+- **Battery icons in the notification area.** One small icon per wireless device with a picture (headphones, mouse, keyboard, controller) and the charge as a number: red at 15% or less, amber to 30%, blue while charging. Click an icon to open the Devices page. Can be turned off on that page. One sleeping thread refreshes them (controllers and Logitech devices every 90 seconds, Bluetooth every 5 minutes), never during Game Mode. Windows doesn't let apps draw in the Start menu, so the tray is where these live.
+- **Logitech support.** Mice, keyboards and headsets on Unifying, Bolt, Lightspeed or Nano receivers, and Logitech devices connected directly, are read through Logitech's documented HID++ battery features. Read-only questions, sent only to Logitech's own vendor interface.
+- "Copy device list" on the Devices page: a plain list of the HID devices Windows sees (vendor, product, name, no serial numbers) for adding support for other brands.
+- Buddy: three pages of click shortcuts, "Follow me" (trots after your pointer for about 25 seconds), Dance, Nap, Ship ride, Wave, and Calculator, Notepad, Screenshot, Startup, Storage, Updates and Bluetooth settings.
+
+### Not included
+- Razer, SteelSeries, Corsair, PlayStation and other private vendor protocols. They are not read yet, and no guess is shown instead.
+
 ## [2.19.0] - 2026-12-26
 
 ### Added

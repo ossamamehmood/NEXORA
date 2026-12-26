@@ -204,7 +204,7 @@ export function AgentView() {
           <Row title="Stay where I put them" body="Drag them anywhere and they stay there, even after a restart. No wandering.">
             <Toggle checked={s.pet_stay} onChange={(v) => apply({ pet_stay: v })} label="Stay where I put them" />
           </Row>
-          <Row title="Shortcuts on click" body="One click opens six buttons: Free RAM, Downloads, Desktop, Tasks (Task Manager), Bin (Recycle Bin) and NEXORA. They only open those places. Double-click still drops them.">
+          <Row title="Shortcuts on click" body="One click opens three pages of buttons: Free RAM and your folders, Calculator, Notepad, Screenshot and Windows pages, and play moves (Follow me, Dance, Ship ride, Nap). They only open that fixed list. Double-click still drops them.">
             <Toggle checked={s.pet_menu} onChange={(v) => apply({ pet_menu: v })} label="Show shortcuts when I click the agent" />
           </Row>
           <Row title="Talk out loud" body="Speaks what they say with one of Windows' own voices. It works offline and nothing leaves your PC. Off by default.">

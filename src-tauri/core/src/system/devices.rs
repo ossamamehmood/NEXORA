@@ -22,13 +22,33 @@ use crate::platform::{gentle_command, system_tool};
 pub struct DeviceBattery {
     pub id: String,
     pub name: String,
-    /// "bluetooth" or "controller".
+    /// Where the number came from: "bluetooth", "controller" or "hid".
     pub kind: String,
+    /// What to draw: "headset", "mouse", "keyboard", "controller" or "other".
+    pub icon: String,
     pub percent: u8,
     /// The percentage is a range (controllers report four steps).
     pub approx: bool,
     /// A wired controller has no battery to report.
     pub wired: bool,
+    pub charging: bool,
+}
+
+/// Which picture suits a device, from its name (Windows doesn't say what a Bluetooth device is).
+pub fn icon_for_name(name: &str) -> &'static str {
+    let n = name.to_ascii_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| n.contains(w));
+    if has(&["controller", "gamepad", "dualsense", "dualshock", "xbox", "joy-con", "pro controller", "joystick"]) {
+        "controller"
+    } else if has(&["mouse", "mx master", "mx anywhere", "trackball", "g502", "g305", "g703", "g pro"]) {
+        "mouse"
+    } else if has(&["keyboard", "keys", "k380", "k780", "mx keys", "craft", "keychron"]) {
+        "keyboard"
+    } else if has(&["headset", "headphone", "buds", "airpods", "earbuds", "earphone", "wh-1000", "wf-1000", "speaker", "soundcore", "jabra", "bose", "arctis", "cloud", "freebuds", "pods"]) {
+        "headset"
+    } else {
+        "other"
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -132,7 +152,8 @@ pub fn parse(json: &str) -> DevicesSnapshot {
             if pct > 100 || name.is_empty() || out.batteries.iter().any(|b| b.name == name) {
                 continue;
             }
-            out.batteries.push(DeviceBattery { id: s(d, "id"), name, kind: "bluetooth".into(), percent: pct as u8, approx: false, wired: false });
+            let icon = icon_for_name(&name).into();
+            out.batteries.push(DeviceBattery { id: s(d, "id"), name, kind: "bluetooth".into(), icon, percent: pct as u8, approx: false, wired: false, charging: false });
         }
     }
     if let Some(dev) = root.get("dev") {
@@ -237,6 +258,8 @@ fn controllers() -> Vec<DeviceBattery> {
                         id: format!("xinput{}", i),
                         name: format!("Controller {}", i + 1),
                         kind: "controller".into(),
+                        icon: "controller".into(),
+                        charging: false,
                         percent: if wired { 100 } else { controller_percent(info.level) },
                         approx: !wired,
                         wired,
@@ -251,6 +274,21 @@ fn controllers() -> Vec<DeviceBattery> {
     Vec::new()
 }
 
+/// Controllers and Logitech devices: asked directly, no process started. Cheap enough to repeat every minute or two.
+pub fn native_batteries() -> Vec<DeviceBattery> {
+    let mut v = controllers();
+    v.extend(crate::system::hid::logitech_batteries());
+    v
+}
+
+/// Bluetooth battery levels only (one PowerShell call).
+pub fn bluetooth_batteries() -> Vec<DeviceBattery> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    powershell(LIST).map(|o| parse(&String::from_utf8_lossy(&o.stdout)).batteries).unwrap_or_default()
+}
+
 /// Everything the Devices tab shows. One PowerShell call (about a second).
 pub fn snapshot() -> DevicesSnapshot {
     let mut snap = if cfg!(windows) {
@@ -258,7 +296,12 @@ pub fn snapshot() -> DevicesSnapshot {
     } else {
         DevicesSnapshot::default()
     };
-    snap.batteries.extend(controllers());
+    for b in native_batteries() {
+        // A device can show up twice (for example over Bluetooth and through its receiver).
+        if !snap.batteries.iter().any(|x| x.name == b.name) {
+            snap.batteries.push(b);
+        }
+    }
     snap.batteries.sort_by_key(|b| b.percent);
     snap.can_toggle = crate::platform::elevation::is_elevated();
     snap
@@ -370,10 +413,20 @@ mod tests {
     }
 
     #[test]
+    fn icons_follow_the_name() {
+        assert_eq!(icon_for_name("WH-1000XM4"), "headset");
+        assert_eq!(icon_for_name("Galaxy Buds2 Pro"), "headset");
+        assert_eq!(icon_for_name("Xbox Wireless Controller"), "controller");
+        assert_eq!(icon_for_name("MX Master 3S"), "mouse");
+        assert_eq!(icon_for_name("MX Keys"), "keyboard");
+        assert_eq!(icon_for_name("Thing"), "other");
+    }
+
+    #[test]
     fn controller_steps_and_low_alert() {
         assert_eq!(controller_percent(0), 5);
         assert_eq!(controller_percent(3), 100);
-        let mk = |n: &str, p: u8, wired: bool| DeviceBattery { id: n.into(), name: n.into(), kind: "bluetooth".into(), percent: p, approx: false, wired };
+        let mk = |n: &str, p: u8, wired: bool| DeviceBattery { id: n.into(), name: n.into(), kind: "bluetooth".into(), icon: "other".into(), percent: p, approx: false, wired, charging: false };
         let v = vec![mk("a", 80, false), mk("b", 12, false), mk("c", 5, true), mk("d", 9, false)];
         assert_eq!(low_one(&v, 15).map(|b| b.name.as_str()), Some("d"));
         assert!(low_one(&v[..1], 15).is_none());

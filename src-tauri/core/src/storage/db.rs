@@ -65,6 +65,8 @@ pub struct AppSettings {
     pub low_disk_alert: bool,
     /// Warn when a Bluetooth device or controller battery is low.
     pub device_alerts: bool,
+    /// Show one battery icon per wireless device in the notification area.
+    pub device_tray: bool,
     /// Show the small desktop widget when the main window is closed to the tray.
     pub widget_on_close: bool,
     /// Keep the widget above other windows.
@@ -128,6 +130,7 @@ impl Default for AppSettings {
             auto_clean_days: 7,
             low_disk_alert: true,
             device_alerts: true,
+            device_tray: true,
             widget_on_close: true,
             widget_on_top: true,
             widget_locked: false,

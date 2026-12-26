@@ -21,6 +21,9 @@ pub const TARGETS: &[(&str, &str, &str)] = &[
     ("storage", "Storage", "ms-settings:storagesense"),
     ("updates", "Windows Update", "ms-settings:windowsupdate"),
     ("bluetooth", "Bluetooth", "ms-settings:bluetooth"),
+    ("calc", "Calculator", "calculator:"),
+    ("snip", "Screenshot", "ms-screenclip:"),
+    ("notepad", "Notepad", "notepad.exe"),
 ];
 
 pub fn target(id: &str) -> Option<&'static str> {
@@ -48,9 +51,9 @@ mod tests {
     }
 
     #[test]
-    fn every_target_is_a_shell_folder_a_settings_page_or_task_manager() {
+    fn every_target_is_a_shell_folder_a_settings_page_or_a_windows_app() {
         for (_, _, w) in TARGETS {
-            assert!(w.starts_with("shell:") || w.starts_with("ms-settings:") || *w == "taskmgr.exe", "{}", w);
+            assert!(w.starts_with("shell:") || w.starts_with("ms-settings:") || ["taskmgr.exe", "notepad.exe", "calculator:", "ms-screenclip:"].contains(w), "{}", w);
         }
     }
 }

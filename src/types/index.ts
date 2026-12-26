@@ -274,6 +274,7 @@ export interface AppSettings {
   auto_clean_days: number;
   low_disk_alert: boolean;
   device_alerts: boolean;
+  device_tray: boolean;
   widget_on_close: boolean;
   widget_on_top: boolean;
   widget_locked: boolean;
@@ -572,10 +573,12 @@ export interface ShortcutScan {
 export interface DeviceBattery {
   id: string;
   name: string;
-  kind: 'bluetooth' | 'controller';
+  kind: 'bluetooth' | 'controller' | 'hid';
+  icon: 'headset' | 'mouse' | 'keyboard' | 'controller' | 'other';
   percent: number;
   approx: boolean;
   wired: boolean;
+  charging: boolean;
 }
 
 export interface ToggleDevice {

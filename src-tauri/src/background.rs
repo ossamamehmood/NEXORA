@@ -80,6 +80,11 @@ fn show_widget_if_wanted(app: &AppHandle) {
     }
 }
 
+/// True while Game Mode is on.
+pub fn is_gaming(app: &AppHandle) -> bool {
+    app.state::<GamingEngine>().get_state().is_enabled
+}
+
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open NEXORA", true, None::<&str>)?;
     let scan = MenuItem::with_id(app, "scan", "Run a Smart scan", true, None::<&str>)?;

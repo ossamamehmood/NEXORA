@@ -127,7 +127,9 @@ mod native {
     static APP: OnceLock<AppHandle> = OnceLock::new();
     static HWND_RAW: AtomicIsize = AtomicIsize::new(0);
     static RUNNING: AtomicBool = AtomicBool::new(false);
-    static LAST: Mutex<Option<(Rect, Option<Rect>, bool, bool)>> = Mutex::new(None);
+    /// Taskbar, tray area, light theme, hidden: what the last drawing was based on.
+    type Seen = (Rect, Option<Rect>, bool, bool);
+    static LAST: Mutex<Option<Seen>> = Mutex::new(None);
 
     #[link(name = "user32")]
     extern "system" {
@@ -302,7 +304,6 @@ mod native {
         text: Vec<u16>,
         red: bool,
         icon_w: i32,
-        text_w: i32,
         x: i32,
     }
 
@@ -358,7 +359,7 @@ mod native {
             let (tw, th) = measure(f_text, &text);
             line_h = line_h.max(ih).max(th);
             let bolt_w = if b.charging { measure(f_icon, &[0xE945]).0 } else { 0 };
-            parts.push(Part { icon, bolt: b.charging, text, red: b.percent <= 15 && !b.charging, icon_w: iw + bolt_w, text_w: tw, x });
+            parts.push(Part { icon, bolt: b.charging, text, red: b.percent <= 15 && !b.charging, icon_w: iw + bolt_w, x });
             x += iw + bolt_w + gap + tw + between;
         }
         let width = x - between + pad;

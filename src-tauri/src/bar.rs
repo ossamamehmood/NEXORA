@@ -236,9 +236,33 @@ impl Cfg {
 pub fn start(app: &AppHandle) {
     native::set_app(app);
     let cfg = Cfg::from(app);
-    if cfg.on {
-        native::open(app, cfg);
+    if !cfg.on {
+        return;
     }
+    // Crash guard: a marker is left for the first 20 seconds. If NEXORA ended inside that window last
+    // time, the bar is the suspect, so it is switched off (the Windows taskbar stays) instead of
+    // crashing again on every start. It can be turned back on in Customize.
+    let marker = nexora_core::data_dir().join("bar-boot.txt");
+    if marker.exists() {
+        let _ = std::fs::remove_file(&marker);
+        use tauri::Manager;
+        if let Some(db) = app.try_state::<crate::commands::Db>() {
+            let mut s = db.get_settings();
+            s.bar_on = false;
+            db.update_settings(s);
+        }
+        return;
+    }
+    let _ = std::fs::create_dir_all(nexora_core::data_dir());
+    let _ = std::fs::write(&marker, "starting");
+    std::thread::Builder::new()
+        .name("nexora-bar-guard".into())
+        .spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            let _ = std::fs::remove_file(marker);
+        })
+        .ok();
+    native::open(app, cfg);
 }
 
 /// The settings changed: open, close or restyle the bar.
@@ -324,6 +348,7 @@ mod native {
     static WATCHDOG: AtomicBool = AtomicBool::new(false);
     static CREATED_MSG: AtomicU32 = AtomicU32::new(0);
     static CFG: Mutex<Option<Cfg>> = Mutex::new(None);
+    static LAST: Mutex<Option<(i32, i32, i32, bool, i32)>> = Mutex::new(None);
 
     #[repr(C)]
     struct AppBarData {
@@ -644,8 +669,10 @@ mod native {
         static ST: RefCell<Option<St>> = const { RefCell::new(None) };
     }
 
+    /// Runs `f` on the bar's state. If the state is busy (a Windows message arrived in the middle of an
+    /// update) it does nothing instead of panicking: a panic inside a window procedure ends the program.
     fn with<R>(f: impl FnOnce(&mut St) -> R) -> Option<R> {
-        ST.with(|s| s.borrow_mut().as_mut().map(f))
+        ST.with(|s| s.try_borrow_mut().ok().and_then(|mut g| g.as_mut().map(f)))
     }
 
     fn pins_dir() -> Option<PathBuf> {
@@ -697,6 +724,10 @@ mod native {
     }
 
     unsafe extern "system" fn collect(hwnd: *mut c_void, lp: isize) -> i32 {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| collect_one(hwnd, lp))).unwrap_or(1)
+    }
+
+    unsafe fn collect_one(hwnd: *mut c_void, lp: isize) -> i32 {
         let out = &mut *(lp as *mut Vec<Win>);
         let me = HWND_RAW.load(Ordering::SeqCst);
         if hwnd as isize == me || IsWindowVisible(hwnd) == 0 || GetWindowTextLengthW(hwnd) == 0 {
@@ -724,16 +755,16 @@ mod native {
         1
     }
 
-    unsafe fn exe_icon(st: &mut St, path: &str) -> isize {
-        if let Some(&i) = st.icons.get(path) {
+    unsafe fn exe_icon(cache: &mut HashMap<String, isize>, path: &str) -> isize {
+        if let Some(&i) = cache.get(path) {
             return i;
         }
         let w = wide(path);
         let mut info: ShFileInfo = std::mem::zeroed();
         SHGetFileInfoW(w.as_ptr(), 0, &mut info, std::mem::size_of::<ShFileInfo>() as u32, 0x100);
         let icon = info.icon as isize;
-        if st.icons.len() < 200 {
-            st.icons.insert(path.to_string(), icon);
+        if cache.len() < 200 {
+            cache.insert(path.to_string(), icon);
         }
         icon
     }
@@ -750,29 +781,39 @@ mod native {
         GetClassLongPtrW(hwnd, -14) as isize // GCLP_HICON
     }
 
-    /// Looks at the windows and pins again. True when what the bar shows changed.
-    unsafe fn rescan(st: &mut St) -> bool {
-        load_pins(st);
+    /// Looks at the windows and pins again. True when what the bar shows changed. The state is only
+    /// borrowed for short moments: asking other programs' windows for their title or icon can let
+    /// Windows deliver messages to the bar in the middle.
+    unsafe fn rescan() -> bool {
+        with(load_pins);
         let mut wins: Vec<Win> = Vec::new();
         EnumWindows(Some(collect), &mut wins as *mut Vec<Win> as isize);
-        let items = build_items(&st.pins, &wins, &mut st.order);
         let front = GetForegroundWindow() as isize;
+        let Some((pins, mut order, mut cache)) = with(|st| (st.pins.clone(), std::mem::take(&mut st.order), std::mem::take(&mut st.icons))) else {
+            return false;
+        };
+        let items = build_items(&pins, &wins, &mut order);
         let mut icons: Vec<isize> = Vec::with_capacity(items.len());
         for it in &items {
             let ico = if !it.exe.is_empty() {
-                exe_icon(st, &it.exe.clone())
+                exe_icon(&mut cache, &it.exe)
             } else if let Some(p) = &it.pin {
-                exe_icon(st, &p.clone())
+                exe_icon(&mut cache, p)
             } else {
                 it.hwnds.first().map(|&h| window_icon(h)).unwrap_or(0)
             };
             icons.push(ico);
         }
-        let changed = items != st.items || front != st.front || icons != st.item_icons;
-        st.items = items;
-        st.item_icons = icons;
-        st.front = front;
-        changed
+        with(|st| {
+            let changed = items != st.items || front != st.front || icons != st.item_icons;
+            st.items = items;
+            st.item_icons = icons;
+            st.front = front;
+            st.order = order;
+            st.icons = cache;
+            changed
+        })
+        .unwrap_or(false)
     }
 
     // ------------------------------------------------------------ window
@@ -799,6 +840,14 @@ mod native {
         let mut ab = bar_data(hwnd);
         ab.edge = if cfg.top { 1 } else { 3 };
         ab.rc = RECT { left: 0, top: 0, right: sw, bottom: sh };
+        // Same screen, same height, same edge as last time: nothing to do (and no message loops).
+        let key = (sw, sh, h, cfg.top, hwnd as isize as i32);
+        if LAST.lock().ok().is_some_and(|l| *l == Some(key)) {
+            return;
+        }
+        if let Ok(mut l) = LAST.lock() {
+            *l = Some(key);
+        }
         SHAppBarMessage(ABM_QUERYPOS, &mut ab);
         if cfg.top {
             ab.rc.bottom = ab.rc.top + h;
@@ -809,7 +858,8 @@ mod native {
         SetWindowPos(hwnd, -1isize as *mut c_void, ab.rc.left, ab.rc.top, ab.rc.right - ab.rc.left, h, 0x10);
     }
 
-    /// Glass: Windows' own acrylic blur behind the window, tinted dark with the chosen opacity.
+    /// Glass: asks Windows for its acrylic blur behind the bar. Where Windows honours it, what is behind
+    /// the bar is blurred under the tint; where it does not, the bar is still a clean see-through tint.
     unsafe fn glass(hwnd: *mut c_void, cfg: Cfg) {
         let user32 = wide("user32.dll");
         let m = GetModuleHandleW(user32.as_ptr());
@@ -818,18 +868,31 @@ mod native {
         }
         let Some(f) = GetProcAddress(m, c"SetWindowCompositionAttribute".as_ptr() as *const u8) else { return };
         let f: unsafe extern "system" fn(*mut c_void, *mut CompAttr) -> i32 = std::mem::transmute(f);
-        let mut policy = AccentPolicy { state: if cfg.blur { 4 } else { 2 }, flags: 2, color: tint(cfg.opacity), anim: 0 };
+        let mut policy = AccentPolicy { state: if cfg.blur { 4 } else { 0 }, flags: 2, color: 0x0112_141C, anim: 0 };
         let mut data = CompAttr { attr: 19, data: &mut policy as *mut AccentPolicy as *mut c_void, size: std::mem::size_of::<AccentPolicy>() };
         f(hwnd, &mut data);
     }
 
     unsafe extern "system" fn on_event(_hook: *mut c_void, _event: u32, hwnd: *mut c_void, id_object: i32, id_child: i32, _t: u32, _time: u32) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| on_event_inner(hwnd, id_object, id_child)));
+    }
+
+    unsafe fn on_event_inner(hwnd: *mut c_void, id_object: i32, id_child: i32) {
         if id_object == 0 && id_child == 0 && !hwnd.is_null() && !PENDING.swap(true, Ordering::SeqCst) {
             post(WM_SYNC);
         }
     }
 
     fn run() {
+        // Whatever happens inside, Windows' taskbar is given back if this thread ever ends.
+        if std::panic::catch_unwind(run_inner).is_err() {
+            HWND_RAW.store(0, Ordering::SeqCst);
+            RUNNING.store(false, Ordering::SeqCst);
+            restore_native();
+        }
+    }
+
+    fn run_inner() {
         // SAFETY: one window class, one window, hooks and the message loop all on this thread.
         unsafe {
             let hinst = GetModuleHandleW(null());
@@ -849,7 +912,7 @@ mod native {
             RegisterClassW(&wc);
             let cfg = CFG.lock().ok().and_then(|c| *c).unwrap_or(Cfg { on: true, opacity: 60, blur: true, top: false });
             let title = wide("NEXORA taskbar");
-            let hwnd = CreateWindowExW(0x80 | 0x0800_0000 | 0x8, class.as_ptr(), title.as_ptr(), 0x8000_0000, 0, 0, 10, 10, null_mut(), null_mut(), hinst, null());
+            let hwnd = CreateWindowExW(0x80 | 0x0800_0000 | 0x8 | 0x0008_0000, class.as_ptr(), title.as_ptr(), 0x8000_0000, 0, 0, 10, 10, null_mut(), null_mut(), hinst, null());
             if hwnd.is_null() {
                 RUNNING.store(false, Ordering::SeqCst);
                 return;
@@ -880,7 +943,15 @@ mod native {
             SHAppBarMessage(ABM_NEW, &mut ab);
             glass(hwnd, cfg);
             place(hwnd, cfg, scale);
-            with(|st| rescan(st));
+            rescan();
+            // Show the bar only once it has drawn itself; if it cannot, Windows' taskbar stays as it is.
+            if !render(hwnd) {
+                DestroyWindow(hwnd);
+                HWND_RAW.store(0, Ordering::SeqCst);
+                ST.with(|s| *s.borrow_mut() = None);
+                RUNNING.store(false, Ordering::SeqCst);
+                return;
+            }
             ShowWindow(hwnd, 4); // SW_SHOWNOACTIVATE
             // Only now, with our bar on screen, is Windows' taskbar put away, and a watchdog is
             // left behind to bring it back if NEXORA is ever killed.
@@ -902,6 +973,7 @@ mod native {
             HWND_RAW.store(0, Ordering::SeqCst);
             ST.with(|s| *s.borrow_mut() = None);
             RUNNING.store(false, Ordering::SeqCst);
+            restore_native();
         }
     }
 
@@ -1018,16 +1090,17 @@ mod native {
     }
 
     unsafe extern "system" fn proc(hwnd: *mut c_void, msg: u32, wp: usize, lp: isize) -> isize {
+        // A panic must never cross into Windows: it would end NEXORA. Treat it as "not handled".
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| proc_inner(hwnd, msg, wp, lp))).unwrap_or_else(|_| DefWindowProcW(hwnd, msg, wp, lp))
+    }
+
+    unsafe fn proc_inner(hwnd: *mut c_void, msg: u32, wp: usize, lp: isize) -> isize {
         let x = (lp & 0xFFFF) as i16 as i32;
         let y = ((lp >> 16) & 0xFFFF) as i16 as i32;
         match msg {
-            0x000F => {
-                paint(hwnd); // WM_PAINT
-                0
-            }
-            0x0014 => 1, // WM_ERASEBKGND: painted in one go, no flicker
+            0x0014 => 1, // WM_ERASEBKGND: the bar is drawn in one go by `render`
             WM_REPAINT => {
-                InvalidateRect(hwnd, null(), 0);
+                render(hwnd);
                 0
             }
             WM_SYNC => {
@@ -1043,7 +1116,7 @@ mod native {
                     .unwrap_or(1.0);
                     glass(hwnd, cfg);
                     place(hwnd, cfg, scale);
-                    InvalidateRect(hwnd, null(), 0);
+                    render(hwnd);
                 }
                 0
             }
@@ -1068,8 +1141,8 @@ mod native {
                 if wp == T_SYNC {
                     KillTimer(hwnd, T_SYNC);
                     PENDING.store(false, Ordering::SeqCst);
-                    if with(|st| rescan(st)).unwrap_or(false) {
-                        InvalidateRect(hwnd, null(), 0);
+                    if rescan() {
+                        render(hwnd);
                     }
                 } else {
                     tick(hwnd);
@@ -1086,7 +1159,7 @@ mod native {
                 if let Some(cfg) = cfg {
                     place(hwnd, cfg, scale);
                 }
-                InvalidateRect(hwnd, null(), 0);
+                render(hwnd);
                 0
             }
             0x0200 => {
@@ -1104,7 +1177,7 @@ mod native {
                     TrackMouseEvent(&mut t);
                 }
                 if changed {
-                    InvalidateRect(hwnd, null(), 0);
+                    render(hwnd);
                 }
                 0
             }
@@ -1114,7 +1187,7 @@ mod native {
                     st.hot = None;
                     st.tracking = false;
                 });
-                InvalidateRect(hwnd, null(), 0);
+                render(hwnd);
                 0
             }
             0x0021 => 3, // WM_MOUSEACTIVATE: never take focus from what you are typing in
@@ -1145,6 +1218,9 @@ mod native {
                 let mut ab = bar_data(hwnd);
                 ab.callback = WM_APPBAR;
                 SHAppBarMessage(ABM_NEW, &mut ab);
+                if let Ok(mut l) = LAST.lock() {
+                    *l = None;
+                }
                 let (cfg, scale) = with(|st| (st.cfg, st.scale)).unwrap_or((Cfg { on: true, opacity: 60, blur: true, top: false }, 1.0));
                 place(hwnd, cfg, scale);
                 hide_native();
@@ -1199,7 +1275,7 @@ mod native {
         })
         .unwrap_or(false);
         if changed {
-            InvalidateRect(hwnd, null(), 0);
+            render(hwnd);
         }
     }
 
@@ -1232,25 +1308,60 @@ mod native {
         r | (g << 8) | (b << 16)
     }
 
-    unsafe fn paint(hwnd: *mut c_void) {
-        let mut ps: PAINTSTRUCT = std::mem::zeroed();
-        let hdc = BeginPaint(hwnd, &mut ps);
+    /// Draws the whole bar into a 32-bit picture and hands it to Windows. The background is the dark
+    /// glass tint at the chosen opacity; everything the bar draws on it (icons, text, highlights) is
+    /// fully solid. Returns false if it could not draw.
+    unsafe fn render(hwnd: *mut c_void) -> bool {
         let mut rc: RECT = std::mem::zeroed();
-        GetClientRect(hwnd, &mut rc);
+        GetWindowRect(hwnd, &mut rc);
         let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
-        if w > 0 && h > 0 {
-            let mem = CreateCompatibleDC(hdc);
-            let bmp = CreateCompatibleBitmap(hdc, w, h);
-            let old = SelectObject(mem, bmp);
-            FillRect(mem, &rc, GetStockObject(4)); // BLACK_BRUSH: clear, so the glass shows through
-            SetBkMode(mem, 1);
-            with(|st| draw(mem, w, h, st));
-            BitBlt(hdc, 0, 0, w, h, mem, 0, 0, 0x00CC_0020);
-            SelectObject(mem, old);
-            DeleteObject(bmp);
-            DeleteDC(mem);
+        if w <= 0 || h <= 0 || w > 16000 || h > 400 {
+            return false;
         }
-        EndPaint(hwnd, &ps);
+        let opacity = with(|st| st.cfg.opacity).unwrap_or(55);
+        let screen_dc = GetDC(null_mut());
+        let mem = CreateCompatibleDC(screen_dc);
+        let mut bmi: BITMAPINFO = std::mem::zeroed();
+        bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bmi.bmiHeader.biWidth = w;
+        bmi.bmiHeader.biHeight = -h;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        let mut bits: *mut c_void = null_mut();
+        let dib = CreateDIBSection(mem, &bmi, 0, &mut bits, null_mut(), 0);
+        if dib.is_null() || bits.is_null() {
+            DeleteDC(mem);
+            ReleaseDC(null_mut(), screen_dc);
+            return false;
+        }
+        let old = SelectObject(mem, dib);
+        let buf = std::slice::from_raw_parts_mut(bits as *mut u32, (w * h) as usize);
+        let bg = bg_pixel(opacity);
+        buf.fill(bg);
+        SetBkMode(mem, 1);
+        with(|st| draw(mem, w, h, st));
+        // Anything the bar drew differs from the background: make it fully solid.
+        for p in buf.iter_mut() {
+            if *p != bg {
+                *p |= 0xFF00_0000;
+            }
+        }
+        let size = SIZE { cx: w, cy: h };
+        let src = POINT { x: 0, y: 0 };
+        let blend = BLENDFUNCTION { BlendOp: 0, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: 1 };
+        let ok = UpdateLayeredWindow(hwnd, screen_dc, null(), &size, mem, &src, 0, &blend, 2) != 0;
+        SelectObject(mem, old);
+        DeleteObject(dib);
+        DeleteDC(mem);
+        ReleaseDC(null_mut(), screen_dc);
+        ok
+    }
+
+    /// The glass colour as a premultiplied 0xAARRGGBB pixel.
+    fn bg_pixel(opacity: u8) -> u32 {
+        let a = tint(opacity) >> 24;
+        let (r, g, b) = (0x12u32, 0x14u32, 0x1Cu32);
+        (a << 24) | ((r * a / 255) << 16) | ((g * a / 255) << 8) | (b * a / 255)
     }
 
     unsafe fn draw(dc: *mut c_void, w: i32, h: i32, st: &mut St) {

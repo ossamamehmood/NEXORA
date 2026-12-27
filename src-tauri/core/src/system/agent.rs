@@ -83,9 +83,18 @@ fn act(id: &str) -> Result<(), String> {
             use crate::platform::{hidden_command, system_tool};
             hidden_command(&system_tool("rundll32.exe")).arg("user32.dll,LockWorkStation").spawn().map(|_| ()).map_err(|e| e.to_string())
         }
-        "mute" => Ok(tap(0xAD)),
-        "volup" => Ok((0..5).for_each(|_| tap(0xAF))),
-        "voldown" => Ok((0..5).for_each(|_| tap(0xAE))),
+        "mute" => {
+            tap(0xAD);
+            Ok(())
+        }
+        "volup" => {
+            (0..5).for_each(|_| tap(0xAF));
+            Ok(())
+        }
+        "voldown" => {
+            (0..5).for_each(|_| tap(0xAE));
+            Ok(())
+        }
         "showdesktop" => {
             // Windows key + D
             unsafe {

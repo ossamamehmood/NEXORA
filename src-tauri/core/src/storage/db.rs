@@ -67,7 +67,16 @@ pub struct AppSettings {
     pub device_alerts: bool,
     /// Show one battery icon per wireless device in the notification area.
     pub device_tray: bool,
+    /// Show wireless device batteries on NEXORA's taskbar.
     pub device_strip: bool,
+    /// NEXORA's own glass taskbar replaces the Windows taskbar while NEXORA runs. On unless turned off.
+    pub bar_on: bool,
+    /// How solid the glass is, 0 (clearest) to 100.
+    pub bar_opacity: u8,
+    /// Blur what is behind the bar (acrylic glass).
+    pub bar_blur: bool,
+    /// Put the bar along the top of the screen instead of the bottom.
+    pub bar_top: bool,
     /// Show the small desktop widget when the main window is closed to the tray.
     pub widget_on_close: bool,
     /// Keep the widget above other windows.
@@ -133,6 +142,10 @@ impl Default for AppSettings {
             device_alerts: true,
             device_tray: false,
             device_strip: true,
+            bar_on: true,
+            bar_opacity: 55,
+            bar_blur: true,
+            bar_top: false,
             widget_on_close: true,
             widget_on_top: true,
             widget_locked: false,

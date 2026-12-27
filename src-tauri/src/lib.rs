@@ -1,7 +1,7 @@
 mod background;
+mod bar;
 mod commands;
 mod devtray;
-mod strip;
 mod pet;
 mod widget;
 
@@ -13,6 +13,10 @@ use nexora_core::storage::{AppDatabase, ClutterService, DuplicateService};
 use tauri::{Emitter, Manager};
 
 pub fn run() {
+    // Started by NEXORA itself as the taskbar watchdog: wait, put the Windows taskbar back if needed, leave.
+    if bar::watchdog_from_args() {
+        return;
+    }
     // A copy restarted with administrator rights waits for the old copy to close,
     // so the single-instance check doesn't send it back to the old window.
     let intent = nexora_core::platform::elevation::parse_args(std::env::args().skip(1));
@@ -105,6 +109,7 @@ pub fn run() {
             }
             background::start_memory_care(handle.clone());
             devtray::start(handle.clone());
+            bar::start(&handle);
             background::start_background_care(handle.clone());
             if !start_hidden {
                 background::show_window(&handle);
@@ -282,6 +287,7 @@ pub fn run() {
         }
         if let tauri::RunEvent::Exit = event {
             // Put every Game Mode change back before the process ends.
+            bar::shutdown();
             gaming.shutdown();
             throttle.restore_all();
         }

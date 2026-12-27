@@ -114,10 +114,10 @@ export function DevicesView() {
             )}
             <div className="panel !rounded-2xl px-4 py-3 mt-3 flex items-center gap-3">
               <div className="flex-1">
-                <div className="text-[13px] font-medium">Battery strip on the taskbar</div>
-                <div className="text-xs text-ink-3">Each device's picture and its charge, like 93%, drawn right on the taskbar next to your clock with no box around it. It shows the moment NEXORA starts, uses almost no memory or CPU, and hides in games and full-screen apps. Windows has no official place for this, so it sits on the empty part of the taskbar.</div>
+                <div className="text-[13px] font-medium">Show batteries on the NEXORA taskbar</div>
+                <div className="text-xs text-ink-3">Each device's picture and charge, like 93%, next to the clock on the NEXORA taskbar (see Customize). It shows the moment NEXORA starts and hides in games and full-screen apps.</div>
               </div>
-              <Toggle checked={settings?.device_strip ?? true} onChange={(v) => updateSettings({ device_strip: v })} label="Battery strip on the taskbar" />
+              <Toggle checked={settings?.device_strip ?? true} onChange={(v) => updateSettings({ device_strip: v })} label="Batteries on the NEXORA taskbar" />
             </div>
             <div className="panel !rounded-2xl px-4 py-3 mt-3 flex items-center gap-3">
               <div className="flex-1">

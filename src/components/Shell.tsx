@@ -13,6 +13,7 @@ export const NAV: Array<{ id: Section; label: string; module: Module; hint: stri
   { id: 'performance', label: 'Performance', module: 'perf', hint: 'Startup apps, processes, quick fixes', group: 'main' },
   { id: 'agent', label: 'Super Agent', module: 'agent', hint: 'Your desktop buddy, looks and shortcuts', group: 'main' },
   { id: 'devices', label: 'Devices', module: 'devices', hint: 'Battery levels, switch devices, eject', group: 'main' },
+  { id: 'customize', label: 'Customize', module: 'customize', hint: 'Glass taskbar and look of Windows', group: 'main' },
   { id: 'game', label: 'Game Mode', module: 'game', hint: 'Reversible gaming boost', group: 'main' },
   { id: 'apps', label: 'Applications', module: 'apps', hint: 'Updates and uninstall', group: 'main' },
   { id: 'clutter', label: 'My Clutter', module: 'clutter', hint: 'Big files, duplicates, old installers', group: 'main' },

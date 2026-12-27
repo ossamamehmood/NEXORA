@@ -1,0 +1,1549 @@
+//! NEXORA's own taskbar: a slim glass bar along the bottom (or top) of the main screen that
+//! takes the place of the Windows taskbar while NEXORA runs.
+//!
+//! It is one native window drawn with GDI, not a web page: no browser engine, no GPU work, no
+//! polling loop. It repaints only when something changed (a window opened, closed or got focus, a
+//! device battery moved, the minute rolled over) and otherwise sleeps. A 5-second timer does the
+//! housekeeping: clock, battery, Game Mode and keeping Explorer's taskbar hidden.
+//!
+//! Safety first. Windows' own taskbar is never closed or replaced: it is only put in auto-hide and
+//! hidden, and given back exactly as the user had it when the bar closes, when NEXORA quits, and
+//! (through a tiny watchdog process) if NEXORA is killed. Explorer, Start and search stay Windows'.
+//! The Windows taskbar is hidden only after the bar window exists and is on screen.
+
+#![cfg_attr(not(windows), allow(dead_code))]
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use nexora_core::system::devices::DeviceBattery;
+use tauri::AppHandle;
+
+static LATEST: Mutex<Vec<DeviceBattery>> = Mutex::new(Vec::new());
+
+// ---------------------------------------------------------------- pure parts (tested anywhere)
+
+#[cfg_attr(not(windows), allow(dead_code))]
+/// The text shown for one device, like "93%".
+pub fn label(b: &DeviceBattery) -> String {
+    format!("{}%", b.percent.min(100))
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+/// A Segoe MDL2 Assets code point (the icon font every Windows 10 and 11 PC has) for a device.
+pub fn glyph(icon: &str) -> u16 {
+    match icon {
+        "headset" => 0xE7F6,
+        "mouse" => 0xE962,
+        "keyboard" => 0xE765,
+        "controller" => 0xE7FC,
+        _ => 0xE83F,
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+/// The glass tint as the 0xAABBGGRR colour Windows wants. `opacity` is 0 to 100 percent.
+pub fn tint(opacity: u8) -> u32 {
+    let a = (opacity.min(100) as u32 * 255 / 100).max(1);
+    (a << 24) | (0x1C << 16) | (0x14 << 8) | 0x12
+}
+
+/// The program a shortcut points at, read from the bytes of a `.lnk` file (its local base path).
+/// `None` for shortcuts that point at store apps or anything unusual.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn lnk_target(b: &[u8]) -> Option<String> {
+    let u32_at = |o: usize| -> Option<u32> { Some(u32::from_le_bytes(b.get(o..o + 4)?.try_into().ok()?)) };
+    let u16_at = |o: usize| -> Option<u16> { Some(u16::from_le_bytes(b.get(o..o + 2)?.try_into().ok()?)) };
+    if u32_at(0)? != 0x4C {
+        return None;
+    }
+    let flags = u32_at(0x14)?;
+    let mut p = 0x4C_usize;
+    if flags & 1 != 0 {
+        p += 2 + u16_at(p)? as usize; // skip the item id list
+    }
+    if flags & 2 == 0 {
+        return None;
+    }
+    let info = p;
+    let size = u32_at(info)? as usize;
+    if info.checked_add(size)? > b.len() {
+        return None;
+    }
+    let hdr = u32_at(info + 4)? as usize;
+    if u32_at(info + 8)? & 1 == 0 {
+        return None;
+    }
+    let ansi = |off: usize| -> Option<String> {
+        let s = b.get(off..info + size)?;
+        let end = s.iter().position(|&c| c == 0)?;
+        Some(String::from_utf8_lossy(&s[..end]).into_owned())
+    };
+    let wide = |off: usize| -> Option<String> {
+        let s = b.get(off..info + size)?;
+        let units: Vec<u16> = s.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
+        Some(String::from_utf16_lossy(&units))
+    };
+    let (base, suffix) = if hdr >= 0x24 {
+        (wide(info + u32_at(info + 28)? as usize)?, wide(info + u32_at(info + 32)? as usize).unwrap_or_default())
+    } else {
+        (ansi(info + u32_at(info + 16)? as usize)?, ansi(info + u32_at(info + 24)? as usize).unwrap_or_default())
+    };
+    let full = format!("{}{}", base, suffix);
+    (!full.is_empty()).then_some(full)
+}
+
+/// A pinned app of the Windows taskbar.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pin {
+    pub lnk: String,
+    /// Lower-case program path, empty when it could not be read.
+    pub exe: String,
+}
+
+/// A top-level window worth a button.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Win {
+    pub hwnd: isize,
+    /// Lower-case program path (empty if unknown).
+    pub exe: String,
+    /// Windows that must not be merged with others of the same program (store apps share one host).
+    pub alone: bool,
+}
+
+/// One button on the bar: an app, with the windows it has open (top of the z-order first).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    pub key: String,
+    pub exe: String,
+    pub pin: Option<String>,
+    pub hwnds: Vec<isize>,
+}
+
+fn key_of(w: &Win) -> String {
+    if w.alone || w.exe.is_empty() {
+        format!("hwnd:{}", w.hwnd)
+    } else {
+        w.exe.clone()
+    }
+}
+
+/// Pinned apps first (in their order), then the other running apps in the order they first showed up.
+/// `order` remembers that order between calls.
+pub fn build_items(pins: &[Pin], wins: &[Win], order: &mut Vec<String>) -> Vec<Item> {
+    let mut items: Vec<Item> = Vec::new();
+    for p in pins {
+        let key = if p.exe.is_empty() { p.lnk.to_lowercase() } else { p.exe.clone() };
+        if items.iter().any(|i| i.key == key) {
+            continue;
+        }
+        items.push(Item { key, exe: p.exe.clone(), pin: Some(p.lnk.clone()), hwnds: Vec::new() });
+    }
+    let mut seen: Vec<String> = Vec::new();
+    for w in wins {
+        let key = key_of(w);
+        if let Some(i) = items.iter_mut().find(|i| i.key == key) {
+            i.hwnds.push(w.hwnd);
+        } else {
+            items.push(Item { key: key.clone(), exe: w.exe.clone(), pin: None, hwnds: vec![w.hwnd] });
+        }
+        if !seen.contains(&key) {
+            seen.push(key);
+        }
+    }
+    order.retain(|k| seen.contains(k) || pins.iter().any(|p| (if p.exe.is_empty() { p.lnk.to_lowercase() } else { p.exe.clone() }) == *k));
+    for k in &seen {
+        if !order.contains(k) {
+            order.push(k.clone());
+        }
+    }
+    let pinned = items.iter().filter(|i| i.pin.is_some()).count();
+    let mut rest: Vec<Item> = items.split_off(pinned);
+    rest.sort_by_key(|i| order.iter().position(|k| *k == i.key).unwrap_or(usize::MAX));
+    items.extend(rest);
+    items
+}
+
+/// What a click on an app button does.
+#[derive(Debug, PartialEq)]
+pub enum Act {
+    Launch,
+    Activate(isize),
+    Minimize(isize),
+}
+
+/// A click on an app: open it if it is not running, bring it forward, step through its windows, or
+/// minimize it when it is already the one in front.
+pub fn click_act(hwnds: &[isize], front: isize) -> Act {
+    match hwnds.iter().position(|&h| h == front) {
+        _ if hwnds.is_empty() => Act::Launch,
+        None => Act::Activate(hwnds[0]),
+        Some(_) if hwnds.len() == 1 => Act::Minimize(front),
+        Some(i) => Act::Activate(hwnds[(i + 1) % hwnds.len()]),
+    }
+}
+
+/// How many app buttons fit in `room` pixels.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn fit(room: i32, cell: i32, n: usize) -> usize {
+    if cell <= 0 || room <= 0 {
+        return 0;
+    }
+    ((room / cell) as usize).min(n)
+}
+
+fn cache_file() -> PathBuf {
+    nexora_core::data_dir().join("devices-last.json")
+}
+
+/// The device list from the last run, so batteries are on the bar the moment NEXORA starts.
+pub fn load_cache() -> Vec<DeviceBattery> {
+    std::fs::read_to_string(cache_file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+fn save_cache(list: &[DeviceBattery]) {
+    let _ = std::fs::create_dir_all(nexora_core::data_dir());
+    if let Ok(s) = serde_json::to_string(list) {
+        let _ = std::fs::write(cache_file(), s);
+    }
+}
+
+/// What the user chose for the bar (kept from the settings).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cfg {
+    pub on: bool,
+    pub opacity: u8,
+    pub blur: bool,
+    pub top: bool,
+}
+
+impl Cfg {
+    fn from(app: &AppHandle) -> Cfg {
+        use tauri::Manager;
+        match app.try_state::<crate::commands::Db>() {
+            Some(db) => {
+                let s = db.get_settings();
+                Cfg { on: s.bar_on, opacity: s.bar_opacity, blur: s.bar_blur, top: s.bar_top }
+            }
+            None => Cfg { on: false, opacity: 60, blur: true, top: false },
+        }
+    }
+}
+
+// ---------------------------------------------------------------- public API
+
+/// Starts the bar at launch if it is on (it is by default).
+pub fn start(app: &AppHandle) {
+    native::set_app(app);
+    let cfg = Cfg::from(app);
+    if cfg.on {
+        native::open(app, cfg);
+    }
+}
+
+/// The settings changed: open, close or restyle the bar.
+pub fn apply(app: &AppHandle) {
+    native::apply(app, Cfg::from(app));
+}
+
+/// New device list from the device thread.
+pub fn set_devices(_app: &AppHandle, list: Vec<DeviceBattery>) {
+    if !list.is_empty() {
+        save_cache(&list);
+    }
+    if let Ok(mut l) = LATEST.lock() {
+        *l = list;
+    }
+    native::redraw();
+}
+
+/// Checks Game Mode, full-screen and the clock now.
+pub fn refresh(_app: &AppHandle) {
+    native::redraw();
+}
+
+/// Gives the Windows taskbar back. Safe to call at any time, from any thread.
+pub fn shutdown() {
+    native::shutdown();
+}
+
+/// `nexora --restore-taskbar <pid>`: the watchdog. Waits for NEXORA with that id to end, then puts
+/// the Windows taskbar back if NEXORA left it hidden (it crashed or was ended from Task Manager).
+/// Returns true when this process was started as the watchdog and should now exit.
+pub fn watchdog_from_args() -> bool {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) != Some("--restore-taskbar") {
+        return false;
+    }
+    if let Some(pid) = args.get(1).and_then(|p| p.parse::<u32>().ok()) {
+        native::watch(pid);
+    }
+    true
+}
+
+#[cfg(not(windows))]
+mod native {
+    use super::*;
+    pub fn set_app(_app: &AppHandle) {}
+    pub fn open(_app: &AppHandle, _cfg: Cfg) {}
+    pub fn apply(_app: &AppHandle, _cfg: Cfg) {}
+    pub fn redraw() {}
+    pub fn shutdown() {}
+    pub fn watch(_pid: u32) {}
+}
+
+#[cfg(windows)]
+mod native {
+    use super::*;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::ffi::c_void;
+    use std::ptr::{null, null_mut};
+    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Foundation::{POINT, RECT, SIZE};
+    use windows_sys::Win32::Graphics::Gdi::*;
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+    const WM_CFG: u32 = 0x8001;
+    const WM_SYNC: u32 = 0x8002;
+    const WM_REPAINT: u32 = 0x8003;
+    const WM_APPBAR: u32 = 0x8004;
+    const T_TICK: usize = 1;
+    const T_SYNC: usize = 2;
+    const TICK_MS: u32 = 5000;
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+    static HWND_RAW: AtomicIsize = AtomicIsize::new(0);
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    static PENDING: AtomicBool = AtomicBool::new(false);
+    static HIDDEN: AtomicBool = AtomicBool::new(false);
+    static CLOSING: AtomicBool = AtomicBool::new(false);
+    static WATCHDOG: AtomicBool = AtomicBool::new(false);
+    static CREATED_MSG: AtomicU32 = AtomicU32::new(0);
+    static CFG: Mutex<Option<Cfg>> = Mutex::new(None);
+
+    #[repr(C)]
+    struct AppBarData {
+        cb_size: u32,
+        hwnd: *mut c_void,
+        callback: u32,
+        edge: u32,
+        rc: RECT,
+        lparam: isize,
+    }
+
+    #[repr(C)]
+    struct ShFileInfo {
+        icon: *mut c_void,
+        index: i32,
+        attrs: u32,
+        display: [u16; 260],
+        type_name: [u16; 80],
+    }
+
+    #[repr(C)]
+    struct SystemTime {
+        year: u16,
+        month: u16,
+        dow: u16,
+        day: u16,
+        hour: u16,
+        minute: u16,
+        second: u16,
+        ms: u16,
+    }
+
+    #[repr(C)]
+    struct PowerStatus {
+        ac: u8,
+        flag: u8,
+        percent: u8,
+        sys: u8,
+        life: u32,
+        full: u32,
+    }
+
+    #[repr(C)]
+    struct TrackMouse {
+        size: u32,
+        flags: u32,
+        hwnd: *mut c_void,
+        hover: u32,
+    }
+
+    #[repr(C)]
+    struct AccentPolicy {
+        state: u32,
+        flags: u32,
+        color: u32,
+        anim: u32,
+    }
+
+    #[repr(C)]
+    struct CompAttr {
+        attr: u32,
+        data: *mut c_void,
+        size: usize,
+    }
+
+    type WinEventProc = unsafe extern "system" fn(*mut c_void, u32, *mut c_void, i32, i32, u32, u32);
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn FindWindowW(class: *const u16, title: *const u16) -> *mut c_void;
+        fn SetWinEventHook(min: u32, max: u32, module: *mut c_void, cb: Option<WinEventProc>, pid: u32, tid: u32, flags: u32) -> *mut c_void;
+        fn UnhookWinEvent(hook: *mut c_void) -> i32;
+        fn keybd_event(vk: u8, scan: u8, flags: u32, extra: usize);
+        fn TrackMouseEvent(t: *mut TrackMouse) -> i32;
+    }
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SHAppBarMessage(msg: u32, data: *mut AppBarData) -> usize;
+        fn SHGetFileInfoW(path: *const u16, attrs: u32, info: *mut ShFileInfo, size: u32, flags: u32) -> usize;
+        fn ShellExecuteW(hwnd: *mut c_void, op: *const u16, file: *const u16, params: *const u16, dir: *const u16, show: i32) -> *mut c_void;
+        fn SHQueryUserNotificationState(state: *mut i32) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
+        fn CloseHandle(h: *mut c_void) -> i32;
+        fn WaitForSingleObject(h: *mut c_void, ms: u32) -> u32;
+        fn QueryFullProcessImageNameW(h: *mut c_void, flags: u32, name: *mut u16, len: *mut u32) -> i32;
+        fn GetLocalTime(t: *mut SystemTime);
+        fn GetSystemPowerStatus(s: *mut PowerStatus) -> i32;
+        fn GetTimeFormatEx(locale: *const u16, flags: u32, time: *const SystemTime, format: *const u16, out: *mut u16, len: i32) -> i32;
+        fn GetDateFormatEx(locale: *const u16, flags: u32, date: *const SystemTime, format: *const u16, out: *mut u16, len: i32, cal: *const u16) -> i32;
+        fn GetCurrentProcessId() -> u32;
+    }
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmGetWindowAttribute(hwnd: *mut c_void, attr: u32, value: *mut c_void, size: u32) -> i32;
+    }
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    fn from_wide(buf: &[u16]) -> String {
+        let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        String::from_utf16_lossy(&buf[..n])
+    }
+
+    pub fn set_app(app: &AppHandle) {
+        let _ = APP.set(app.clone());
+    }
+
+    fn app() -> Option<&'static AppHandle> {
+        APP.get()
+    }
+
+    // ------------------------------------------------------------ the Windows taskbar
+
+    const ABM_NEW: u32 = 0;
+    const ABM_REMOVE: u32 = 1;
+    const ABM_QUERYPOS: u32 = 2;
+    const ABM_SETPOS: u32 = 3;
+    const ABM_GETSTATE: u32 = 4;
+    const ABM_SETSTATE: u32 = 10;
+    const ABS_AUTOHIDE: usize = 1;
+    const ABS_ALWAYSONTOP: usize = 2;
+
+    fn state_file() -> PathBuf {
+        nexora_core::data_dir().join("taskbar-state.txt")
+    }
+
+    unsafe fn explorer_taskbar() -> *mut c_void {
+        let class = wide("Shell_TrayWnd");
+        FindWindowW(class.as_ptr(), null())
+    }
+
+    unsafe fn bar_data(hwnd: *mut c_void) -> AppBarData {
+        let mut ab: AppBarData = std::mem::zeroed();
+        ab.cb_size = std::mem::size_of::<AppBarData>() as u32;
+        ab.hwnd = hwnd;
+        ab
+    }
+
+    unsafe fn set_taskbar_state(tb: *mut c_void, state: usize) {
+        let mut ab = bar_data(tb);
+        ab.lparam = state as isize;
+        SHAppBarMessage(ABM_SETSTATE, &mut ab);
+    }
+
+    unsafe fn get_taskbar_state(tb: *mut c_void) -> usize {
+        let mut ab = bar_data(tb);
+        SHAppBarMessage(ABM_GETSTATE, &mut ab) & (ABS_AUTOHIDE | ABS_ALWAYSONTOP)
+    }
+
+    /// Puts Windows' taskbar in auto-hide and hides it. The mode the user had is written down first
+    /// (with this process id) so it can be given back, even by the watchdog after a crash.
+    unsafe fn hide_native() {
+        let tb = explorer_taskbar();
+        if tb.is_null() || CLOSING.load(Ordering::SeqCst) {
+            return;
+        }
+        // The mode to give back: a file from an earlier run wins (Explorer's current mode is then our own
+        // auto-hide). It is stamped with this process so the watchdog of this run is the one that restores.
+        let pid = GetCurrentProcessId();
+        let keep = saved_state().map(|s| s.0).unwrap_or_else(|| get_taskbar_state(tb));
+        if saved_state() != Some((keep, pid)) {
+            let _ = std::fs::create_dir_all(nexora_core::data_dir());
+            let _ = std::fs::write(state_file(), format!("{} {}", keep, pid));
+        }
+        if get_taskbar_state(tb) != ABS_AUTOHIDE {
+            set_taskbar_state(tb, ABS_AUTOHIDE);
+        }
+        if IsWindowVisible(tb) != 0 {
+            ShowWindow(tb, 0);
+        }
+        HIDDEN.store(true, Ordering::SeqCst);
+    }
+
+    fn saved_state() -> Option<(usize, u32)> {
+        let s = std::fs::read_to_string(state_file()).ok()?;
+        let mut it = s.split_whitespace();
+        Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?))
+    }
+
+    /// Gives Windows' taskbar back exactly as the user had it.
+    fn restore_native() {
+        // SAFETY: plain shell calls on Explorer's own taskbar window.
+        unsafe {
+            let tb = explorer_taskbar();
+            if !tb.is_null() && (HIDDEN.load(Ordering::SeqCst) || state_file().exists()) {
+                let state = saved_state().map(|s| s.0).unwrap_or(ABS_ALWAYSONTOP);
+                set_taskbar_state(tb, state);
+                ShowWindow(tb, 8);
+            }
+        }
+        let _ = std::fs::remove_file(state_file());
+        HIDDEN.store(false, Ordering::SeqCst);
+    }
+
+    /// The watchdog: waits for NEXORA to end, then restores the taskbar if that copy left it hidden.
+    pub fn watch(pid: u32) {
+        // SAFETY: waiting on a process handle we opened for that purpose only.
+        unsafe {
+            let h = OpenProcess(0x0010_0000, 0, pid); // SYNCHRONIZE
+            if h.is_null() {
+                return;
+            }
+            WaitForSingleObject(h, 0xFFFF_FFFF);
+            CloseHandle(h);
+        }
+        // A newer copy may have started since and owns the file now: only the one we watched restores.
+        if saved_state().is_some_and(|s| s.1 == pid) {
+            restore_native();
+        }
+    }
+
+    fn spawn_watchdog() {
+        use std::os::windows::process::CommandExt;
+        if WATCHDOG.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            // SAFETY: plain query of our own process id.
+            let pid = unsafe { GetCurrentProcessId() };
+            let _ = std::process::Command::new(exe).args(["--restore-taskbar", &pid.to_string()]).creation_flags(0x0800_0000).spawn();
+        }
+    }
+
+    pub fn shutdown() {
+        CLOSING.store(true, Ordering::SeqCst);
+        restore_native();
+        let h = HWND_RAW.load(Ordering::SeqCst);
+        if h != 0 {
+            // SAFETY: posting to our own window; harmless if it is gone.
+            unsafe { PostMessageW(h as *mut c_void, WM_CLOSE, 0, 0) };
+        }
+    }
+
+    // ------------------------------------------------------------ lifecycle
+
+    pub fn open(app: &AppHandle, cfg: Cfg) {
+        let _ = APP.set(app.clone());
+        if let Ok(mut c) = CFG.lock() {
+            *c = Some(cfg);
+        }
+        if RUNNING.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+            std::thread::Builder::new().name("nexora-bar".into()).spawn(run).ok();
+        }
+    }
+
+    pub fn apply(app: &AppHandle, cfg: Cfg) {
+        let _ = APP.set(app.clone());
+        let was = CFG.lock().ok().and_then(|c| *c);
+        if let Ok(mut c) = CFG.lock() {
+            *c = Some(cfg);
+        }
+        let h = HWND_RAW.load(Ordering::SeqCst);
+        if cfg.on {
+            if h == 0 {
+                open(app, cfg);
+            } else if was != Some(cfg) {
+                post(WM_CFG);
+            }
+        } else if h != 0 {
+            // SAFETY: closing our own window; it gives the Windows taskbar back as it goes.
+            unsafe { PostMessageW(h as *mut c_void, WM_CLOSE, 0, 0) };
+        }
+    }
+
+    fn post(m: u32) {
+        let h = HWND_RAW.load(Ordering::SeqCst);
+        if h != 0 {
+            // SAFETY: posting to our own window; harmless if it is already gone.
+            unsafe { PostMessageW(h as *mut c_void, m, 0, 0) };
+        }
+    }
+
+    pub fn redraw() {
+        post(WM_REPAINT);
+    }
+
+    // ------------------------------------------------------------ state of the bar window
+
+    struct Hit {
+        rect: RECT,
+        what: What,
+    }
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum What {
+        Start,
+        App(usize),
+        Device,
+        Battery,
+        Quick,
+        Clock,
+        Desktop,
+    }
+
+    struct St {
+        pins: Vec<Pin>,
+        pins_stamp: Option<std::time::SystemTime>,
+        order: Vec<String>,
+        items: Vec<Item>,
+        icons: HashMap<String, isize>,
+        item_icons: Vec<isize>,
+        front: isize,
+        hits: Vec<Hit>,
+        hot: Option<What>,
+        tracking: bool,
+        clock: String,
+        battery: (u8, bool, bool),
+        cfg: Cfg,
+        scale: f64,
+    }
+
+    thread_local! {
+        static ST: RefCell<Option<St>> = const { RefCell::new(None) };
+    }
+
+    fn with<R>(f: impl FnOnce(&mut St) -> R) -> Option<R> {
+        ST.with(|s| s.borrow_mut().as_mut().map(f))
+    }
+
+    fn pins_dir() -> Option<PathBuf> {
+        let a = std::env::var_os("APPDATA")?;
+        Some(PathBuf::from(a).join("Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar"))
+    }
+
+    /// Re-reads the Windows taskbar's pins when that folder changed.
+    fn load_pins(st: &mut St) {
+        let Some(dir) = pins_dir() else { return };
+        let stamp = std::fs::metadata(&dir).and_then(|m| m.modified()).ok();
+        if stamp == st.pins_stamp && !st.pins.is_empty() {
+            return;
+        }
+        st.pins_stamp = stamp;
+        let mut pins: Vec<Pin> = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(&dir) {
+            let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"))).collect();
+            files.sort();
+            for f in files {
+                let exe = std::fs::read(&f).ok().and_then(|b| lnk_target(&b)).unwrap_or_default().to_lowercase();
+                pins.push(Pin { lnk: f.to_string_lossy().into_owned(), exe });
+            }
+        }
+        st.pins = pins;
+    }
+
+    fn exe_of(hwnd: *mut c_void) -> String {
+        // SAFETY: window and process queries with valid out pointers.
+        unsafe {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == 0 {
+                return String::new();
+            }
+            let h = OpenProcess(0x1000, 0, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+            if h.is_null() {
+                return String::new();
+            }
+            let mut buf = [0u16; 520];
+            let mut len = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len);
+            CloseHandle(h);
+            if ok == 0 {
+                return String::new();
+            }
+            from_wide(&buf[..len as usize]).to_lowercase()
+        }
+    }
+
+    unsafe extern "system" fn collect(hwnd: *mut c_void, lp: isize) -> i32 {
+        let out = &mut *(lp as *mut Vec<Win>);
+        let me = HWND_RAW.load(Ordering::SeqCst);
+        if hwnd as isize == me || IsWindowVisible(hwnd) == 0 || GetWindowTextLengthW(hwnd) == 0 {
+            return 1;
+        }
+        let ex = GetWindowLongW(hwnd, -20) as u32;
+        let owner = GetWindow(hwnd, 4); // GW_OWNER
+        let appwin = ex & 0x0004_0000 != 0;
+        if (!owner.is_null() && !appwin) || (ex & 0x80 != 0 && !appwin) || (ex & 0x0800_0000 != 0 && !appwin) {
+            return 1;
+        }
+        let mut cloaked = 0u32;
+        DwmGetWindowAttribute(hwnd, 14, &mut cloaked as *mut u32 as *mut c_void, 4);
+        if cloaked != 0 {
+            return 1;
+        }
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(hwnd, cls.as_mut_ptr(), 64);
+        let class = String::from_utf16_lossy(&cls[..n.max(0) as usize]);
+        if matches!(class.as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Progman" | "WorkerW" | "Windows.UI.Core.CoreWindow" | "NexoraBar") {
+            return 1;
+        }
+        let alone = class == "ApplicationFrameWindow";
+        out.push(Win { hwnd: hwnd as isize, exe: if alone { String::new() } else { exe_of(hwnd) }, alone });
+        1
+    }
+
+    unsafe fn exe_icon(st: &mut St, path: &str) -> isize {
+        if let Some(&i) = st.icons.get(path) {
+            return i;
+        }
+        let w = wide(path);
+        let mut info: ShFileInfo = std::mem::zeroed();
+        SHGetFileInfoW(w.as_ptr(), 0, &mut info, std::mem::size_of::<ShFileInfo>() as u32, 0x100);
+        let icon = info.icon as isize;
+        if st.icons.len() < 200 {
+            st.icons.insert(path.to_string(), icon);
+        }
+        icon
+    }
+
+    unsafe fn window_icon(h: isize) -> isize {
+        let hwnd = h as *mut c_void;
+        for kind in [2usize, 1, 0] {
+            let mut r = 0usize;
+            SendMessageTimeoutW(hwnd, 0x007F, kind, 0, 2, 40, &mut r); // WM_GETICON, SMTO_ABORTIFHUNG
+            if r != 0 {
+                return r as isize;
+            }
+        }
+        GetClassLongPtrW(hwnd, -14) as isize // GCLP_HICON
+    }
+
+    /// Looks at the windows and pins again. True when what the bar shows changed.
+    unsafe fn rescan(st: &mut St) -> bool {
+        load_pins(st);
+        let mut wins: Vec<Win> = Vec::new();
+        EnumWindows(Some(collect), &mut wins as *mut Vec<Win> as isize);
+        let items = build_items(&st.pins, &wins, &mut st.order);
+        let front = GetForegroundWindow() as isize;
+        let mut icons: Vec<isize> = Vec::with_capacity(items.len());
+        for it in &items {
+            let ico = if !it.exe.is_empty() {
+                exe_icon(st, &it.exe.clone())
+            } else if let Some(p) = &it.pin {
+                exe_icon(st, &p.clone())
+            } else {
+                it.hwnds.first().map(|&h| window_icon(h)).unwrap_or(0)
+            };
+            icons.push(ico);
+        }
+        let changed = items != st.items || front != st.front || icons != st.item_icons;
+        st.items = items;
+        st.item_icons = icons;
+        st.front = front;
+        changed
+    }
+
+    // ------------------------------------------------------------ window
+
+    fn gaming() -> bool {
+        app().is_some_and(crate::background::is_gaming)
+    }
+
+    fn fullscreen_busy() -> bool {
+        let mut s = 0i32;
+        // SAFETY: valid out pointer.
+        let hr = unsafe { SHQueryUserNotificationState(&mut s) };
+        hr >= 0 && matches!(s, 2..=4)
+    }
+
+    fn bar_height(scale: f64) -> i32 {
+        (46.0 * scale).round() as i32
+    }
+
+    /// Reserves the bar's strip of the screen and puts the window on it.
+    unsafe fn place(hwnd: *mut c_void, cfg: Cfg, scale: f64) {
+        let (sw, sh) = (GetSystemMetrics(0), GetSystemMetrics(1));
+        let h = bar_height(scale);
+        let mut ab = bar_data(hwnd);
+        ab.edge = if cfg.top { 1 } else { 3 };
+        ab.rc = RECT { left: 0, top: 0, right: sw, bottom: sh };
+        SHAppBarMessage(ABM_QUERYPOS, &mut ab);
+        if cfg.top {
+            ab.rc.bottom = ab.rc.top + h;
+        } else {
+            ab.rc.top = ab.rc.bottom - h;
+        }
+        SHAppBarMessage(ABM_SETPOS, &mut ab);
+        SetWindowPos(hwnd, -1isize as *mut c_void, ab.rc.left, ab.rc.top, ab.rc.right - ab.rc.left, h, 0x10);
+    }
+
+    /// Glass: Windows' own acrylic blur behind the window, tinted dark with the chosen opacity.
+    unsafe fn glass(hwnd: *mut c_void, cfg: Cfg) {
+        let user32 = wide("user32.dll");
+        let m = GetModuleHandleW(user32.as_ptr());
+        if m.is_null() {
+            return;
+        }
+        let Some(f) = GetProcAddress(m, c"SetWindowCompositionAttribute".as_ptr() as *const u8) else { return };
+        let f: unsafe extern "system" fn(*mut c_void, *mut CompAttr) -> i32 = std::mem::transmute(f);
+        let mut policy = AccentPolicy { state: if cfg.blur { 4 } else { 2 }, flags: 2, color: tint(cfg.opacity), anim: 0 };
+        let mut data = CompAttr { attr: 19, data: &mut policy as *mut AccentPolicy as *mut c_void, size: std::mem::size_of::<AccentPolicy>() };
+        f(hwnd, &mut data);
+    }
+
+    unsafe extern "system" fn on_event(_hook: *mut c_void, _event: u32, hwnd: *mut c_void, id_object: i32, id_child: i32, _t: u32, _time: u32) {
+        if id_object == 0 && id_child == 0 && !hwnd.is_null() && !PENDING.swap(true, Ordering::SeqCst) {
+            post(WM_SYNC);
+        }
+    }
+
+    fn run() {
+        // SAFETY: one window class, one window, hooks and the message loop all on this thread.
+        unsafe {
+            let hinst = GetModuleHandleW(null());
+            let class = wide("NexoraBar");
+            let wc = WNDCLASSW {
+                style: 0,
+                lpfnWndProc: Some(proc),
+                cbClsExtra: 0,
+                cbWndExtra: 0,
+                hInstance: hinst,
+                hIcon: null_mut(),
+                hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+                hbrBackground: null_mut(),
+                lpszMenuName: null(),
+                lpszClassName: class.as_ptr(),
+            };
+            RegisterClassW(&wc);
+            let cfg = CFG.lock().ok().and_then(|c| *c).unwrap_or(Cfg { on: true, opacity: 60, blur: true, top: false });
+            let title = wide("NEXORA taskbar");
+            let hwnd = CreateWindowExW(0x80 | 0x0800_0000 | 0x8, class.as_ptr(), title.as_ptr(), 0x8000_0000, 0, 0, 10, 10, null_mut(), null_mut(), hinst, null());
+            if hwnd.is_null() {
+                RUNNING.store(false, Ordering::SeqCst);
+                return;
+            }
+            HWND_RAW.store(hwnd as isize, Ordering::SeqCst);
+            CREATED_MSG.store(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()), Ordering::SeqCst);
+            let scale = GetDpiForWindow(hwnd).max(96) as f64 / 96.0;
+            ST.with(|s| {
+                *s.borrow_mut() = Some(St {
+                    pins: Vec::new(),
+                    pins_stamp: None,
+                    order: Vec::new(),
+                    items: Vec::new(),
+                    icons: HashMap::new(),
+                    item_icons: Vec::new(),
+                    front: 0,
+                    hits: Vec::new(),
+                    hot: None,
+                    tracking: false,
+                    clock: String::new(),
+                    battery: (255, false, false),
+                    cfg,
+                    scale,
+                })
+            });
+            let mut ab = bar_data(hwnd);
+            ab.callback = WM_APPBAR;
+            SHAppBarMessage(ABM_NEW, &mut ab);
+            glass(hwnd, cfg);
+            place(hwnd, cfg, scale);
+            with(|st| rescan(st));
+            ShowWindow(hwnd, 4); // SW_SHOWNOACTIVATE
+            // Only now, with our bar on screen, is Windows' taskbar put away, and a watchdog is
+            // left behind to bring it back if NEXORA is ever killed.
+            spawn_watchdog();
+            hide_native();
+            SetTimer(hwnd, T_TICK, TICK_MS, None);
+            let hooks: Vec<*mut c_void> = [(3u32, 3u32), (0x16, 0x17), (0x8000, 0x8003)].iter().map(|&(a, b)| SetWinEventHook(a, b, null_mut(), Some(on_event), 0, 0, 0)).collect();
+
+            let mut msg: MSG = std::mem::zeroed();
+            while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            for h in hooks {
+                if !h.is_null() {
+                    UnhookWinEvent(h);
+                }
+            }
+            HWND_RAW.store(0, Ordering::SeqCst);
+            ST.with(|s| *s.borrow_mut() = None);
+            RUNNING.store(false, Ordering::SeqCst);
+        }
+    }
+
+    unsafe fn tap(keys: &[u8]) {
+        for &k in keys {
+            keybd_event(k, 0, 0, 0);
+        }
+        for &k in keys.iter().rev() {
+            keybd_event(k, 0, 2, 0);
+        }
+    }
+
+    unsafe fn open_target(what: &str) {
+        let w = wide(what);
+        let op = wide("open");
+        ShellExecuteW(null_mut(), op.as_ptr(), w.as_ptr(), null(), null(), 1);
+    }
+
+    unsafe fn activate(h: isize) {
+        let hwnd = h as *mut c_void;
+        if IsIconic(hwnd) != 0 {
+            ShowWindow(hwnd, 9);
+        }
+        SetForegroundWindow(hwnd);
+    }
+
+    fn open_nexora(page: &'static str) {
+        if let Some(a) = app() {
+            let a2 = a.clone();
+            let _ = a.run_on_main_thread(move || crate::pet::open_page(&a2, page));
+        }
+    }
+
+    fn hit_at(st: &St, x: i32, y: i32) -> Option<What> {
+        st.hits.iter().find(|h| x >= h.rect.left && x < h.rect.right && y >= h.rect.top && y < h.rect.bottom).map(|h| h.what)
+    }
+
+    unsafe fn on_click(hwnd: *mut c_void, x: i32, y: i32) {
+        let what = with(|st| hit_at(st, x, y)).flatten();
+        let Some(what) = what else { return };
+        match what {
+            What::Start => tap(&[0x5B]),
+            What::Quick => tap(&[0x5B, 0x41]),
+            What::Clock => tap(&[0x5B, 0x4E]),
+            What::Desktop => tap(&[0x5B, 0x44]),
+            What::Battery => open_target("ms-settings:batterysaver"),
+            What::Device => open_nexora("devices"),
+            What::App(i) => {
+                let item = with(|st| st.items.get(i).cloned()).flatten();
+                let Some(item) = item else { return };
+                let front = GetForegroundWindow() as isize;
+                match click_act(&item.hwnds, front) {
+                    Act::Launch => {
+                        if let Some(p) = &item.pin {
+                            open_target(p);
+                        }
+                    }
+                    Act::Activate(h) => activate(h),
+                    Act::Minimize(h) => {
+                        ShowWindow(h as *mut c_void, 6);
+                    }
+                }
+            }
+        }
+        let _ = hwnd;
+    }
+
+    unsafe fn on_menu(hwnd: *mut c_void, x: i32, y: i32) {
+        let what = with(|st| hit_at(st, x, y)).flatten();
+        let menu = CreatePopupMenu();
+        let item = if let Some(What::App(i)) = what { with(|st| st.items.get(i).cloned()).flatten() } else { None };
+        if let Some(it) = &item {
+            if !it.hwnds.is_empty() {
+                AppendMenuW(menu, 0, 1, wide("Close window").as_ptr());
+            }
+            if it.pin.is_some() {
+                AppendMenuW(menu, 0, 2, wide("Open new window").as_ptr());
+            }
+        }
+        AppendMenuW(menu, 0, 3, wide("Taskbar settings").as_ptr());
+        AppendMenuW(menu, 0, 4, wide("Turn off and use the Windows taskbar").as_ptr());
+        let mut p = POINT { x: 0, y: 0 };
+        GetCursorPos(&mut p);
+        SetForegroundWindow(hwnd);
+        let top = with(|st| st.cfg.top).unwrap_or(false);
+        let cmd = TrackPopupMenu(menu, 0x100 | 0x2 | if top { 0 } else { 0x20 }, p.x, p.y, 0, hwnd, null());
+        DestroyMenu(menu);
+        PostMessageW(hwnd, 0, 0, 0);
+        match cmd {
+            1 => {
+                if let Some(h) = item.and_then(|i| i.hwnds.first().copied()) {
+                    PostMessageW(h as *mut c_void, 0x0010, 0, 0); // WM_CLOSE
+                }
+            }
+            2 => {
+                if let Some(p) = item.and_then(|i| i.pin) {
+                    open_target(&p);
+                }
+            }
+            3 => open_nexora("customize"),
+            4 => {
+                if let Some(a) = app() {
+                    use tauri::Manager;
+                    if let Some(db) = a.try_state::<crate::commands::Db>() {
+                        let mut s = db.get_settings();
+                        s.bar_on = false;
+                        db.update_settings(s);
+                    }
+                    apply(a, Cfg::from(a));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    unsafe extern "system" fn proc(hwnd: *mut c_void, msg: u32, wp: usize, lp: isize) -> isize {
+        let x = (lp & 0xFFFF) as i16 as i32;
+        let y = ((lp >> 16) & 0xFFFF) as i16 as i32;
+        match msg {
+            0x000F => {
+                paint(hwnd); // WM_PAINT
+                0
+            }
+            0x0014 => 1, // WM_ERASEBKGND: painted in one go, no flicker
+            WM_REPAINT => {
+                InvalidateRect(hwnd, null(), 0);
+                0
+            }
+            WM_SYNC => {
+                SetTimer(hwnd, T_SYNC, 120, None);
+                0
+            }
+            WM_CFG => {
+                if let Some(cfg) = CFG.lock().ok().and_then(|c| *c) {
+                    let scale = with(|st| {
+                        st.cfg = cfg;
+                        st.scale
+                    })
+                    .unwrap_or(1.0);
+                    glass(hwnd, cfg);
+                    place(hwnd, cfg, scale);
+                    InvalidateRect(hwnd, null(), 0);
+                }
+                0
+            }
+            WM_APPBAR => {
+                match wp {
+                    1 => {
+                        // ABN_POSCHANGED: the screen layout moved under us
+                        let (cfg, scale) = with(|st| (st.cfg, st.scale)).unwrap_or((Cfg { on: true, opacity: 60, blur: true, top: false }, 1.0));
+                        place(hwnd, cfg, scale);
+                    }
+                    2 => {
+                        // ABN_FULLSCREENAPP: step back for a full-screen app, return when it ends
+                        let after = (if lp != 0 { 1isize } else { -1isize }) as *mut c_void;
+                        SetWindowPos(hwnd, after, 0, 0, 0, 0, 0x1 | 0x2 | 0x10);
+                    }
+                    _ => {}
+                }
+                0
+            }
+            0x0113 => {
+                // WM_TIMER
+                if wp == T_SYNC {
+                    KillTimer(hwnd, T_SYNC);
+                    PENDING.store(false, Ordering::SeqCst);
+                    if with(|st| rescan(st)).unwrap_or(false) {
+                        InvalidateRect(hwnd, null(), 0);
+                    }
+                } else {
+                    tick(hwnd);
+                }
+                0
+            }
+            0x007E | 0x02E0 | 0x001A => {
+                // display, DPI or system settings changed
+                let scale = GetDpiForWindow(hwnd).max(96) as f64 / 96.0;
+                let cfg = with(|st| {
+                    st.scale = scale;
+                    st.cfg
+                });
+                if let Some(cfg) = cfg {
+                    place(hwnd, cfg, scale);
+                }
+                InvalidateRect(hwnd, null(), 0);
+                0
+            }
+            0x0200 => {
+                // WM_MOUSEMOVE
+                let changed = with(|st| {
+                    let h = hit_at(st, x, y);
+                    let c = h != st.hot;
+                    st.hot = h;
+                    c
+                })
+                .unwrap_or(false);
+                let need_track = with(|st| !std::mem::replace(&mut st.tracking, true)).unwrap_or(false);
+                if need_track {
+                    let mut t = TrackMouse { size: std::mem::size_of::<TrackMouse>() as u32, flags: 2, hwnd, hover: 0 };
+                    TrackMouseEvent(&mut t);
+                }
+                if changed {
+                    InvalidateRect(hwnd, null(), 0);
+                }
+                0
+            }
+            0x02A3 => {
+                // WM_MOUSELEAVE
+                with(|st| {
+                    st.hot = None;
+                    st.tracking = false;
+                });
+                InvalidateRect(hwnd, null(), 0);
+                0
+            }
+            0x0021 => 3, // WM_MOUSEACTIVATE: never take focus from what you are typing in
+            0x0202 => {
+                on_click(hwnd, x, y);
+                0
+            }
+            0x0205 => {
+                on_menu(hwnd, x, y);
+                0
+            }
+            0x0010 => {
+                DestroyWindow(hwnd);
+                0
+            }
+            0x0002 => {
+                // WM_DESTROY: give the screen and the Windows taskbar back
+                let mut ab = bar_data(hwnd);
+                SHAppBarMessage(ABM_REMOVE, &mut ab);
+                CLOSING.store(true, Ordering::SeqCst);
+                restore_native();
+                CLOSING.store(false, Ordering::SeqCst);
+                PostQuitMessage(0);
+                0
+            }
+            m if m != 0 && m == CREATED_MSG.load(Ordering::SeqCst) => {
+                // Explorer restarted: sign in again and put its new taskbar away.
+                let mut ab = bar_data(hwnd);
+                ab.callback = WM_APPBAR;
+                SHAppBarMessage(ABM_NEW, &mut ab);
+                let (cfg, scale) = with(|st| (st.cfg, st.scale)).unwrap_or((Cfg { on: true, opacity: 60, blur: true, top: false }, 1.0));
+                place(hwnd, cfg, scale);
+                hide_native();
+                0
+            }
+            _ => DefWindowProcW(hwnd, msg, wp, lp),
+        }
+    }
+
+    unsafe fn clock_text() -> (String, String) {
+        let mut t: SystemTime = std::mem::zeroed();
+        GetLocalTime(&mut t);
+        let mut a = [0u16; 64];
+        let mut b = [0u16; 64];
+        GetTimeFormatEx(null(), 2, &t, null(), a.as_mut_ptr(), 64); // TIME_NOSECONDS
+        GetDateFormatEx(null(), 1, &t, null(), b.as_mut_ptr(), 64, null()); // DATE_SHORTDATE
+        (from_wide(&a), from_wide(&b))
+    }
+
+    unsafe fn power() -> (u8, bool, bool) {
+        let mut s: PowerStatus = std::mem::zeroed();
+        if GetSystemPowerStatus(&mut s) == 0 || s.flag == 128 || s.percent > 100 {
+            return (255, false, false);
+        }
+        (s.percent, s.ac == 1, true)
+    }
+
+    /// The 5-second housekeeping: Game Mode, full-screen, clock, laptop battery, Explorer's taskbar.
+    unsafe fn tick(hwnd: *mut c_void) {
+        let quiet = gaming() || fullscreen_busy();
+        let visible = IsWindowVisible(hwnd) != 0;
+        if quiet && visible {
+            ShowWindow(hwnd, 0);
+        } else if !quiet && !visible {
+            ShowWindow(hwnd, 4);
+        }
+        if quiet {
+            return;
+        }
+        let tb = explorer_taskbar();
+        if !tb.is_null() && IsWindowVisible(tb) != 0 {
+            hide_native();
+        }
+        let (t, d) = clock_text();
+        let clock = format!("{}\n{}", t, d);
+        let bat = power();
+        let changed = with(|st| {
+            let c = st.clock != clock || st.battery != bat;
+            st.clock = clock;
+            st.battery = bat;
+            c
+        })
+        .unwrap_or(false);
+        if changed {
+            InvalidateRect(hwnd, null(), 0);
+        }
+    }
+
+    // ------------------------------------------------------------ painting
+
+    struct Fonts {
+        icon: *mut c_void,
+        text: *mut c_void,
+        small: *mut c_void,
+    }
+
+    unsafe fn text_w(dc: *mut c_void, font: *mut c_void, s: &[u16]) -> i32 {
+        SelectObject(dc, font);
+        let mut sz = SIZE { cx: 0, cy: 0 };
+        GetTextExtentPoint32W(dc, s.as_ptr(), s.len() as i32, &mut sz);
+        sz.cx
+    }
+
+    unsafe fn rrect(dc: *mut c_void, r: &RECT, color: u32, radius: i32) {
+        let brush = CreateSolidBrush(color);
+        let old_b = SelectObject(dc, brush);
+        let old_p = SelectObject(dc, GetStockObject(8)); // NULL_PEN
+        RoundRect(dc, r.left, r.top, r.right, r.bottom, radius, radius);
+        SelectObject(dc, old_p);
+        SelectObject(dc, old_b);
+        DeleteObject(brush);
+    }
+
+    fn rgb(r: u32, g: u32, b: u32) -> u32 {
+        r | (g << 8) | (b << 16)
+    }
+
+    unsafe fn paint(hwnd: *mut c_void) {
+        let mut ps: PAINTSTRUCT = std::mem::zeroed();
+        let hdc = BeginPaint(hwnd, &mut ps);
+        let mut rc: RECT = std::mem::zeroed();
+        GetClientRect(hwnd, &mut rc);
+        let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
+        if w > 0 && h > 0 {
+            let mem = CreateCompatibleDC(hdc);
+            let bmp = CreateCompatibleBitmap(hdc, w, h);
+            let old = SelectObject(mem, bmp);
+            FillRect(mem, &rc, GetStockObject(4)); // BLACK_BRUSH: clear, so the glass shows through
+            SetBkMode(mem, 1);
+            with(|st| draw(mem, w, h, st));
+            BitBlt(hdc, 0, 0, w, h, mem, 0, 0, 0x00CC_0020);
+            SelectObject(mem, old);
+            DeleteObject(bmp);
+            DeleteDC(mem);
+        }
+        EndPaint(hwnd, &ps);
+    }
+
+    unsafe fn draw(dc: *mut c_void, w: i32, h: i32, st: &mut St) {
+        let s = st.scale;
+        let px = |v: f64| (v * s).round() as i32;
+        let face_i = wide("Segoe MDL2 Assets");
+        let face_t = wide("Segoe UI");
+        let f = Fonts {
+            icon: CreateFontW(-px(17.0), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 4, 0, face_i.as_ptr()),
+            text: CreateFontW(-px(14.0), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 4, 0, face_t.as_ptr()),
+            small: CreateFontW(-px(12.0), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 4, 0, face_t.as_ptr()),
+        };
+        st.hits.clear();
+        let white = rgb(245, 247, 255);
+        let dim = rgb(170, 176, 200);
+        let hot = st.hot;
+        let cell = px(46.0);
+        let pad = px(8.0);
+        let ph = px(6.0);
+        let round = px(10.0);
+
+        // ---- right side, from the edge inwards
+        let mut rx = w - pad;
+        // show desktop sliver
+        let r = RECT { left: rx - px(5.0), top: 0, right: rx, bottom: h };
+        st.hits.push(Hit { rect: r, what: What::Desktop });
+        let line = RECT { left: rx - px(2.0), top: px(10.0), right: rx - px(1.0), bottom: h - px(10.0) };
+        let b = CreateSolidBrush(rgb(120, 126, 150));
+        FillRect(dc, &line, b);
+        DeleteObject(b);
+        rx -= px(12.0);
+
+        // clock: time over date
+        let (t, d) = {
+            let mut it = st.clock.splitn(2, '\n');
+            (it.next().unwrap_or("").to_string(), it.next().unwrap_or("").to_string())
+        };
+        let (tw, dw) = (t.encode_utf16().collect::<Vec<u16>>(), d.encode_utf16().collect::<Vec<u16>>());
+        let cw = text_w(dc, f.text, &tw).max(text_w(dc, f.small, &dw));
+        let crect = RECT { left: rx - cw - ph * 2, top: px(3.0), right: rx, bottom: h - px(3.0) };
+        let hover_bg = rgb(48, 52, 72);
+        draw_button_bg(dc, st, &crect, What::Clock, hover_bg, round);
+        SetTextColor(dc, white);
+        SelectObject(dc, f.text);
+        let mut tr = RECT { left: crect.left, top: crect.top + px(2.0), right: crect.right - ph, bottom: crect.top + h / 2 + px(2.0) };
+        DrawTextW(dc, tw.as_ptr(), tw.len() as i32, &mut tr, 0x2 | 0x20 | 0x4); // right, single line, vcenter
+        SetTextColor(dc, dim);
+        SelectObject(dc, f.small);
+        let mut dr = RECT { left: crect.left, top: crect.top + h / 2 - px(6.0), right: crect.right - ph, bottom: crect.bottom };
+        DrawTextW(dc, dw.as_ptr(), dw.len() as i32, &mut dr, 0x2 | 0x20 | 0x4);
+        st.hits.push(Hit { rect: crect, what: What::Clock });
+        rx = crect.left - px(4.0);
+
+        // quick settings: wifi and volume
+        let qglyph: Vec<u16> = vec![0xE701, 0x20, 0xE767];
+        let qw = text_w(dc, f.icon, &qglyph) + ph * 2;
+        let qrect = RECT { left: rx - qw, top: px(3.0), right: rx, bottom: h - px(3.0) };
+        draw_button_bg(dc, st, &qrect, What::Quick, hover_bg, round);
+        SetTextColor(dc, white);
+        SelectObject(dc, f.icon);
+        let mut qr = qrect;
+        DrawTextW(dc, qglyph.as_ptr(), qglyph.len() as i32, &mut qr, 0x1 | 0x20 | 0x4);
+        st.hits.push(Hit { rect: qrect, what: What::Quick });
+        rx = qrect.left - px(4.0);
+
+        // laptop battery
+        if st.battery.0 <= 100 {
+            let (p, ac, _) = st.battery;
+            let txt: Vec<u16> = format!("{}%", p).encode_utf16().collect();
+            let g: Vec<u16> = vec![if ac { 0xEA93 } else { 0xE83F }];
+            let bw = text_w(dc, f.icon, &g) + px(5.0) + text_w(dc, f.text, &txt) + ph * 2;
+            let brect = RECT { left: rx - bw, top: px(3.0), right: rx, bottom: h - px(3.0) };
+            draw_button_bg(dc, st, &brect, What::Battery, hover_bg, round);
+            SetTextColor(dc, if p <= 15 && !ac { rgb(255, 110, 110) } else { white });
+            SelectObject(dc, f.icon);
+            let mut gr = RECT { left: brect.left + ph, top: brect.top, right: brect.right, bottom: brect.bottom };
+            DrawTextW(dc, g.as_ptr(), 1, &mut gr, 0x20 | 0x4);
+            SelectObject(dc, f.text);
+            let mut xr = RECT { left: brect.right - ph - text_w(dc, f.text, &txt), top: brect.top, right: brect.right, bottom: brect.bottom };
+            DrawTextW(dc, txt.as_ptr(), txt.len() as i32, &mut xr, 0x20 | 0x4);
+            st.hits.push(Hit { rect: brect, what: What::Battery });
+            rx = brect.left - px(4.0);
+        }
+
+        // wireless devices: picture and charge
+        let list = LATEST.lock().map(|l| l.clone()).unwrap_or_default();
+        for b in list.iter().rev() {
+            let g: Vec<u16> = vec![glyph(&b.icon)];
+            let txt: Vec<u16> = label(b).encode_utf16().collect();
+            let bolt = b.charging;
+            let gw = text_w(dc, f.icon, &g) + if bolt { text_w(dc, f.icon, &[0xE945]) } else { 0 };
+            let bw = gw + px(5.0) + text_w(dc, f.text, &txt) + ph * 2;
+            let brect = RECT { left: rx - bw, top: px(3.0), right: rx, bottom: h - px(3.0) };
+            draw_button_bg(dc, st, &brect, What::Device, hover_bg, round);
+            let low = b.percent <= 15 && !bolt;
+            SetTextColor(dc, if low { rgb(255, 110, 110) } else { white });
+            SelectObject(dc, f.icon);
+            let mut gr = RECT { left: brect.left + ph, top: brect.top, right: brect.right, bottom: brect.bottom };
+            DrawTextW(dc, g.as_ptr(), 1, &mut gr, 0x20 | 0x4);
+            if bolt {
+                let mut br = RECT { left: brect.left + ph + text_w(dc, f.icon, &g), top: brect.top, right: brect.right, bottom: brect.bottom };
+                DrawTextW(dc, [0xE945u16].as_ptr(), 1, &mut br, 0x20 | 0x4);
+            }
+            SelectObject(dc, f.text);
+            let mut xr = RECT { left: brect.right - ph - text_w(dc, f.text, &txt), top: brect.top, right: brect.right, bottom: brect.bottom };
+            DrawTextW(dc, txt.as_ptr(), txt.len() as i32, &mut xr, 0x20 | 0x4);
+            st.hits.push(Hit { rect: brect, what: What::Device });
+            rx = brect.left - px(2.0);
+        }
+        let right_edge = rx - px(8.0);
+
+        // ---- left side: Start, then the apps
+        let mut x = pad;
+        let srect = RECT { left: x, top: px(3.0), right: x + cell, bottom: h - px(3.0) };
+        draw_button_bg(dc, st, &srect, What::Start, hover_bg, round);
+        SetTextColor(dc, rgb(120, 190, 255));
+        SelectObject(dc, f.icon);
+        let mut sr = srect;
+        DrawTextW(dc, [0xE782u16].as_ptr(), 1, &mut sr, 0x1 | 0x20 | 0x4);
+        st.hits.push(Hit { rect: srect, what: What::Start });
+        x += cell + px(4.0);
+
+        let shown = fit(right_edge - x, cell, st.items.len());
+        let isz = px(24.0);
+        for i in 0..shown {
+            let rect = RECT { left: x, top: px(3.0), right: x + cell - px(2.0), bottom: h - px(3.0) };
+            let it = &st.items[i];
+            let active = it.hwnds.contains(&st.front);
+            let running = !it.hwnds.is_empty();
+            let hovered = hot == Some(What::App(i));
+            if active {
+                rrect(dc, &rect, rgb(52, 58, 84), round);
+            } else if hovered {
+                rrect(dc, &rect, rgb(40, 44, 64), round);
+            }
+            let ico = st.item_icons.get(i).copied().unwrap_or(0);
+            if ico != 0 {
+                DrawIconEx(dc, rect.left + (rect.right - rect.left - isz) / 2, rect.top + (rect.bottom - rect.top - isz) / 2 - px(2.0), ico as *mut c_void, isz, isz, 0, null_mut(), 3);
+            }
+            if running {
+                let dw = if active { px(16.0) } else { px(6.0) };
+                let cx = (rect.left + rect.right) / 2;
+                let dot = RECT { left: cx - dw / 2, top: rect.bottom - px(5.0), right: cx + dw / 2, bottom: rect.bottom - px(2.0) };
+                rrect(dc, &dot, if active { rgb(120, 190, 255) } else { rgb(150, 156, 180) }, px(3.0));
+            }
+            st.hits.push(Hit { rect, what: What::App(i) });
+            x += cell;
+        }
+        for font in [f.icon, f.text, f.small] {
+            DeleteObject(font);
+        }
+    }
+
+    unsafe fn draw_button_bg(dc: *mut c_void, st: &St, r: &RECT, what: What, color: u32, radius: i32) {
+        if st.hot == Some(what) {
+            rrect(dc, r, color, radius);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dev(icon: &str, percent: u8) -> DeviceBattery {
+        DeviceBattery { id: "x".into(), name: "x".into(), kind: "hid".into(), icon: icon.into(), percent, approx: false, wired: false, charging: false }
+    }
+
+    fn pin(lnk: &str, exe: &str) -> Pin {
+        Pin { lnk: lnk.into(), exe: exe.into() }
+    }
+
+    fn win(h: isize, exe: &str) -> Win {
+        Win { hwnd: h, exe: exe.into(), alone: false }
+    }
+
+    #[test]
+    fn labels_and_icons() {
+        assert_eq!(label(&dev("mouse", 93)), "93%");
+        assert_eq!(label(&dev("mouse", 250)), "100%");
+        assert_eq!(glyph("headset"), 0xE7F6);
+        assert_ne!(glyph("mouse"), glyph("keyboard"));
+        assert_eq!(glyph("whatever"), 0xE83F);
+    }
+
+    #[test]
+    fn tint_keeps_the_opacity_and_never_goes_fully_clear() {
+        assert_eq!(tint(100) >> 24, 255);
+        assert_eq!(tint(0) >> 24, 1);
+        assert_eq!(tint(50) >> 24, 127);
+        assert_eq!(tint(200) >> 24, 255);
+    }
+
+    fn make_lnk(target: &str) -> Vec<u8> {
+        let mut b = vec![0u8; 0x4C];
+        b[0] = 0x4C;
+        b[0x14] = 2; // HasLinkInfo only
+        let base = target.as_bytes();
+        let hdr = 0x1Cu32;
+        let suffix_off = hdr + base.len() as u32 + 1;
+        let size = suffix_off + 1;
+        let mut info = Vec::new();
+        info.extend_from_slice(&size.to_le_bytes());
+        info.extend_from_slice(&hdr.to_le_bytes());
+        info.extend_from_slice(&1u32.to_le_bytes());
+        info.extend_from_slice(&0u32.to_le_bytes());
+        info.extend_from_slice(&hdr.to_le_bytes());
+        info.extend_from_slice(&0u32.to_le_bytes());
+        info.extend_from_slice(&suffix_off.to_le_bytes());
+        info.extend_from_slice(base);
+        info.push(0);
+        info.push(0);
+        b.extend(info);
+        b
+    }
+
+    #[test]
+    fn reads_the_program_out_of_a_shortcut() {
+        assert_eq!(lnk_target(&make_lnk("C:\\Apps\\a.exe")).as_deref(), Some("C:\\Apps\\a.exe"));
+    }
+
+    #[test]
+    fn bad_shortcuts_give_nothing_instead_of_crashing() {
+        assert_eq!(lnk_target(&[]), None);
+        assert_eq!(lnk_target(&[1, 2, 3]), None);
+        let mut cut = make_lnk("C:\\Apps\\a.exe");
+        cut.truncate(0x50);
+        assert_eq!(lnk_target(&cut), None);
+        let mut junk = vec![0xFFu8; 200];
+        junk[0] = 0x4C;
+        junk[1] = 0;
+        junk[2] = 0;
+        junk[3] = 0;
+        let _ = lnk_target(&junk);
+    }
+
+    #[test]
+    fn pins_come_first_and_running_windows_join_their_pin() {
+        let pins = vec![pin("a.lnk", "c:\\a.exe"), pin("b.lnk", "c:\\b.exe")];
+        let wins = vec![win(10, "c:\\z.exe"), win(11, "c:\\b.exe"), win(12, "c:\\b.exe")];
+        let mut order = Vec::new();
+        let items = build_items(&pins, &wins, &mut order);
+        assert_eq!(items.len(), 3);
+        assert_eq!(items[0].hwnds, Vec::<isize>::new());
+        assert_eq!(items[1].hwnds, vec![11, 12]);
+        assert_eq!(items[2].exe, "c:\\z.exe");
+        assert!(items[2].pin.is_none());
+    }
+
+    #[test]
+    fn unpinned_apps_keep_the_order_they_opened_in() {
+        let mut order = Vec::new();
+        let first = build_items(&[], &[win(1, "c:\\x.exe"), win(2, "c:\\y.exe")], &mut order);
+        assert_eq!(first[0].exe, "c:\\x.exe");
+        // the z-order flips (y is now in front) but the buttons stay put
+        let again = build_items(&[], &[win(2, "c:\\y.exe"), win(1, "c:\\x.exe"), win(3, "c:\\w.exe")], &mut order);
+        assert_eq!(again.iter().map(|i| i.exe.as_str()).collect::<Vec<_>>(), vec!["c:\\x.exe", "c:\\y.exe", "c:\\w.exe"]);
+        // a closed app leaves the order
+        let gone = build_items(&[], &[win(3, "c:\\w.exe")], &mut order);
+        assert_eq!(gone.len(), 1);
+        assert_eq!(order, vec!["c:\\w.exe".to_string()]);
+    }
+
+    #[test]
+    fn store_app_windows_are_never_merged() {
+        let a = Win { hwnd: 1, exe: String::new(), alone: true };
+        let b = Win { hwnd: 2, exe: String::new(), alone: true };
+        let items = build_items(&[], &[a, b], &mut Vec::new());
+        assert_eq!(items.len(), 2);
+    }
+
+    #[test]
+    fn clicks_do_the_expected_thing() {
+        assert_eq!(click_act(&[], 5), Act::Launch);
+        assert_eq!(click_act(&[7], 5), Act::Activate(7));
+        assert_eq!(click_act(&[7], 7), Act::Minimize(7));
+        assert_eq!(click_act(&[7, 8, 9], 8), Act::Activate(9));
+        assert_eq!(click_act(&[7, 8, 9], 9), Act::Activate(7));
+    }
+
+    #[test]
+    fn buttons_that_do_not_fit_are_dropped() {
+        assert_eq!(fit(500, 50, 20), 10);
+        assert_eq!(fit(500, 50, 3), 3);
+        assert_eq!(fit(0, 50, 3), 0);
+        assert_eq!(fit(100, 0, 3), 0);
+    }
+
+    #[test]
+    fn the_cache_round_trips() {
+        let list = vec![dev("mouse", 93), dev("headset", 30)];
+        let s = serde_json::to_string(&list).unwrap();
+        let back: Vec<DeviceBattery> = serde_json::from_str(&s).unwrap();
+        assert_eq!(back, list);
+    }
+}

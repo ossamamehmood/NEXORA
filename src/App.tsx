@@ -13,6 +13,7 @@ import { CleanerView } from './features/Cleaner';
 import { ProtectionView } from './features/Protection';
 import { PerformanceView } from './features/Performance';
 import { DevicesView } from './features/Devices';
+import { CustomizeView } from './features/Customize';
 import { AgentView } from './features/Agent';
 import { GameModeView } from './features/GameMode';
 import { AppsView } from './features/Apps';
@@ -33,6 +34,7 @@ const VIEWS = {
   protection: ProtectionView,
   performance: PerformanceView,
   devices: DevicesView,
+  customize: CustomizeView,
   agent: AgentView,
   game: GameModeView,
   apps: AppsView,

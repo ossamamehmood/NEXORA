@@ -1,10 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Mic, Sparkles } from 'lucide-react';
+import { Mic, Send, Sparkles } from 'lucide-react';
 import { api } from '../services/api';
 import { useApp } from '../lib/app-state';
 import { cx } from '../lib/format';
 import { PageHeader, SectionTitle, Toggle } from '../components/ui';
 import { Buddy, type BuddyKind, type BuddyState } from './Buddy';
+import { COMMANDS, PHRASES, interpret, type VoiceCommand } from '../lib/voice';
+import { petSend } from '../services/petbus';
+import type { Section } from '../types';
 import { HATS, SKINS, TEES, VISORS, lookOf, speak } from '../lib/look';
 import type { AppSettings } from '../types';
 
@@ -113,6 +116,83 @@ function Home({ kind, state, look, scale, onTap }: { kind: BuddyKind; state: Bud
   );
 }
 
+const BUDDY_MOVES = ['follow', 'dance', 'nap', 'wave', 'ship', 'home'];
+
+/** Talk to the agent: say or type what you want from the fixed list of Windows things it can do. */
+function Talk({ voiceOn, kind }: { voiceOn: boolean; kind: BuddyKind }) {
+  const { go } = useApp();
+  const [text, setText] = useState('');
+  const [status, setStatus] = useState('');
+  const [listening, setListening] = useState(false);
+  const [all, setAll] = useState(false);
+
+  const run = async (cmd: VoiceCommand) => {
+    setStatus(cmd.reply);
+    if (voiceOn) speak(cmd.reply, kind === 'mira');
+    if (cmd.id === 'help') return setAll(true);
+    if (cmd.id === 'app') return setStatus("You're already in NEXORA.");
+    if (cmd.id.startsWith('page:')) return go(cmd.id.slice(5) as Section);
+    if (BUDDY_MOVES.includes(cmd.id)) return void petSend({ t: 'cmd', id: cmd.id });
+    if (cmd.id === 'ram') {
+      const n = await api.freeMemoryNow().catch(() => null);
+      return setStatus(n === null ? 'Could not free memory right now.' : n > 5_000_000 ? `Freed ${(n / 1_048_576).toFixed(0)} MB.` : 'Memory is already tidy.');
+    }
+    await api.agentOpen(cmd.id).catch(() => setStatus('Windows could not do that.'));
+  };
+
+  const submit = () => {
+    const cmd = interpret(text);
+    if (!cmd) return setStatus("I don't know that one yet. Tap 'What can I say?' to see the list.");
+    setText('');
+    void run(cmd);
+  };
+
+  const listen = async () => {
+    if (listening) return;
+    setListening(true);
+    setStatus('Listening... say it now.');
+    try {
+      const heard = await api.voiceListen(PHRASES);
+      const cmd = heard ? interpret(heard) : null;
+      if (cmd) await run(cmd);
+      else setStatus("Sorry, I didn't catch that. Try again, a little closer to the mic.");
+    } catch (e) {
+      setStatus(String(e).replace(/^Error: /, ''));
+    } finally {
+      setListening(false);
+    }
+  };
+
+  return (
+    <section>
+      <SectionTitle>Talk to your agent</SectionTitle>
+      <div className="panel !rounded-2xl p-4 space-y-3">
+        <p className="text-xs text-ink-3 leading-relaxed">
+          Press the mic and say something like "open file explorer", "lock the PC" or "volume down", or just type it. It only does things from a fixed, safe list. It never shuts down, restarts or closes anything, and the microphone is only open for a few seconds after you press the button. Speech is recognised by Windows itself, offline.
+        </p>
+        <div className="flex items-center gap-2">
+          <button className={cx('btn-primary btn-sm shrink-0', listening && 'opacity-70')} onClick={() => void listen()} disabled={listening} aria-label="Listen for a command">
+            <Mic className="size-3.5" /> {listening ? 'Listening...' : 'Talk'}
+          </button>
+          <input className="field flex-1" placeholder="Or type: open downloads, show my devices, volume up..." value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} aria-label="Type a command" />
+          <button className="btn-ghost btn-sm shrink-0" onClick={submit} disabled={!text.trim()} aria-label="Run the command"><Send className="size-3.5" /></button>
+        </div>
+        <div className="flex items-center justify-between gap-3 min-h-5">
+          <span className="text-[13px] text-ink-2" role="status">{status}</span>
+          <button className="text-xs text-ink-3 hover:text-ink underline underline-offset-2 shrink-0" onClick={() => setAll((v) => !v)}>{all ? 'Hide the list' : 'What can I say?'}</button>
+        </div>
+        {all && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {COMMANDS.map((c) => (
+              <button key={c.id} className="btn-ghost btn-sm" title={`Say: ${c.phrases[0]}`} onClick={() => void run(c)}>{c.label}</button>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /** Super Agent: the desktop buddy's home, controls and looks. */
 export function AgentView() {
   const { settings, updateSettings, section } = useApp();
@@ -186,6 +266,8 @@ export function AgentView() {
         </section>
       </div>
 
+      <Talk voiceOn={s.pet_voice} kind={kind} />
+
       <section>
         <SectionTitle>On your desktop</SectionTitle>
         <div className="panel !rounded-2xl divide-y divide-fg/10">
@@ -204,7 +286,7 @@ export function AgentView() {
           <Row title="Stay where I put them" body="Drag them anywhere and they stay there, even after a restart. No wandering.">
             <Toggle checked={s.pet_stay} onChange={(v) => apply({ pet_stay: v })} label="Stay where I put them" />
           </Row>
-          <Row title="Shortcuts on click" body="One click opens three pages of buttons: Free RAM and your folders, Calculator, Notepad, Screenshot and Windows pages, and play moves (Follow me, Dance, Ship ride, Nap). They only open that fixed list. Double-click still drops them.">
+          <Row title="Shortcuts on click" body="One click opens three pages of buttons: Free RAM and your folders, Calculator, Notepad, Screenshot and Windows pages, and play moves (Follow me, Dance, Ship ride, Nap). They only open that fixed list. There is a Talk button there too. Double-click still drops them.">
             <Toggle checked={s.pet_menu} onChange={(v) => apply({ pet_menu: v })} label="Show shortcuts when I click the agent" />
           </Row>
           <Row title="Talk out loud" body="Speaks what they say with one of Windows' own voices. It works offline and nothing leaves your PC. Off by default.">

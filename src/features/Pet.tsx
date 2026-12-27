@@ -4,6 +4,7 @@ import { applyTheme } from '../lib/app-state';
 import { lookOf, speak, DEFAULT_LOOK, type Look } from '../lib/look';
 import { Buddy, type BuddyKind, type BuddyState } from './Buddy';
 import { ShipGlass, ShipHull } from './Ship';
+import { PHRASES, interpret } from '../lib/voice';
 import { petListen, petSend, onTauri, type PetMsg } from '../services/petbus';
 import {
   countReversals,
@@ -419,7 +420,7 @@ export function Pet() {
   }, [cancelTrip, goTo, play, say]);
 
   const quick = useCallback(
-    async (id: string) => {
+    async (id: string, quiet = false) => {
       setMenu(false);
       lastActive.current = Date.now();
       if (id === 'ram') {
@@ -441,26 +442,52 @@ export function Pet() {
       } else if (id === 'wave') {
         play('wave', 2200);
         say('Hi hi hi!', 1600);
-      } else if (id === 'follow') {
-        void followMe();
-      } else if (id === 'dance') {
-        play('music', 6500);
-        say('Watch this!', 1800);
-      } else if (id === 'nap') {
-        play('sleep', 9000);
-        say('Zzz... wake me with a poke.', 2200);
-      } else if (id === 'ship') {
-        void rideShip();
-      } else if (id === 'wave') {
-        play('wave', 2200);
-        say('Hi hi hi!', 1600);
+      } else if (id === 'home') {
+        say('Heading home.', 1600);
+        void goHome();
+      } else if (id === 'help') {
+        say('Say: open explorer, lock the pc, volume down, show my devices...', 5200);
+      } else if (id.startsWith('page:')) {
+        await api.agentPage(id.slice(5)).catch(() => undefined);
       } else {
         const r = await api.agentOpen(id).then(() => true).catch(() => false);
-        say(r ? 'Opening it!' : 'I could not open that.', 1600);
+        if (!r) say('I could not do that.', 1800);
+        else if (!quiet) say('Done!', 1600);
       }
     },
-    [play, say, followMe, rideShip],
+    [play, say, followMe, rideShip, goHome],
   );
+
+  // "Talk": listen once (offline Windows speech) and do what was asked from the fixed list.
+  const listening = useRef(false);
+  const listen = useCallback(async () => {
+    if (listening.current) return;
+    listening.current = true;
+    setMenu(false);
+    lastActive.current = Date.now();
+    play('wave', 1200);
+    // Stay silent while the microphone is open, so he doesn't hear himself.
+    const wasTalking = voice.current;
+    voice.current = false;
+    say("I'm listening...", 9500);
+    try {
+      const heard = await api.voiceListen(PHRASES);
+      voice.current = wasTalking;
+      const cmd = heard ? interpret(heard) : null;
+      if (!cmd) {
+        play('idle', 0);
+        say("Sorry, I didn't catch that. Try again?", 3000);
+      } else {
+        say(cmd.reply, 2600);
+        await quick(cmd.id, true);
+      }
+    } catch (e) {
+      say(String(e).replace(/^Error: /, '').slice(0, 110) || "I can't use the microphone right now.", 5200);
+    } finally {
+      voice.current = wasTalking;
+      listening.current = false;
+    }
+  }, [play, quick, say]);
 
   const wander = useCallback(async () => {
     if (!roam.current || still.current) return;
@@ -605,6 +632,7 @@ export function Pet() {
           if (m.say) say(m.say, m.sayMs);
         } else if (m.t === 'errand') void errand(m);
         else if (m.t === 'home') void goHome();
+        else if (m.t === 'cmd') void quick(m.id);
       }),
     );
     let movedTimer = 0;
@@ -767,7 +795,7 @@ export function Pet() {
 
   return (
     <div className="relative h-full w-full overflow-hidden" onMouseMove={onMouse} onContextMenu={(e) => { e.preventDefault(); if (mode.current !== 'busy' && mode.current !== 'drag') void rideShip(); }}>
-      {menu && !said && <QuickMenu onPick={(id) => void quick(id)} onClose={() => setMenu(false)} />}
+      {menu && !said && <QuickMenu onPick={(id) => void quick(id)} onTalk={() => void listen()} onClose={() => setMenu(false)} />}
       {said && (
         <div className="pet-bubble absolute left-1/2 top-1 z-30 w-max max-w-[170px] -translate-x-1/2 rounded-2xl rounded-bl-sm border border-line/25 bg-surface px-2.5 py-1.5 text-center text-[11px] leading-tight text-ink shadow-md">
           {said}
@@ -832,7 +860,7 @@ const MENUS: Array<Array<[string, string]>> = [
 ];
 
 /** The shortcut bubble above the buddy. Fixed list, six buttons, nothing else. */
-function QuickMenu({ onPick, onClose }: { onPick: (id: string) => void; onClose: () => void }) {
+function QuickMenu({ onPick, onTalk, onClose }: { onPick: (id: string) => void; onTalk: () => void; onClose: () => void }) {
   const [page, setPage] = useState(0);
   return (
     <div className="pet-bubble absolute left-1/2 top-1 z-30 w-[206px] -translate-x-1/2 rounded-2xl border border-line/25 bg-surface p-1.5 shadow-md" role="menu" aria-label="Buddy shortcuts">
@@ -841,8 +869,9 @@ function QuickMenu({ onPick, onClose }: { onPick: (id: string) => void; onClose:
           <button key={id} role="menuitem" className="pet-chip" onClick={() => onPick(id)}>{label}</button>
         ))}
       </div>
-      <div className="mt-1 grid grid-cols-2 gap-1">
-        <button className="pet-chip opacity-80" onClick={() => setPage((p) => (p + 1) % MENUS.length)}>More ({page + 1}/{MENUS.length})</button>
+      <div className="mt-1 grid grid-cols-3 gap-1">
+        <button className="pet-chip" onClick={onTalk}>Talk</button>
+        <button className="pet-chip opacity-80" onClick={() => setPage((p) => (p + 1) % MENUS.length)}>More {page + 1}/{MENUS.length}</button>
         <button className="pet-chip opacity-70" onClick={onClose}>Close</button>
       </div>
     </div>

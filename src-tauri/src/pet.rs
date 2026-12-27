@@ -204,6 +204,22 @@ pub fn agent_open(id: String) -> Result<(), String> {
     nexora_core::system::agent::open(&id)
 }
 
+/// Opens NEXORA on one of its own pages (for "show me my devices").
+#[tauri::command]
+pub fn agent_page(app: AppHandle, page: String) -> Result<(), String> {
+    let page = nexora_core::platform::elevation::safe_page(&page).ok_or("That page isn't on the list.")?;
+    crate::background::show_window(&app);
+    let _ = app.emit("launch-intent", serde_json::json!({ "page": page, "wait_pid": null, "care": false, "tray": false }));
+    Ok(())
+}
+
+/// Listens once through the microphone (offline, built-in Windows speech) for one of the
+/// given phrases. Only runs when the person presses the mic button.
+#[tauri::command]
+pub async fn voice_listen(phrases: Vec<String>) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || nexora_core::system::voice::listen(&phrases)).await.map_err(|e| e.to_string())?
+}
+
 /// Keeps him in front of the widget when he walks over to press a button.
 #[tauri::command]
 pub fn pet_restack(app: AppHandle) {

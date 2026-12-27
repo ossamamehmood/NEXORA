@@ -1,0 +1,169 @@
+//! Listening for one spoken command, offline, using the speech recognizer that ships
+//! with Windows (System.Speech). It only starts when the person asks (a button press),
+//! listens for a few seconds, matches against a fixed list of phrases the app sends,
+//! and then exits. Nothing records, nothing is saved and nothing leaves the PC.
+
+#[cfg(windows)]
+use std::sync::atomic::Ordering;
+use std::sync::atomic::AtomicBool;
+
+#[cfg_attr(not(windows), allow(dead_code))]
+static LISTENING: AtomicBool = AtomicBool::new(false);
+
+const MAX_PHRASES: usize = 600;
+const MAX_LEN: usize = 48;
+
+/// Keeps only plain lowercase words, so a phrase can never be anything but words.
+pub fn clean(phrases: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = phrases
+        .iter()
+        .map(|p| p.trim().to_lowercase())
+        .filter(|p| !p.is_empty() && p.len() <= MAX_LEN && p.chars().all(|c| c.is_ascii_lowercase() || c == ' ' || c == '\''))
+        .collect();
+    out.sort();
+    out.dedup();
+    out.truncate(MAX_PHRASES);
+    out
+}
+
+/// The PowerShell that listens once. Phrases are plain words (see `clean`), so quoting them is safe.
+pub fn script(phrases: &[String]) -> String {
+    let list = phrases.iter().map(|p| format!("'{}'", p.replace('\'', "''"))).collect::<Vec<_>>().join(",");
+    format!(
+        "$ErrorActionPreference='Stop'\n\
+         try {{\n\
+         Add-Type -AssemblyName System.Speech\n\
+         $all=[System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()\n\
+         $info=$all | Where-Object {{ $_.Culture.Name -like 'en-*' }} | Select-Object -First 1\n\
+         if(-not $info){{ $info=$all | Select-Object -First 1 }}\n\
+         if(-not $info){{ Write-Output 'ERR:norecognizer'; exit }}\n\
+         $e=New-Object System.Speech.Recognition.SpeechRecognitionEngine($info)\n\
+         $c=New-Object System.Speech.Recognition.Choices\n\
+         foreach($p in @({list})){{ $c.Add($p) }}\n\
+         $b=New-Object System.Speech.Recognition.GrammarBuilder\n\
+         $b.Culture=$info.Culture\n\
+         $b.Append($c)\n\
+         $e.LoadGrammar((New-Object System.Speech.Recognition.Grammar($b)))\n\
+         $e.SetInputToDefaultAudioDevice()\n\
+         $r=$e.Recognize([TimeSpan]::FromSeconds(7))\n\
+         if($r -and $r.Confidence -ge 0.6){{ Write-Output ('OK:'+$r.Text) }} else {{ Write-Output 'NONE' }}\n\
+         $e.Dispose()\n\
+         }} catch {{ Write-Output ('ERR:'+$_.Exception.Message) }}\n"
+    )
+}
+
+/// What the PowerShell printed, as a result: Some(text) heard, None heard nothing clear.
+pub fn parse(out: &str) -> Result<Option<String>, String> {
+    let line = out.lines().map(str::trim).find(|l| l.starts_with("OK:") || l.starts_with("ERR:") || *l == "NONE");
+    match line {
+        Some(l) if l.starts_with("OK:") => Ok(Some(l[3..].trim().to_lowercase())),
+        Some("NONE") => Ok(None),
+        Some("ERR:norecognizer") => Err("Windows has no speech recognizer installed (Settings, Time and language, Speech).".into()),
+        Some(l) => Err(format!("The microphone or Windows speech failed: {}", l[4..].trim())),
+        None => Err("Windows speech did not answer.".into()),
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn utf16_base64(s: &str) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes: Vec<u8> = s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    let mut out = String::with_capacity(bytes.len() * 4 / 3 + 4);
+    for ch in bytes.chunks(3) {
+        let n = (ch[0] as u32) << 16 | (*ch.get(1).unwrap_or(&0) as u32) << 8 | *ch.get(2).unwrap_or(&0) as u32;
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if ch.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if ch.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+/// Listens once. Blocks for up to about ten seconds, so call it from a worker thread.
+pub fn listen(phrases: &[String]) -> Result<Option<String>, String> {
+    #[cfg(not(windows))]
+    {
+        let _ = phrases;
+        Err("Voice commands need Windows.".into())
+    }
+    #[cfg(windows)]
+    {
+        let phrases = clean(phrases);
+        if phrases.is_empty() {
+            return Err("No commands to listen for.".into());
+        }
+        if LISTENING.swap(true, Ordering::SeqCst) {
+            return Err("Already listening.".into());
+        }
+        let r = run(&phrases);
+        LISTENING.store(false, Ordering::SeqCst);
+        r
+    }
+}
+
+#[cfg(windows)]
+fn run(phrases: &[String]) -> Result<Option<String>, String> {
+    use crate::platform::{gentle_command, system_tool};
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+    let enc = utf16_base64(&script(phrases));
+    let mut child = gentle_command(&system_tool("WindowsPowerShell\\v1.0\\powershell.exe"))
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &enc])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if start.elapsed() > Duration::from_secs(20) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("Windows speech took too long.".into());
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(80)),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    let mut text = String::new();
+    if let Some(mut o) = child.stdout.take() {
+        let _ = o.read_to_string(&mut text);
+    }
+    parse(&text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_plain_words_get_through() {
+        let c = clean(&["Open Explorer".into(), "open explorer".into(), "rm -rf; x".into(), "it's fine".into(), "$(calc)".into(), "".into(), "a".repeat(80)]);
+        assert_eq!(c, vec!["it's fine".to_string(), "open explorer".to_string()]);
+    }
+
+    #[test]
+    fn the_script_lists_every_phrase_quoted() {
+        let s = script(&["open explorer".into(), "what's up".into()]);
+        assert!(s.contains("'open explorer','what''s up'"));
+        assert!(s.contains("Recognize([TimeSpan]::FromSeconds(7))"));
+    }
+
+    #[test]
+    fn answers_are_read_back() {
+        assert_eq!(parse("OK:Open Explorer\r\n"), Ok(Some("open explorer".into())));
+        assert_eq!(parse("NONE\r\n"), Ok(None));
+        assert!(parse("ERR:norecognizer").unwrap_err().contains("speech recognizer"));
+        assert!(parse("ERR:boom").unwrap_err().contains("boom"));
+        assert!(parse("").is_err());
+    }
+
+    #[test]
+    fn base64_matches_a_known_value() {
+        // "A" in UTF-16LE is 41 00, which is "QQA=" in base64.
+        assert_eq!(utf16_base64("A"), "QQA=");
+        assert_eq!(utf16_base64("Hi"), "SABpAA==");
+    }
+}

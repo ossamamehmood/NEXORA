@@ -17,6 +17,7 @@ pub mod diskcleanup;
 pub mod drivers;
 pub mod startup;
 pub mod updates;
+pub mod voice;
 
 pub use apps::{ApplicationManager, InstalledApp};
 pub use diagnostics::{DiagnosticCheckResult, DiagnosticsEngine};

@@ -5,8 +5,7 @@
   "windows": [
     "main",
     "widget",
-    "pet",
-    "strip"
+    "pet"
   ],
   "permissions": [
     "core:default",

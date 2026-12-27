@@ -234,7 +234,6 @@ pub fn run() {
             pet::pet_save_pos,
             pet::agent_open,
             pet::agent_page,
-            strip::strip_data,
             pet::voice_listen,
             pet::pet_cursor,
             widget::widget_show,

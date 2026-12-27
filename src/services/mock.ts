@@ -42,7 +42,7 @@ let settings: AppSettings = {
   auto_clean_days: 7,
   low_disk_alert: true,
   device_alerts: true,
-  device_tray: true,
+  device_tray: false,
   device_strip: true,
   widget_on_close: true,
   widget_on_top: true,
@@ -287,7 +287,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.22.1');
+      return r('2.23.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -655,12 +655,6 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       return r(undefined);
     case 'pet_env':
       return r({ area: { x: 0, y: 0, w: 1280, h: 720 }, scale: 1, pet: { x: 0, y: 0, w: 168, h: 176 }, widget: { x: 980, y: 140, w: 232, h: 256 }, feetX: 84, feetY: 172, seatOverlap: 22 });
-    case 'strip_data':
-      return r([
-        { id: 'a', name: 'WH-1000XM4', kind: 'bluetooth', icon: 'headset', percent: 82, approx: false, wired: false, charging: false },
-        { id: 'b', name: 'MX Master 3', kind: 'hid', icon: 'mouse', percent: 24, approx: false, wired: false, charging: false },
-        { id: 'c', name: 'Controller', kind: 'controller', icon: 'controller', percent: 100, approx: true, wired: false, charging: true },
-      ]);
     case 'voice_listen':
       await wait(1200);
       return r('open file explorer');

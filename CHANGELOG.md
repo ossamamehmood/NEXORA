@@ -2,6 +2,17 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.23.0] - 2026-12-27
+
+### Changed
+- **Taskbar battery strip rebuilt as a native window.** Each device's picture and charge ("headphones 30%  mouse 93%") is drawn directly on the taskbar next to the tray as plain text with no background, using the Segoe icon font that ships with Windows. White on dark taskbars, dark on light ones, red at 15% or less, with a bolt while charging. Click it to open the Devices page.
+- It shows immediately when NEXORA starts: the last readings are saved and drawn right away, and the first real reading replaces them a few seconds later (it used to wait 40 seconds). Readings refresh every 60 seconds.
+- Much lighter: no web page, no GPU, no memory beyond a small bitmap, and its only timer is a 3-second check that the taskbar did not move. It hides in games and full-screen apps and closes when no device has a battery.
+- The extra tray battery icons are now off by default (turn them on from the Devices page if you want both).
+
+### Removed
+- The web-page version of the strip from 2.22.0.
+
 ## [2.22.1] - 2026-12-27
 
 ### Changed

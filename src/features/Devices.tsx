@@ -115,13 +115,13 @@ export function DevicesView() {
             <div className="panel !rounded-2xl px-4 py-3 mt-3 flex items-center gap-3">
               <div className="flex-1">
                 <div className="text-[13px] font-medium">Battery strip on the taskbar</div>
-                <div className="text-xs text-ink-3">Each device's picture with its charge in large text, right next to your clock, so you can always see it. Hides in games and full-screen apps, and only exists while a device with a battery is connected. Windows has no official place for this, so it sits on the empty part of the taskbar.</div>
+                <div className="text-xs text-ink-3">Each device's picture and its charge, like 93%, drawn right on the taskbar next to your clock with no box around it. It shows the moment NEXORA starts, uses almost no memory or CPU, and hides in games and full-screen apps. Windows has no official place for this, so it sits on the empty part of the taskbar.</div>
               </div>
               <Toggle checked={settings?.device_strip ?? true} onChange={(v) => updateSettings({ device_strip: v })} label="Battery strip on the taskbar" />
             </div>
             <div className="panel !rounded-2xl px-4 py-3 mt-3 flex items-center gap-3">
               <div className="flex-1">
-                <div className="text-[13px] font-medium">Battery icons by the clock</div>
+                <div className="text-[13px] font-medium">Extra battery icons in the tray</div>
                 <div className="text-xs text-ink-3">One small icon per device with its picture on top and its charge as a big number underneath, in the Windows tray. On Windows 11 new icons start in the ^ menu: drag them out to keep them visible. Windows doesn't allow apps to put anything in the Start menu itself.</div>
               </div>
               <Toggle checked={settings?.device_tray ?? true} onChange={(v) => updateSettings({ device_tray: v })} label="Battery icons in the tray" />

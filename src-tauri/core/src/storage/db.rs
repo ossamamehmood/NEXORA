@@ -131,7 +131,7 @@ impl Default for AppSettings {
             auto_clean_days: 7,
             low_disk_alert: true,
             device_alerts: true,
-            device_tray: true,
+            device_tray: false,
             device_strip: true,
             widget_on_close: true,
             widget_on_top: true,

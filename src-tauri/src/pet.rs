@@ -204,12 +204,19 @@ pub fn agent_open(id: String) -> Result<(), String> {
     nexora_core::system::agent::open(&id)
 }
 
+/// Shows NEXORA on one of its own pages.
+pub fn open_page(app: &AppHandle, page: &str) {
+    if let Some(page) = nexora_core::platform::elevation::safe_page(page) {
+        crate::background::show_window(app);
+        let _ = app.emit("launch-intent", serde_json::json!({ "page": page, "wait_pid": null, "care": false, "tray": false }));
+    }
+}
+
 /// Opens NEXORA on one of its own pages (for "show me my devices").
 #[tauri::command]
 pub fn agent_page(app: AppHandle, page: String) -> Result<(), String> {
-    let page = nexora_core::platform::elevation::safe_page(&page).ok_or("That page isn't on the list.")?;
-    crate::background::show_window(&app);
-    let _ = app.emit("launch-intent", serde_json::json!({ "page": page, "wait_pid": null, "care": false, "tray": false }));
+    nexora_core::platform::elevation::safe_page(&page).ok_or("That page isn't on the list.")?;
+    open_page(&app, &page);
     Ok(())
 }
 

@@ -6,12 +6,9 @@ import './styles/index.css';
 // stays small in memory.
 const isWidget = location.search.includes('widget');
 const isPet = location.search.includes('pet');
-const isStrip = location.search.includes('strip');
 const root = ReactDOM.createRoot(document.getElementById('root')!);
 
-if (isStrip) {
-  import('./features/Strip').then(({ Strip }) => root.render(<Strip />));
-} else if (isPet) {
+if (isPet) {
   import('./features/Pet').then(({ Pet }) => root.render(<Pet />));
 } else if (isWidget) {
   import('./features/Widget').then(({ Widget }) => root.render(<Widget />));

@@ -164,10 +164,16 @@ pub fn start(app: AppHandle) {
             let mut shown: HashSet<String> = HashSet::new();
             let mut bluetooth: Vec<DeviceBattery> = Vec::new();
             let (mut last_native, mut last_bt): (Option<Instant>, Option<Instant>) = (None, None);
-            let started = Instant::now();
             let (mut was_tray, mut was_strip) = (false, false);
+            // The strip is there the moment NEXORA starts, from the list saved last time; the
+            // first real reading replaces it a few seconds later.
+            if app.try_state::<Db>().is_some_and(|d| d.get_settings().device_strip) {
+                crate::strip::set(&app, crate::strip::load_cache());
+            }
+            let mut first = true;
             loop {
-                std::thread::sleep(Duration::from_secs(20));
+                std::thread::sleep(Duration::from_secs(if first { 3 } else { 15 }));
+                first = false;
                 let Some(db) = app.try_state::<Db>() else { continue };
                 let st = db.get_settings();
                 if !st.device_tray && !st.device_strip {
@@ -183,16 +189,13 @@ pub fn start(app: AppHandle) {
                     last_native = None;
                 }
                 (was_tray, was_strip) = (st.device_tray, st.device_strip);
-                if started.elapsed() < Duration::from_secs(40) {
-                    continue;
-                }
                 if crate::background::is_gaming(&app) {
                     crate::strip::refresh(&app);
                     continue;
                 }
                 // Keeps the strip in place (and hides it behind full-screen apps) without any new work.
                 crate::strip::refresh(&app);
-                let native_due = last_native.is_none_or(|t| t.elapsed() >= Duration::from_secs(90));
+                let native_due = last_native.is_none_or(|t| t.elapsed() >= Duration::from_secs(60));
                 if !native_due {
                     continue;
                 }

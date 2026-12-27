@@ -1,7 +1,8 @@
 //! The battery strip on the taskbar: each wireless device's picture and charge ("headphones 30%
 //! mouse 93%") drawn straight onto the taskbar, just left of the tray, as plain text with no box.
 //!
-//! This is a native Windows window, not a web page. It is one tiny transparent window drawn with
+//! This is a native Windows window, not a web page. It is one tiny transparent window that lives
+//! inside the taskbar window itself (so it slides away and back with an auto-hiding taskbar), drawn with
 //! GDI, so it costs well under a megabyte, uses no GPU and no timers other than a 3-second tick
 //! that only checks whether the taskbar moved. It exists only while a device with a battery is
 //! known, and it hides during Game Mode and behind full-screen apps. Windows has no official place
@@ -51,9 +52,9 @@ pub fn place(taskbar: Rect, notify: Option<Rect>, screen: Rect, width: i32, scal
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
-/// The text shown for one device, like "93%" (a leading "~" when the number is a range).
+/// The text shown for one device, like "93%".
 pub fn label(b: &DeviceBattery) -> String {
-    format!("{}{}%", if b.approx { "~" } else { "" }, b.percent.min(100))
+    format!("{}%", b.percent.min(100))
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -127,6 +128,8 @@ mod native {
     static APP: OnceLock<AppHandle> = OnceLock::new();
     static HWND_RAW: AtomicIsize = AtomicIsize::new(0);
     static RUNNING: AtomicBool = AtomicBool::new(false);
+    /// True when the strip is a child of the taskbar window (it moves and hides with it).
+    static EMBEDDED: AtomicBool = AtomicBool::new(false);
     /// Taskbar, tray area, light theme, hidden: what the last drawing was based on.
     type Seen = (Rect, Option<Rect>, bool, bool);
     static LAST: Mutex<Option<Seen>> = Mutex::new(None);
@@ -209,7 +212,16 @@ mod native {
     }
 
     pub fn poke() {
-        poke_msg(WM_REDRAW);
+        if HWND_RAW.load(Ordering::SeqCst) != 0 {
+            return poke_msg(WM_REDRAW);
+        }
+        // The window is gone (Explorer restarted, say): start it again if there is something to show.
+        let list = LATEST.lock().map(|l| l.clone()).unwrap_or_default();
+        if !list.is_empty() && !RUNNING.load(Ordering::SeqCst) {
+            if let Some(app) = APP.get() {
+                update(app, list);
+            }
+        }
     }
 
     fn poke_msg(m: u32) {
@@ -239,7 +251,19 @@ mod native {
             };
             RegisterClassW(&wc);
             let title = wide("NEXORA device batteries");
-            let hwnd = CreateWindowExW(0x0008_0000 | 0x80 | 0x8 | 0x0800_0000, class.as_ptr(), title.as_ptr(), 0x8000_0000, 0, 0, 1, 1, null_mut(), null_mut(), hinst, null());
+            // First choice: a child of the taskbar window, so it is part of the taskbar. It slides
+            // away and back with an auto-hiding taskbar and is never left floating on the desktop.
+            let tray_class = wide("Shell_TrayWnd");
+            let tray = FindWindowW(tray_class.as_ptr(), null());
+            let mut hwnd: *mut c_void = null_mut();
+            if !tray.is_null() {
+                hwnd = CreateWindowExW(0x0008_0000 | 0x0800_0000, class.as_ptr(), title.as_ptr(), 0x4000_0000 | 0x1000_0000 | 0x0400_0000, 0, 0, 1, 1, tray, null_mut(), hinst, null());
+            }
+            EMBEDDED.store(!hwnd.is_null(), Ordering::SeqCst);
+            if hwnd.is_null() {
+                // Fallback: a window on top of the taskbar.
+                hwnd = CreateWindowExW(0x0008_0000 | 0x80 | 0x8 | 0x0800_0000, class.as_ptr(), title.as_ptr(), 0x8000_0000, 0, 0, 1, 1, null_mut(), null_mut(), hinst, null());
+            }
             if hwnd.is_null() {
                 RUNNING.store(false, Ordering::SeqCst);
                 return;
@@ -312,7 +336,9 @@ mod native {
         let list = LATEST.lock().map(|l| l.clone()).unwrap_or_default();
         let hide = list.is_empty() || fullscreen_busy() || gaming();
         let Some((bar, notify)) = taskbar() else {
-            ShowWindow(hwnd, 0);
+            if !EMBEDDED.load(Ordering::SeqCst) {
+                ShowWindow(hwnd, 0);
+            }
             return;
         };
         let light = light_taskbar();
@@ -326,8 +352,8 @@ mod native {
             return;
         }
         if same && !force {
-            // Nothing moved: just make sure the taskbar has not climbed over us.
-            SetWindowPos(hwnd, -1isize as *mut c_void, 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40);
+            // Nothing moved: just make sure nothing has climbed over us.
+            SetWindowPos(hwnd, top_of_order(), 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x40);
             return;
         }
         let dpi = GetDpiForWindow(hwnd).max(96);
@@ -365,7 +391,11 @@ mod native {
         let width = x - between + pad;
         let anywhere = Rect { left: i32::MIN / 2, top: i32::MIN / 2, right: i32::MAX / 2, bottom: i32::MAX / 2 };
         let Some((px_x, px_y, w, h)) = place(bar, notify, anywhere, width, scale) else {
-            ShowWindow(hwnd, 0);
+            // An auto-hiding taskbar that is tucked away has no usable size. Inside the taskbar the
+            // strip simply goes with it, so leave it be; a floating one must hide.
+            if !EMBEDDED.load(Ordering::SeqCst) {
+                ShowWindow(hwnd, 0);
+            }
             free_gdi(mem, screen_dc, &[f_icon, f_text]);
             return;
         };
@@ -414,11 +444,23 @@ mod native {
         let size = SIZE { cx: w, cy: h };
         let src = POINT { x: 0, y: 0 };
         let blend = BLENDFUNCTION { BlendOp: 0, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: 1 };
-        UpdateLayeredWindow(hwnd, screen_dc, &dst, &size, mem, &src, 0, &blend, 2);
-        SetWindowPos(hwnd, -1isize as *mut c_void, px_x, px_y, w, h, 0x10 | 0x40);
+        let embedded = EMBEDDED.load(Ordering::SeqCst);
+        // A child is placed in the taskbar's own coordinates; a floating window in screen coordinates.
+        let (wx, wy) = if embedded { (px_x - bar.left, px_y - bar.top) } else { (px_x, px_y) };
+        UpdateLayeredWindow(hwnd, screen_dc, if embedded { null() } else { &dst }, &size, mem, &src, 0, &blend, 2);
+        SetWindowPos(hwnd, top_of_order(), wx, wy, w, h, 0x10 | 0x40);
         SelectObject(mem, old);
         DeleteObject(dib);
         free_gdi(mem, screen_dc, &[f_icon, f_text]);
+    }
+
+    /// Above its siblings inside the taskbar, or topmost when it floats.
+    fn top_of_order() -> *mut c_void {
+        if EMBEDDED.load(Ordering::SeqCst) {
+            null_mut()
+        } else {
+            -1isize as *mut c_void
+        }
     }
 
     unsafe fn free_gdi(mem: *mut c_void, screen_dc: *mut c_void, fonts: &[*mut c_void]) {
@@ -467,7 +509,7 @@ mod tests {
     #[test]
     fn labels_and_icons() {
         assert_eq!(label(&dev("mouse", 93, false)), "93%");
-        assert_eq!(label(&dev("controller", 50, true)), "~50%");
+        assert_eq!(label(&dev("controller", 50, true)), "50%");
         assert_eq!(label(&dev("mouse", 250, false)), "100%");
         assert_eq!(glyph("headset"), 0xE7F6);
         assert_ne!(glyph("mouse"), glyph("keyboard"));

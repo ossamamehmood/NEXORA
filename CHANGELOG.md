@@ -2,6 +2,13 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.23.1] - 2026-12-27
+
+### Fixed
+- **Auto-hide taskbar.** The battery strip is now a child of the taskbar window, so when the taskbar slides down the strip goes with it instead of staying on the desktop, and it returns with the taskbar. If the child window can't be created it falls back to the old floating window.
+- The strip starts again by itself if the taskbar window is recreated (Explorer restart) and it never disappears while NEXORA is running.
+- Removed the "~" before approximate readings (it looked like a minus sign).
+
 ## [2.23.0] - 2026-12-27
 
 ### Changed

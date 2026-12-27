@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.23.0" src="https://img.shields.io/badge/version-2.23.0-B04CFF?style=flat-square" />
+  <img alt="version 2.23.1" src="https://img.shields.io/badge/version-2.23.1-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -35,6 +35,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 
 ## What's new in 2.9
 
+- **2.23.1:** The taskbar battery strip now lives inside the taskbar itself, so it slides away and back with an auto-hiding taskbar instead of being left on the desktop, and it comes back on its own if Explorer restarts. The odd "~" before some numbers is gone.
 - **2.23.0:** The taskbar battery strip is now a native Windows window instead of a web page: plain icon plus percentage (headphones 30%, mouse 93%) drawn straight on the taskbar next to the tray, no box. It appears the moment NEXORA starts (it remembers the last readings), then updates every minute, and uses almost no memory or CPU. The extra tray icons are now off by default.
 - **2.22.1:** The battery icons by the clock are back to a picture on top (headphones, mouse, keyboard, controller) with the charge as a big number underneath, drawn at double resolution so both stay sharp.
 - **2.22.0:** A battery strip on the taskbar, right next to your clock: each wireless device's picture with its charge in large, colour-coded text (red at 15% or less, amber to 30%, blue while charging). It hides in games and full-screen apps and only exists while a device with a battery is connected. The tray icons are now a big number with a level bar so they can be read at tray size.

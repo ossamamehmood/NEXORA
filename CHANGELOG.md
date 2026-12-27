@@ -2,6 +2,15 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.22.0] - 2026-12-27
+
+### Added
+- **Battery strip on the taskbar.** A small bar next to the clock showing each wireless device's picture (headphones, mouse, keyboard, controller) with its charge in large text: red at 15% or less, amber to 30%, blue with a bolt while charging. Click it to open the Devices page. Turn it off on the Devices page.
+- It adds no timers of its own: the existing 20-second device thread moves and refreshes it. It exists only while a device with a battery is connected, and it is closed during Game Mode and whenever a full-screen app or presentation is in front. It sits on the empty part of the taskbar because Windows has no official place for apps to draw inside it.
+
+### Changed
+- Tray battery icons now show the charge as a big number with a level bar underneath, instead of a small picture plus a small number, because the combination was unreadable at tray size. The device's picture is on the strip and in the icon's tooltip.
+
 ## [2.21.0] - 2026-12-27
 
 ### Added

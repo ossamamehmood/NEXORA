@@ -31,16 +31,6 @@ const DIGITS: [[u8; 5]; 10] = [
     [0b111, 0b101, 0b111, 0b001, 0b111],
 ];
 
-fn glyph(icon: &str) -> [&'static str; 9] {
-    match icon {
-        "headset" => ["...#####...", "..#.....#..", ".#.......#.", ".#.......#.", "##.......##", "###.....###", "###.....###", "###.....###", "##.......##"],
-        "mouse" => ["...#####...", "..###.###..", "..###.###..", "..###.###..", "..#######..", "..#######..", "..#######..", "...#####...", "....###...."],
-        "keyboard" => ["...........", "###########", "#.#.#.#.#.#", "###########", "#.#.#.#.#.#", "###########", "#.#######.#", "###########", "..........."],
-        "controller" => ["..#######..", ".#########.", "##.#####.##", "#...###.#.#", "##.#####.##", "#####.#####", "####...####", "###.....###", "##.......##"],
-        _ => ["...........", ".#########.", ".#.......##", ".#.......##", ".#.......##", ".#.......##", ".#########.", "...........", "..........."],
-    }
-}
-
 /// The colour of the number: red at 15% or less, amber to 30%, blue while charging, green otherwise.
 pub fn level_color(percent: u8, charging: bool) -> [u8; 3] {
     if charging {
@@ -54,8 +44,10 @@ pub fn level_color(percent: u8, charging: bool) -> [u8; 3] {
     }
 }
 
-/// A 32x32 RGBA icon: dark rounded square, the device picture on top, the number below.
-pub fn render(icon: &str, percent: u8, charging: bool) -> Vec<u8> {
+/// A 32x32 RGBA icon: dark rounded square, the charge as a big colour-coded number and a bar
+/// under it showing how full the battery is. (The device's picture is on the taskbar strip and in
+/// the tooltip; at tray size a picture and a number together are too small to read.)
+pub fn render(_icon: &str, percent: u8, charging: bool) -> Vec<u8> {
     let mut px = vec![0u8; SIZE * SIZE * 4];
     let mut put = |x: usize, y: usize, c: [u8; 4]| {
         if x < SIZE && y < SIZE {
@@ -63,44 +55,50 @@ pub fn render(icon: &str, percent: u8, charging: bool) -> Vec<u8> {
             px[i..i + 4].copy_from_slice(&c);
         }
     };
-    // Rounded background.
     for y in 0..SIZE {
         for x in 0..SIZE {
-            let (dx, dy) = ((x as i32 - 15).abs().max(0) - 9, (y as i32 - 15).abs().max(0) - 9);
-            let corner = dx > 0 && dy > 0 && dx * dx + dy * dy > 49;
+            let (dx, dy) = ((x as i32 - 15).abs().max(0) - 11, (y as i32 - 15).abs().max(0) - 11);
+            let corner = dx > 0 && dy > 0 && dx * dx + dy * dy > 25;
             let edge = x == 0 || y == 0 || x == SIZE - 1 || y == SIZE - 1;
             if !corner && !edge {
-                put(x, y, [24, 24, 36, 235]);
+                put(x, y, [16, 16, 28, 245]);
             }
         }
     }
-    // Picture, doubled: 22 x 18, starting at (5, 1).
-    for (gy, row) in glyph(icon).iter().enumerate() {
-        for (gx, ch) in row.chars().enumerate() {
-            if ch == '#' {
-                for (ox, oy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                    put(5 + gx * 2 + ox, 2 + gy * 2 + oy, [235, 235, 250, 255]);
-                }
-            }
-        }
-    }
-    // Number, doubled: each digit 6 x 10, centred in the bottom 10 rows.
-    let text = percent.min(100).to_string();
-    let width = text.len() * 6 + (text.len() - 1) * 2;
+    let p = percent.min(100);
+    let col = level_color(p, charging);
+    // One or two digits at 4x, "100" at 3x, so the number fills the icon.
+    let text = p.to_string();
+    let k = if text.len() >= 3 { 3 } else { 4 };
+    let gap = if k == 4 { 3 } else { 1 };
+    let width = text.len() * 3 * k + (text.len() - 1) * gap;
     let mut x0 = (SIZE - width) / 2;
-    let col = level_color(percent, charging);
+    let top = if k == 4 { 4 } else { 6 };
     for ch in text.chars() {
         let d = ch.to_digit(10).unwrap_or(0) as usize;
         for (ry, bits) in DIGITS[d].iter().enumerate() {
             for rx in 0..3 {
                 if bits & (0b100 >> rx) != 0 {
-                    for (ox, oy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                        put(x0 + rx * 2 + ox, 21 + ry * 2 + oy, [col[0], col[1], col[2], 255]);
+                    for oy in 0..k {
+                        for ox in 0..k {
+                            put(x0 + rx * k + ox, top + ry * k + oy, [col[0], col[1], col[2], 255]);
+                        }
                     }
                 }
             }
         }
-        x0 += 8;
+        x0 += 3 * k + gap;
+    }
+    // Level bar: a grey track with the filled part in the same colour.
+    let fill = (p as usize * 24).div_ceil(100).min(24);
+    for x in 4..28 {
+        for y in 27..30 {
+            if x - 4 < fill {
+                put(x, y, [col[0], col[1], col[2], 255]);
+            } else {
+                put(x, y, [70, 70, 90, 255]);
+            }
+        }
     }
     px
 }
@@ -159,19 +157,33 @@ pub fn start(app: AppHandle) {
             let mut bluetooth: Vec<DeviceBattery> = Vec::new();
             let (mut last_native, mut last_bt): (Option<Instant>, Option<Instant>) = (None, None);
             let started = Instant::now();
+            let (mut was_tray, mut was_strip) = (false, false);
             loop {
                 std::thread::sleep(Duration::from_secs(20));
                 let Some(db) = app.try_state::<Db>() else { continue };
-                if !db.get_settings().device_tray {
+                let st = db.get_settings();
+                if !st.device_tray && !st.device_strip {
                     if !shown.is_empty() {
                         sync(&app, Vec::new(), &mut shown);
                     }
+                    crate::strip::set(&app, Vec::new());
+                    (was_tray, was_strip, last_native) = (false, false, None);
+                    continue;
+                }
+                // Turning a switch on shows its icons at the next tick instead of after the next refresh.
+                if (st.device_tray && !was_tray) || (st.device_strip && !was_strip) {
                     last_native = None;
+                }
+                (was_tray, was_strip) = (st.device_tray, st.device_strip);
+                if started.elapsed() < Duration::from_secs(40) {
                     continue;
                 }
-                if started.elapsed() < Duration::from_secs(40) || crate::background::is_gaming(&app) {
+                if crate::background::is_gaming(&app) {
+                    crate::strip::refresh(&app);
                     continue;
                 }
+                // Keeps the strip in place (and hides it behind full-screen apps) without any new work.
+                crate::strip::refresh(&app);
                 let native_due = last_native.is_none_or(|t| t.elapsed() >= Duration::from_secs(90));
                 if !native_due {
                     continue;
@@ -187,7 +199,13 @@ pub fn start(app: AppHandle) {
                         all.push(b.clone());
                     }
                 }
-                sync(&app, all, &mut shown);
+                let strip: Vec<DeviceBattery> = if st.device_strip { all.iter().filter(|b| !b.wired).take(MAX_ICONS).cloned().collect() } else { Vec::new() };
+                if st.device_tray {
+                    sync(&app, all, &mut shown);
+                } else if !shown.is_empty() {
+                    sync(&app, Vec::new(), &mut shown);
+                }
+                crate::strip::set(&app, strip);
             }
         })
         .ok();

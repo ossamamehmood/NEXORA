@@ -67,6 +67,7 @@ pub struct AppSettings {
     pub device_alerts: bool,
     /// Show one battery icon per wireless device in the notification area.
     pub device_tray: bool,
+    pub device_strip: bool,
     /// Show the small desktop widget when the main window is closed to the tray.
     pub widget_on_close: bool,
     /// Keep the widget above other windows.
@@ -131,6 +132,7 @@ impl Default for AppSettings {
             low_disk_alert: true,
             device_alerts: true,
             device_tray: true,
+            device_strip: true,
             widget_on_close: true,
             widget_on_top: true,
             widget_locked: false,

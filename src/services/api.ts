@@ -1,4 +1,5 @@
 import type {
+  DeviceBattery,
   AppSettings,
   PetEnv,
   AppUpdate,
@@ -98,6 +99,7 @@ export const api = {
   petSavePos: (x: number, y: number) => call<void>('pet_save_pos', { x: Math.round(x), y: Math.round(y) }),
   petCursor: () => call<[number, number] | null>('pet_cursor'),
   agentOpen: (id: string) => call<void>('agent_open', { id }),
+  stripData: () => call<DeviceBattery[]>('strip_data'),
   agentPage: (page: string) => call<void>('agent_page', { page }),
   voiceListen: (phrases: string[]) => call<string | null>('voice_listen', { phrases }),
   diskCleanupList: () => call<CleanupHandler[]>('list_disk_cleanup'),

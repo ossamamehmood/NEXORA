@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.21.0" src="https://img.shields.io/badge/version-2.21.0-B04CFF?style=flat-square" />
+  <img alt="version 2.22.0" src="https://img.shields.io/badge/version-2.22.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -35,6 +35,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 
 ## What's new in 2.9
 
+- **2.22.0:** A battery strip on the taskbar, right next to your clock: each wireless device's picture with its charge in large, colour-coded text (red at 15% or less, amber to 30%, blue while charging). It hides in games and full-screen apps and only exists while a device with a battery is connected. The tray icons are now a big number with a level bar so they can be read at tray size.
 - **2.21.0:** Talk to your agent. Press Talk (on the desktop buddy or the Super Agent tab) and say "open file explorer", "lock the PC", "volume down" or "show my devices", or type it. Windows' own offline speech recognises it, the microphone is only open for a few seconds after you press the button, and it only does things from a fixed safe list (no shutdown, restart or closing programs).
 - **2.20.0:** Battery icons by the clock: one small icon per wireless device (headphones, mouse, keyboard, controller) with its charge, coloured red at 15% or less. Logitech mice, keyboards and headsets are now read directly, including ones on a USB receiver, alongside Bluetooth devices and Xbox-style controllers. The desktop buddy can follow your pointer, dance, nap, take a ship ride and open more places (Calculator, Notepad, Screenshot, Windows pages).
 - **2.19.0:** A Super Agent tab. Pick Nex or Mira, change their beanie or hair, tee, visor and skin, and watch them live in a cosy home scene. Click them on the desktop for shortcuts (Free RAM, Downloads, Desktop, Task Manager, Recycle Bin, NEXORA), let them talk out loud with Windows' offline voices, make them stay where you drop them, and turn the agent or widget off. The buddy and widget settings moved here. The faint box around the buddy while you drag is gone.

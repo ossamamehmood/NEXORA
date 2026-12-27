@@ -275,6 +275,7 @@ export interface AppSettings {
   low_disk_alert: boolean;
   device_alerts: boolean;
   device_tray: boolean;
+  device_strip: boolean;
   widget_on_close: boolean;
   widget_on_top: boolean;
   widget_locked: boolean;

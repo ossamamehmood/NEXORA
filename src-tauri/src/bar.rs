@@ -81,7 +81,7 @@ pub fn lnk_target(b: &[u8]) -> Option<String> {
     };
     let wide = |off: usize| -> Option<String> {
         let s = b.get(off..info + size)?;
-        let units: Vec<u16> = s.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
+        let units: Vec<u16> = (0..s.len() / 2).map(|i| u16::from_le_bytes([s[2 * i], s[2 * i + 1]])).take_while(|&u| u != 0).collect();
         Some(String::from_utf16_lossy(&units))
     };
     let (base, suffix) = if hdr >= 0x24 {

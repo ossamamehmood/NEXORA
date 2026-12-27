@@ -2,6 +2,13 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.24.1] - 2026-12-28
+
+### Fixed
+- **Crash on start with the NEXORA taskbar.** The bar's window code could be hit by a Windows message while it was updating itself, and a failure there ended the whole app. That state is now never held across calls that wait on other programs, a failure inside the bar can no longer take NEXORA down, and the Windows taskbar is given back if the bar stops for any reason.
+- **Black bar.** The bar is now drawn as a layered window with its own glass tint (so it is see-through at the chosen opacity) and it only appears, and only hides the Windows taskbar, after it has drawn successfully. Acrylic blur is requested on top where Windows supports it.
+- **Crash guard.** If NEXORA stops within 20 seconds of starting with the bar on, the bar is switched off the next time so the app starts normally; turn it back on in Customize.
+
 ## [2.24.0] - 2026-12-27
 
 ### Added

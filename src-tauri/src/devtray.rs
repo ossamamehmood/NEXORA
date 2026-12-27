@@ -168,7 +168,7 @@ pub fn start(app: AppHandle) {
             // The strip is there the moment NEXORA starts, from the list saved last time; the
             // first real reading replaces it a few seconds later.
             if app.try_state::<Db>().is_some_and(|d| d.get_settings().device_strip) {
-                crate::strip::set(&app, crate::strip::load_cache());
+                crate::bar::set_devices(&app, crate::bar::load_cache());
             }
             let mut first = true;
             loop {
@@ -180,7 +180,7 @@ pub fn start(app: AppHandle) {
                     if !shown.is_empty() {
                         sync(&app, Vec::new(), &mut shown);
                     }
-                    crate::strip::set(&app, Vec::new());
+                    crate::bar::set_devices(&app, Vec::new());
                     (was_tray, was_strip, last_native) = (false, false, None);
                     continue;
                 }
@@ -190,17 +190,17 @@ pub fn start(app: AppHandle) {
                 }
                 (was_tray, was_strip) = (st.device_tray, st.device_strip);
                 if crate::background::is_gaming(&app) {
-                    crate::strip::refresh(&app);
+                    crate::bar::refresh(&app);
                     continue;
                 }
                 // Keeps the strip in place (and hides it behind full-screen apps) without any new work.
-                crate::strip::refresh(&app);
-                let native_due = last_native.is_none_or(|t| t.elapsed() >= Duration::from_secs(60));
+                crate::bar::refresh(&app);
+                let native_due = last_native.is_none_or(|t| t.elapsed() >= Duration::from_secs(120));
                 if !native_due {
                     continue;
                 }
                 last_native = Some(Instant::now());
-                if last_bt.is_none_or(|t| t.elapsed() >= Duration::from_secs(300)) {
+                if last_bt.is_none_or(|t| t.elapsed() >= Duration::from_secs(900)) {
                     last_bt = Some(Instant::now());
                     bluetooth = devices::bluetooth_batteries();
                 }
@@ -216,7 +216,7 @@ pub fn start(app: AppHandle) {
                 } else if !shown.is_empty() {
                     sync(&app, Vec::new(), &mut shown);
                 }
-                crate::strip::set(&app, strip);
+                crate::bar::set_devices(&app, strip);
             }
         })
         .ok();

@@ -609,7 +609,7 @@ pub fn get_app_settings(db: State<'_, Db>) -> AppSettings {
 }
 
 #[tauri::command]
-pub async fn save_app_settings(settings: AppSettings, db: State<'_, Db>, gaming: State<'_, GamingEngine>, throttle: State<'_, nexora_core::system::throttle::Throttle>) -> Result<AppSettings, String> {
+pub async fn save_app_settings(app: tauri::AppHandle, settings: AppSettings, db: State<'_, Db>, gaming: State<'_, GamingEngine>, throttle: State<'_, nexora_core::system::throttle::Throttle>) -> Result<AppSettings, String> {
     let before = db.get_settings();
     let care_changed = before.weekly_care != settings.weekly_care || before.weekly_care_day != settings.weekly_care_day || before.weekly_care_hour != settings.weekly_care_hour;
     if care_changed {
@@ -632,6 +632,7 @@ pub async fn save_app_settings(settings: AppSettings, db: State<'_, Db>, gaming:
     }
     db.update_settings(settings);
     let saved = db.get_settings();
+    crate::bar::apply(&app);
     gaming.set_auto_mode(saved.auto_game_mode);
     gaming.set_streaming(saved.streaming);
     Ok(saved)

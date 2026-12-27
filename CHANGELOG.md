@@ -2,6 +2,17 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.24.0] - 2026-12-27
+
+### Added
+- **NEXORA taskbar.** A slim native glass bar that takes the place of the Windows taskbar while NEXORA runs (on by default): Start, your pinned apps from the Windows taskbar, open windows grouped per app, clock and date, quick settings, laptop battery and the battery of each wireless device. It is drawn with GDI, repaints only when something changes and uses no GPU.
+- **Customize tab** with the taskbar switch, glass transparency slider, blur toggle, top or bottom position and the device batteries toggle.
+- Safe by design: Windows' taskbar is only auto-hidden and given back exactly as you had it when you turn the bar off, quit NEXORA, or end NEXORA from Task Manager (a tiny watchdog restores it). It also hides during Game Mode and full-screen apps, and Explorer, Start and Search are never touched.
+
+### Changed
+- Device batteries now live on the NEXORA taskbar. The old floating battery strip is gone.
+- Lighter background work: wireless device scans run every 2 minutes (was 1) and the Bluetooth scan every 15 minutes (was 5).
+
 ## [2.23.1] - 2026-12-27
 
 ### Fixed

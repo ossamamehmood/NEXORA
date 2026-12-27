@@ -68,7 +68,10 @@ jobs:
         working-directory: src-tauri
         run: |
           cargo install cargo-audit --locked --quiet
-          cargo audit
+          # RUSTSEC-2026-0724 (zbus, D-Bus) is only compiled on Linux through Tauri's notification and
+          # single-instance plugins. NEXORA ships for Windows only and has no D-Bus. Remove this once the
+          # Tauri plugins move to zbus 6.9 or newer.
+          cargo audit --ignore RUSTSEC-2026-0724
 
   bundle:
     name: Build installers (pull requests)

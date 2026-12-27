@@ -88,7 +88,10 @@
   }
   html.widget,
   html.widget body,
-  html.widget #root {
+  html.widget #root,
+  html.strip,
+  html.strip body,
+  html.strip #root {
     background: transparent !important;
   }
   body {

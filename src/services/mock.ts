@@ -286,7 +286,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.20.0');
+      return r('2.21.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -648,11 +648,15 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       return r(null);
     case 'pet_save_pos':
     case 'agent_open':
+    case 'agent_page':
     case 'pet_restack':
     case 'pet_refresh':
       return r(undefined);
     case 'pet_env':
       return r({ area: { x: 0, y: 0, w: 1280, h: 720 }, scale: 1, pet: { x: 0, y: 0, w: 168, h: 176 }, widget: { x: 980, y: 140, w: 232, h: 256 }, feetX: 84, feetY: 172, seatOverlap: 22 });
+    case 'voice_listen':
+      await wait(1200);
+      return r('open file explorer');
     case 'free_memory_now':
       await wait(1500);
       return r(1_288_000_000);

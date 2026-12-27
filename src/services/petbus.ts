@@ -7,7 +7,8 @@ export type PetMsg =
   | { t: 'errand'; rid: number; x: number; y: number; w: number; h: number }
   | { t: 'pressed'; rid: number }
   | { t: 'clicked' }
-  | { t: 'home' };
+  | { t: 'home' }
+  | { t: 'cmd'; id: string };
 
 const NAME = 'nexora-pet';
 let chan: BroadcastChannel | null = null;

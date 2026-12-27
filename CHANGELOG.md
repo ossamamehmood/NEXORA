@@ -2,6 +2,19 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.21.0] - 2026-12-27
+
+### Added
+- **Talk to your agent.** A Talk button on the desktop buddy's shortcut bubble and a "Talk to your agent" card on the Super Agent tab. Say or type a command: open File Explorer, Downloads, Task Manager, Paint, Camera, Control Panel, Device Manager, Windows settings pages (display, sound, Wi-Fi, Bluetooth, apps, battery and more), lock the PC, mute, volume up and down, show the desktop, free RAM, open a NEXORA page, or ask the buddy to follow, dance, nap, wave, ride the ship or go home.
+- Speech is recognised by the speech engine built into Windows, offline, against a fixed list of phrases only. The microphone opens only after you press the button, for about seven seconds, and nothing is recorded or saved. The agent stays quiet while it listens so it can't hear itself.
+- Typed commands understand natural sentences ("could you please open the downloads folder").
+
+### Safety
+- Every command maps to one built-in id from a fixed list. Nothing said or typed is ever run as a command or path. There is no shutdown, restart, sign-out or "close this program" command, so a misheard word can't lose your work.
+
+### Fixed
+- Removed a duplicated block in the buddy's shortcut handler.
+
 ## [2.20.0] - 2026-12-27
 
 ### Added

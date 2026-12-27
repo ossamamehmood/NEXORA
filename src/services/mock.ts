@@ -44,7 +44,7 @@ let settings: AppSettings = {
   device_alerts: true,
   device_tray: false,
   device_strip: true,
-  bar_on: true,
+  bar_enabled: false,
   bar_opacity: 55,
   bar_blur: true,
   bar_top: false,
@@ -291,7 +291,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.24.1');
+      return r('2.24.2');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {

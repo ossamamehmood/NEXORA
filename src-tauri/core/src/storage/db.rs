@@ -70,7 +70,7 @@ pub struct AppSettings {
     /// Show wireless device batteries on NEXORA's taskbar.
     pub device_strip: bool,
     /// NEXORA's own glass taskbar replaces the Windows taskbar while NEXORA runs. On unless turned off.
-    pub bar_on: bool,
+    pub bar_enabled: bool,
     /// How solid the glass is, 0 (clearest) to 100.
     pub bar_opacity: u8,
     /// Blur what is behind the bar (acrylic glass).
@@ -142,7 +142,7 @@ impl Default for AppSettings {
             device_alerts: true,
             device_tray: false,
             device_strip: true,
-            bar_on: true,
+            bar_enabled: false,
             bar_opacity: 55,
             bar_blur: true,
             bar_top: false,

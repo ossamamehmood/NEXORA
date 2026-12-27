@@ -223,7 +223,7 @@ impl Cfg {
         match app.try_state::<crate::commands::Db>() {
             Some(db) => {
                 let s = db.get_settings();
-                Cfg { on: s.bar_on, opacity: s.bar_opacity, blur: s.bar_blur, top: s.bar_top }
+                Cfg { on: s.bar_enabled, opacity: s.bar_opacity, blur: s.bar_blur, top: s.bar_top }
             }
             None => Cfg { on: false, opacity: 60, blur: true, top: false },
         }
@@ -248,7 +248,7 @@ pub fn start(app: &AppHandle) {
         use tauri::Manager;
         if let Some(db) = app.try_state::<crate::commands::Db>() {
             let mut s = db.get_settings();
-            s.bar_on = false;
+            s.bar_enabled = false;
             db.update_settings(s);
         }
         return;
@@ -1080,7 +1080,7 @@ mod native {
                     use tauri::Manager;
                     if let Some(db) = a.try_state::<crate::commands::Db>() {
                         let mut s = db.get_settings();
-                        s.bar_on = false;
+                        s.bar_enabled = false;
                         db.update_settings(s);
                     }
                     apply(a, Cfg::from(a));

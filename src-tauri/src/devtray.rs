@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::commands::Db;
 
-const SIZE: usize = 32;
+const SIZE: usize = 64;
 const MAX_ICONS: usize = 6;
 
 const DIGITS: [[u8; 5]; 10] = [
@@ -44,10 +44,19 @@ pub fn level_color(percent: u8, charging: bool) -> [u8; 3] {
     }
 }
 
-/// A 32x32 RGBA icon: dark rounded square, the charge as a big colour-coded number and a bar
-/// under it showing how full the battery is. (The device's picture is on the taskbar strip and in
-/// the tooltip; at tray size a picture and a number together are too small to read.)
-pub fn render(_icon: &str, percent: u8, charging: bool) -> Vec<u8> {
+fn glyph(icon: &str) -> [&'static str; 9] {
+    match icon {
+        "headset" => ["...#####...", "..#######..", ".##.....##.", ".##.....##.", "###.....###", "####...####", "####...####", "####...####", "###.....###"],
+        "mouse" => ["...#####...", "..###.###..", "..###.###..", "..###.###..", "..#######..", "..#######..", "..#######..", "...#####...", "....###...."],
+        "keyboard" => ["###########", "###########", "#.#.#.#.#.#", "###########", "#.#.#.#.#.#", "###########", "#.#######.#", "###########", "..........."],
+        "controller" => ["..#######..", ".#########.", "##.#####.##", "#...###.#.#", "##.#####.##", "#####.#####", "####...####", "###.....###", "##.......##"],
+        _ => ["...........", ".#########.", ".#.......##", ".#.......##", ".#.......##", ".#.......##", ".#########.", "...........", "..........."],
+    }
+}
+
+/// A 64x64 RGBA icon (Windows scales it down): the device's picture on top, the charge as a big
+/// colour-coded number below it, on a dark rounded square, so a mouse reads as a mouse and 62 as 62.
+pub fn render(icon: &str, percent: u8, charging: bool) -> Vec<u8> {
     let mut px = vec![0u8; SIZE * SIZE * 4];
     let mut put = |x: usize, y: usize, c: [u8; 4]| {
         if x < SIZE && y < SIZE {
@@ -55,25 +64,35 @@ pub fn render(_icon: &str, percent: u8, charging: bool) -> Vec<u8> {
             px[i..i + 4].copy_from_slice(&c);
         }
     };
+    let (c, r) = (31.5f32, 14.0f32);
     for y in 0..SIZE {
         for x in 0..SIZE {
-            let (dx, dy) = ((x as i32 - 15).abs().max(0) - 11, (y as i32 - 15).abs().max(0) - 11);
-            let corner = dx > 0 && dy > 0 && dx * dx + dy * dy > 25;
-            let edge = x == 0 || y == 0 || x == SIZE - 1 || y == SIZE - 1;
-            if !corner && !edge {
+            let (dx, dy) = ((x as f32 - c).abs() - (c - r - 1.0), (y as f32 - c).abs() - (c - r - 1.0));
+            let inside = if dx > 0.0 && dy > 0.0 { dx * dx + dy * dy <= r * r } else { true };
+            if inside {
                 put(x, y, [16, 16, 28, 245]);
             }
         }
     }
     let p = percent.min(100);
     let col = level_color(p, charging);
-    // One or two digits at 4x, "100" at 3x, so the number fills the icon.
+    // Picture at 3x: 33 x 27, centred near the top.
+    for (gy, row) in glyph(icon).iter().enumerate() {
+        for (gx, ch) in row.chars().enumerate() {
+            if ch == '#' {
+                for oy in 0..3 {
+                    for ox in 0..3 {
+                        put(15 + gx * 3 + ox, 4 + gy * 3 + oy, [240, 240, 255, 255]);
+                    }
+                }
+            }
+        }
+    }
+    // Number: two digits at 5x, three at 4x.
     let text = p.to_string();
-    let k = if text.len() >= 3 { 3 } else { 4 };
-    let gap = if k == 4 { 3 } else { 1 };
+    let (k, gap, top) = if text.len() >= 3 { (4, 3, 37) } else { (5, 4, 34) };
     let width = text.len() * 3 * k + (text.len() - 1) * gap;
     let mut x0 = (SIZE - width) / 2;
-    let top = if k == 4 { 4 } else { 6 };
     for ch in text.chars() {
         let d = ch.to_digit(10).unwrap_or(0) as usize;
         for (ry, bits) in DIGITS[d].iter().enumerate() {
@@ -88,17 +107,6 @@ pub fn render(_icon: &str, percent: u8, charging: bool) -> Vec<u8> {
             }
         }
         x0 += 3 * k + gap;
-    }
-    // Level bar: a grey track with the filled part in the same colour.
-    let fill = (p as usize * 24).div_ceil(100).min(24);
-    for x in 4..28 {
-        for y in 27..30 {
-            if x - 4 < fill {
-                put(x, y, [col[0], col[1], col[2], 255]);
-            } else {
-                put(x, y, [70, 70, 90, 255]);
-            }
-        }
     }
     px
 }
@@ -226,7 +234,7 @@ mod tests {
             for p in [0u8, 7, 42, 100] {
                 let px = render(icon, p, false);
                 assert_eq!(px.len(), SIZE * SIZE * 4);
-                assert!(px.chunks(4).filter(|c| c[3] == 255).count() > 60, "{} {}", icon, p);
+                assert!(px.chunks(4).filter(|c| c[3] == 255).count() > 400, "{} {}", icon, p);
                 assert_eq!(at(&px, 0, 0)[3], 0, "corners stay see-through");
             }
         }

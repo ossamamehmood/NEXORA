@@ -122,7 +122,7 @@ export function DevicesView() {
             <div className="panel !rounded-2xl px-4 py-3 mt-3 flex items-center gap-3">
               <div className="flex-1">
                 <div className="text-[13px] font-medium">Battery icons by the clock</div>
-                <div className="text-xs text-ink-3">One small icon per device with its charge as a big number and a level bar, in the Windows tray. On Windows 11 new icons start in the ^ menu: drag them out to keep them visible. Windows doesn't allow apps to put anything in the Start menu itself.</div>
+                <div className="text-xs text-ink-3">One small icon per device with its picture on top and its charge as a big number underneath, in the Windows tray. On Windows 11 new icons start in the ^ menu: drag them out to keep them visible. Windows doesn't allow apps to put anything in the Start menu itself.</div>
               </div>
               <Toggle checked={settings?.device_tray ?? true} onChange={(v) => updateSettings({ device_tray: v })} label="Battery icons in the tray" />
             </div>

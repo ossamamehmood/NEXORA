@@ -2,6 +2,11 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.22.1] - 2026-12-27
+
+### Changed
+- Tray battery icons show the device's picture (headphones, mouse, keyboard, controller) on top and the charge as a large colour-coded number underneath, instead of a number alone. Drawn at 64 x 64 so Windows scales them down cleanly at any display scale.
+
 ## [2.22.0] - 2026-12-27
 
 ### Added

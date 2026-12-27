@@ -348,7 +348,8 @@ mod native {
     static WATCHDOG: AtomicBool = AtomicBool::new(false);
     static CREATED_MSG: AtomicU32 = AtomicU32::new(0);
     static CFG: Mutex<Option<Cfg>> = Mutex::new(None);
-    static LAST: Mutex<Option<(i32, i32, i32, bool, i32)>> = Mutex::new(None);
+    type Placed = (i32, i32, i32, bool, i32);
+    static LAST: Mutex<Option<Placed>> = Mutex::new(None);
 
     #[repr(C)]
     struct AppBarData {

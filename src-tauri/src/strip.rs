@@ -65,7 +65,7 @@ mod win {
 
     #[repr(C)]
     #[derive(Default)]
-    struct RECT {
+    struct WinRect {
         left: i32,
         top: i32,
         right: i32,
@@ -76,7 +76,7 @@ mod win {
     extern "system" {
         fn FindWindowW(class: *const u16, title: *const u16) -> *mut c_void;
         fn FindWindowExW(parent: *mut c_void, after: *mut c_void, class: *const u16, title: *const u16) -> *mut c_void;
-        fn GetWindowRect(hwnd: *mut c_void, rect: *mut RECT) -> i32;
+        fn GetWindowRect(hwnd: *mut c_void, rect: *mut WinRect) -> i32;
     }
     #[link(name = "shell32")]
     extern "system" {
@@ -91,7 +91,7 @@ mod win {
         if h.is_null() {
             return None;
         }
-        let mut r = RECT::default();
+        let mut r = WinRect::default();
         // SAFETY: a window handle Windows just gave us and a valid out pointer.
         if unsafe { GetWindowRect(h, &mut r) } == 0 {
             return None;

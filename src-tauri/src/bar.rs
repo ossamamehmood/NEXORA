@@ -881,7 +881,9 @@ mod native {
         }
         let Some(f) = GetProcAddress(m, c"SetWindowCompositionAttribute".as_ptr() as *const u8) else { return };
         let f: unsafe extern "system" fn(*mut c_void, *mut CompAttr) -> i32 = std::mem::transmute(f);
-        let mut policy = AccentPolicy { state: if cfg.blur { 4 } else { 0 }, flags: 2, color: 0x0112_141C, anim: 0 };
+        // Plain blur-behind (3), not acrylic (4): acrylic turns into a flat solid colour the moment its
+        // window is not the active one, and the bar is never active.
+        let mut policy = AccentPolicy { state: if cfg.blur { 3 } else { 0 }, flags: 0, color: 0, anim: 0 };
         let mut data = CompAttr { attr: 19, data: &mut policy as *mut AccentPolicy as *mut c_void, size: std::mem::size_of::<AccentPolicy>() };
         f(hwnd, &mut data);
     }
@@ -1404,6 +1406,14 @@ mod native {
         for p in buf.iter_mut() {
             if *p != bg {
                 *p |= 0xFF00_0000;
+            }
+        }
+        // A fine light line along the edge that faces the screen, like the edge of a glass pane.
+        let top = with(|st| st.cfg.top).unwrap_or(false);
+        let row = if top { h - 1 } else { 0 } as usize;
+        for p in buf[row * w as usize..(row + 1) * w as usize].iter_mut() {
+            if *p == bg {
+                *p = 0x2A2A_2A2A; // premultiplied white at about 16%
             }
         }
         let size = SIZE { cx: w, cy: h };

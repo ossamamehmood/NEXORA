@@ -2,6 +2,11 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.24.6] - 2026-12-28
+
+### Fixed
+- **The glass looked like a solid black bar.** The bar asked Windows for acrylic, which switches to a flat solid colour whenever its window is not the active one, and the bar is never active. It now asks for plain blur-behind, which stays blurred, and the transparency slider decides how much tint sits on top (0% is clear glass). A fine light line now marks the edge facing the screen.
+
 ## [2.24.5] - 2026-12-28
 
 ### Fixed

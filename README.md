@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.24.5" src="https://img.shields.io/badge/version-2.24.5-B04CFF?style=flat-square" />
+  <img alt="version 2.24.6" src="https://img.shields.io/badge/version-2.24.6-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -35,6 +35,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 
 ## What's new in 2.9
 
+- **2.24.6:** The NEXORA taskbar now really looks like glass (it was turning into a solid black bar) and has a fine light edge.
 - **2.24.5:** Fixes the crash while the NEXORA taskbar draws itself: text now goes through plain GDI and icons are checked before they are drawn.
 - **2.24.4:** A fault inside the taskbar can no longer close NEXORA: only the bar stops, Windows' taskbar comes back, and the crash log says exactly where it failed.
 - **2.24.3:** A crash log (`crash.log` in NEXORA's data folder) records why NEXORA stopped if it ever does.

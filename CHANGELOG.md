@@ -2,6 +2,11 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.24.2] - 2026-12-28
+
+### Changed
+- **The NEXORA taskbar is now opt-in.** NEXORA starts exactly as it did before 2.24, with the Windows taskbar untouched. Turn the bar on in Customize when you want to try it. An earlier "on" setting from 2.24.0 or 2.24.1 is ignored, so nobody is switched into it by the update. The crash guard stays: if NEXORA stops within 20 seconds of starting with the bar on, the bar switches itself off.
+
 ## [2.24.1] - 2026-12-28
 
 ### Fixed
@@ -12,7 +17,7 @@ All notable changes to the NEXORA system suite are documented in this file.
 ## [2.24.0] - 2026-12-27
 
 ### Added
-- **NEXORA taskbar.** A slim native glass bar that takes the place of the Windows taskbar while NEXORA runs (on by default): Start, your pinned apps from the Windows taskbar, open windows grouped per app, clock and date, quick settings, laptop battery and the battery of each wireless device. It is drawn with GDI, repaints only when something changes and uses no GPU.
+- **NEXORA taskbar.** A slim native glass bar that takes the place of the Windows taskbar while NEXORA runs (off until you turn it on in Customize): Start, your pinned apps from the Windows taskbar, open windows grouped per app, clock and date, quick settings, laptop battery and the battery of each wireless device. It is drawn with GDI, repaints only when something changes and uses no GPU.
 - **Customize tab** with the taskbar switch, glass transparency slider, blur toggle, top or bottom position and the device batteries toggle.
 - Safe by design: Windows' taskbar is only auto-hidden and given back exactly as you had it when you turn the bar off, quit NEXORA, or end NEXORA from Task Manager (a tiny watchdog restores it). It also hides during Game Mode and full-screen apps, and Explorer, Start and Search are never touched.
 

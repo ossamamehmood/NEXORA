@@ -276,7 +276,7 @@ export interface AppSettings {
   device_alerts: boolean;
   device_tray: boolean;
   device_strip: boolean;
-  bar_on: boolean;
+  bar_enabled: boolean;
   bar_opacity: number;
   bar_blur: boolean;
   bar_top: boolean;

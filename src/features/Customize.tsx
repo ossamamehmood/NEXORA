@@ -17,14 +17,14 @@ function Row({ title, text, children }: { title: string; text: string; children:
 export function CustomizeView() {
   const { settings, updateSettings } = useApp();
   if (!settings) return null;
-  const on = settings.bar_on;
+  const on = settings.bar_enabled;
   return (
     <div className="animate-fade-up space-y-6">
       <PageHeader eyebrow="Customize" title="A glass taskbar for Windows" module="customize" description="Light on memory and CPU, and your Windows taskbar always comes back." />
       <section>
         <SectionTitle>NEXORA taskbar</SectionTitle>
-        <Row title="Use the NEXORA taskbar" text="Replaces the Windows taskbar while NEXORA runs, with the same pinned apps, your open windows, clock, laptop battery and wireless device batteries. Turn it off, quit NEXORA or even end it from Task Manager and the Windows taskbar returns exactly as you had it. Explorer, Start and Search are never touched.">
-          <Toggle checked={on} onChange={(v) => updateSettings({ bar_on: v })} label="Use the NEXORA taskbar" />
+        <Row title="Use the NEXORA taskbar (experimental, off by default)" text="Replaces the Windows taskbar while NEXORA runs, with the same pinned apps, your open windows, clock, laptop battery and wireless device batteries. Turn it off, quit NEXORA or even end it from Task Manager and the Windows taskbar returns exactly as you had it. Explorer, Start and Search are never touched.">
+          <Toggle checked={on} onChange={(v) => updateSettings({ bar_enabled: v })} label="Use the NEXORA taskbar" />
         </Row>
         <Row title="Glass" text="Blur what is behind the bar, like frosted glass. Off gives a plain see-through tint.">
           <Toggle checked={settings.bar_blur} disabled={!on} onChange={(v) => updateSettings({ bar_blur: v })} label="Glass blur" />

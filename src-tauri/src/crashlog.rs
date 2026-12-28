@@ -5,18 +5,24 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use std::io::Write;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 /// Where the taskbar thread last was and the last window message it handled. Written to the log if it
 /// ever faults, so the exact spot can be found.
 static STAGE: AtomicU32 = AtomicU32::new(0);
 static MSG: AtomicU32 = AtomicU32::new(0);
+static DETAIL: AtomicU64 = AtomicU64::new(0);
 /// The one thread that may be ended on a fault instead of the whole app (0 = none) and what to run first.
 static GUARDED_TID: AtomicU32 = AtomicU32::new(0);
 static ON_FAULT: AtomicUsize = AtomicUsize::new(0);
 
 pub fn stage(n: u32) {
     STAGE.store(n, Ordering::Relaxed);
+}
+
+/// One more number worth knowing if the thread faults (for example the icon being drawn).
+pub fn detail(v: u64) {
+    DETAIL.store(v, Ordering::Relaxed);
 }
 
 pub fn message(m: u32) {
@@ -129,13 +135,14 @@ mod native {
             String::new()
         };
         super::note(&format!(
-            "windows error {:#010x}{} at {} in thread '{}', taskbar stage {}, last message {:#x}",
+            "windows error {:#010x}{} at {} in thread '{}', taskbar stage {}, last message {:#x}, detail {:#x}",
             r.code,
             what,
             module_of(r.address),
             thread,
             STAGE.load(Ordering::Relaxed),
-            MSG.load(Ordering::Relaxed)
+            MSG.load(Ordering::Relaxed),
+            DETAIL.load(Ordering::Relaxed)
         ));
         let tid = GUARDED_TID.load(Ordering::SeqCst);
         if tid != 0 && tid == GetCurrentThreadId() {

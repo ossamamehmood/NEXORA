@@ -1332,6 +1332,24 @@ mod native {
         sz.cx
     }
 
+    /// Writes `s` inside `r`, centred up and down, left (0), centred (1) or right (2). Plain GDI
+    /// (measure, then TextOut), so no User32 text call is involved.
+    unsafe fn put(dc: *mut c_void, r: &RECT, s: &[u16], font: *mut c_void, align: u8) {
+        if s.is_empty() {
+            return;
+        }
+        SelectObject(dc, font);
+        let mut sz = SIZE { cx: 0, cy: 0 };
+        GetTextExtentPoint32W(dc, s.as_ptr(), s.len() as i32, &mut sz);
+        let x = match align {
+            1 => r.left + (r.right - r.left - sz.cx) / 2,
+            2 => r.right - sz.cx,
+            _ => r.left,
+        };
+        let y = r.top + (r.bottom - r.top - sz.cy) / 2;
+        TextOutW(dc, x, y, s.as_ptr(), s.len() as i32);
+    }
+
     unsafe fn rrect(dc: *mut c_void, r: &RECT, color: u32, radius: i32) {
         let brush = CreateSolidBrush(color);
         let old_b = SelectObject(dc, brush);
@@ -1419,6 +1437,7 @@ mod native {
             text: CreateFontW(-px(14.0), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 4, 0, face_t.as_ptr()),
             small: CreateFontW(-px(12.0), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 4, 0, face_t.as_ptr()),
         };
+        crate::crashlog::stage(41);
         st.hits.clear();
         let white = rgb(245, 247, 255);
         let dim = rgb(170, 176, 200);
@@ -1434,9 +1453,7 @@ mod native {
         let r = RECT { left: rx - px(5.0), top: 0, right: rx, bottom: h };
         st.hits.push(Hit { rect: r, what: What::Desktop });
         let line = RECT { left: rx - px(2.0), top: px(10.0), right: rx - px(1.0), bottom: h - px(10.0) };
-        let b = CreateSolidBrush(rgb(120, 126, 150));
-        FillRect(dc, &line, b);
-        DeleteObject(b);
+        rrect(dc, &line, rgb(120, 126, 150), 0);
         rx -= px(12.0);
 
         // clock: time over date
@@ -1450,13 +1467,12 @@ mod native {
         let hover_bg = rgb(48, 52, 72);
         draw_button_bg(dc, st, &crect, What::Clock, hover_bg, round);
         SetTextColor(dc, white);
-        SelectObject(dc, f.text);
-        let mut tr = RECT { left: crect.left, top: crect.top + px(2.0), right: crect.right - ph, bottom: crect.top + h / 2 + px(2.0) };
-        DrawTextW(dc, tw.as_ptr(), tw.len() as i32, &mut tr, 0x2 | 0x20 | 0x4); // right, single line, vcenter
+        crate::crashlog::stage(42);
+        let tr = RECT { left: crect.left, top: crect.top + px(2.0), right: crect.right - ph, bottom: crect.top + h / 2 + px(2.0) };
+        put(dc, &tr, &tw, f.text, 2);
         SetTextColor(dc, dim);
-        SelectObject(dc, f.small);
-        let mut dr = RECT { left: crect.left, top: crect.top + h / 2 - px(6.0), right: crect.right - ph, bottom: crect.bottom };
-        DrawTextW(dc, dw.as_ptr(), dw.len() as i32, &mut dr, 0x2 | 0x20 | 0x4);
+        let dr = RECT { left: crect.left, top: crect.top + h / 2 - px(6.0), right: crect.right - ph, bottom: crect.bottom };
+        put(dc, &dr, &dw, f.small, 2);
         st.hits.push(Hit { rect: crect, what: What::Clock });
         rx = crect.left - px(4.0);
 
@@ -1466,9 +1482,8 @@ mod native {
         let qrect = RECT { left: rx - qw, top: px(3.0), right: rx, bottom: h - px(3.0) };
         draw_button_bg(dc, st, &qrect, What::Quick, hover_bg, round);
         SetTextColor(dc, white);
-        SelectObject(dc, f.icon);
-        let mut qr = qrect;
-        DrawTextW(dc, qglyph.as_ptr(), qglyph.len() as i32, &mut qr, 0x1 | 0x20 | 0x4);
+        crate::crashlog::stage(44);
+        put(dc, &qrect, &qglyph, f.icon, 1);
         st.hits.push(Hit { rect: qrect, what: What::Quick });
         rx = qrect.left - px(4.0);
 
@@ -1481,12 +1496,11 @@ mod native {
             let brect = RECT { left: rx - bw, top: px(3.0), right: rx, bottom: h - px(3.0) };
             draw_button_bg(dc, st, &brect, What::Battery, hover_bg, round);
             SetTextColor(dc, if p <= 15 && !ac { rgb(255, 110, 110) } else { white });
-            SelectObject(dc, f.icon);
-            let mut gr = RECT { left: brect.left + ph, top: brect.top, right: brect.right, bottom: brect.bottom };
-            DrawTextW(dc, g.as_ptr(), 1, &mut gr, 0x20 | 0x4);
-            SelectObject(dc, f.text);
-            let mut xr = RECT { left: brect.right - ph - text_w(dc, f.text, &txt), top: brect.top, right: brect.right, bottom: brect.bottom };
-            DrawTextW(dc, txt.as_ptr(), txt.len() as i32, &mut xr, 0x20 | 0x4);
+            crate::crashlog::stage(45);
+            let gr = RECT { left: brect.left + ph, top: brect.top, right: brect.right, bottom: brect.bottom };
+            put(dc, &gr, &g, f.icon, 0);
+            let xr = RECT { left: brect.right - ph - text_w(dc, f.text, &txt), top: brect.top, right: brect.right, bottom: brect.bottom };
+            put(dc, &xr, &txt, f.text, 0);
             st.hits.push(Hit { rect: brect, what: What::Battery });
             rx = brect.left - px(4.0);
         }
@@ -1503,16 +1517,15 @@ mod native {
             draw_button_bg(dc, st, &brect, What::Device, hover_bg, round);
             let low = b.percent <= 15 && !bolt;
             SetTextColor(dc, if low { rgb(255, 110, 110) } else { white });
-            SelectObject(dc, f.icon);
-            let mut gr = RECT { left: brect.left + ph, top: brect.top, right: brect.right, bottom: brect.bottom };
-            DrawTextW(dc, g.as_ptr(), 1, &mut gr, 0x20 | 0x4);
+            crate::crashlog::stage(46);
+            let gr = RECT { left: brect.left + ph, top: brect.top, right: brect.right, bottom: brect.bottom };
+            put(dc, &gr, &g, f.icon, 0);
             if bolt {
-                let mut br = RECT { left: brect.left + ph + text_w(dc, f.icon, &g), top: brect.top, right: brect.right, bottom: brect.bottom };
-                DrawTextW(dc, [0xE945u16].as_ptr(), 1, &mut br, 0x20 | 0x4);
+                let br = RECT { left: brect.left + ph + text_w(dc, f.icon, &g), top: brect.top, right: brect.right, bottom: brect.bottom };
+                put(dc, &br, &[0xE945u16], f.icon, 0);
             }
-            SelectObject(dc, f.text);
-            let mut xr = RECT { left: brect.right - ph - text_w(dc, f.text, &txt), top: brect.top, right: brect.right, bottom: brect.bottom };
-            DrawTextW(dc, txt.as_ptr(), txt.len() as i32, &mut xr, 0x20 | 0x4);
+            let xr = RECT { left: brect.right - ph - text_w(dc, f.text, &txt), top: brect.top, right: brect.right, bottom: brect.bottom };
+            put(dc, &xr, &txt, f.text, 0);
             st.hits.push(Hit { rect: brect, what: What::Device });
             rx = brect.left - px(2.0);
         }
@@ -1523,9 +1536,8 @@ mod native {
         let srect = RECT { left: x, top: px(3.0), right: x + cell, bottom: h - px(3.0) };
         draw_button_bg(dc, st, &srect, What::Start, hover_bg, round);
         SetTextColor(dc, rgb(120, 190, 255));
-        SelectObject(dc, f.icon);
-        let mut sr = srect;
-        DrawTextW(dc, [0xE782u16].as_ptr(), 1, &mut sr, 0x1 | 0x20 | 0x4);
+        crate::crashlog::stage(47);
+        put(dc, &srect, &[0xE782u16], f.icon, 1);
         st.hits.push(Hit { rect: srect, what: What::Start });
         x += cell + px(4.0);
 
@@ -1544,7 +1556,20 @@ mod native {
             }
             let ico = st.item_icons.get(i).copied().unwrap_or(0);
             if ico != 0 {
-                DrawIconEx(dc, rect.left + (rect.right - rect.left - isz) / 2, rect.top + (rect.bottom - rect.top - isz) / 2 - px(2.0), ico as *mut c_void, isz, isz, 0, null_mut(), 3);
+                crate::crashlog::stage(48);
+                crate::crashlog::detail(ico as u64);
+                // Only a handle Windows itself recognises as an icon is drawn.
+                let mut ii: ICONINFO = std::mem::zeroed();
+                if GetIconInfo(ico as *mut c_void, &mut ii) != 0 {
+                    if !ii.hbmMask.is_null() {
+                        DeleteObject(ii.hbmMask);
+                    }
+                    if !ii.hbmColor.is_null() {
+                        DeleteObject(ii.hbmColor);
+                    }
+                    crate::crashlog::stage(49);
+                    DrawIconEx(dc, rect.left + (rect.right - rect.left - isz) / 2, rect.top + (rect.bottom - rect.top - isz) / 2 - px(2.0), ico as *mut c_void, isz, isz, 0, null_mut(), 3);
+                }
             }
             if running {
                 let dw = if active { px(16.0) } else { px(6.0) };

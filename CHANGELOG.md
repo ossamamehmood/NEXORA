@@ -2,6 +2,11 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.24.5] - 2026-12-28
+
+### Fixed
+- **The taskbar crashed while drawing itself.** The crash log pinned it to a User32 call made while the bar painted (a read of address 0x2 inside USER32.dll). The bar now writes its text with plain GDI instead of User32's text and rectangle calls, and only draws an icon after Windows has confirmed the handle is a real icon. The log also records which drawing step and which icon were in progress if anything still fails.
+
 ## [2.24.4] - 2026-12-28
 
 ### Fixed

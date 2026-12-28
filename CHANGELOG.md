@@ -2,6 +2,12 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.24.7] - 2026-12-28
+
+### Changed
+- **Dock style.** The NEXORA taskbar is now a floating, rounded glass dock, centred on the screen and only as wide as its contents, with a gap around it. The strip of screen it reserves is the same as before, so windows still stop at the dock.
+- **Same order as the Windows taskbar.** Pinned apps now follow the order Windows keeps for its own taskbar instead of alphabetical order. Anything Windows has no order for goes after them.
+
 ## [2.24.6] - 2026-12-28
 
 ### Fixed

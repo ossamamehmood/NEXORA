@@ -192,6 +192,39 @@ pub fn fit(room: i32, cell: i32, n: usize) -> usize {
     ((room / cell) as usize).min(n)
 }
 
+/// Puts the pinned shortcuts in the order Windows shows them. Windows keeps that order in the
+/// `Favorites` value of the Taskband registry key, as a list of shell items that spell out each
+/// shortcut's file name in UTF-16. The names are looked up in that blob, longest first so that
+/// `Chrome.lnk` is never mistaken for part of `Google Chrome.lnk`; whatever is not found keeps its
+/// alphabetical place at the end. Returns indexes into `names`.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn order_pins(names: &[String], blob: &[u8]) -> Vec<usize> {
+    let wide_bytes = |s: &str| -> Vec<u8> { s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect() };
+    let lower: Vec<u8> = blob.to_vec();
+    let find = |needle: &[u8], taken: &[(usize, usize)]| -> Option<usize> {
+        if needle.is_empty() || needle.len() > lower.len() {
+            return None;
+        }
+        (0..=lower.len() - needle.len()).find(|&i| {
+            lower[i..i + needle.len()].eq_ignore_ascii_case(needle) && !taken.iter().any(|&(a, b)| i < b && i + needle.len() > a)
+        })
+    };
+    let mut by_len: Vec<usize> = (0..names.len()).collect();
+    by_len.sort_by_key(|&i| std::cmp::Reverse(names[i].len()));
+    let mut taken: Vec<(usize, usize)> = Vec::new();
+    let mut pos: Vec<Option<usize>> = vec![None; names.len()];
+    for i in by_len {
+        let needle = wide_bytes(&names[i]);
+        if let Some(at) = find(&needle, &taken) {
+            taken.push((at, at + needle.len()));
+            pos[i] = Some(at);
+        }
+    }
+    let mut idx: Vec<usize> = (0..names.len()).collect();
+    idx.sort_by_key(|&i| (pos[i].is_none(), pos[i].unwrap_or(0), names[i].to_lowercase()));
+    idx
+}
+
 fn cache_file() -> PathBuf {
     nexora_core::data_dir().join("devices-last.json")
 }
@@ -340,10 +373,14 @@ mod native {
     const T_TICK: usize = 1;
     const T_SYNC: usize = 2;
     const TICK_MS: u32 = 5000;
+    /// Space around the dock and the roundness of its corners, in pixels at 100% scale.
+    const DOCK_GAP: f64 = 8.0;
+    const DOCK_ROUND: f64 = 28.0;
 
     static APP: OnceLock<AppHandle> = OnceLock::new();
     static HWND_RAW: AtomicIsize = AtomicIsize::new(0);
     static RUNNING: AtomicBool = AtomicBool::new(false);
+    static RGN_KEY: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
     static PENDING: AtomicBool = AtomicBool::new(false);
     static HIDDEN: AtomicBool = AtomicBool::new(false);
     static CLOSING: AtomicBool = AtomicBool::new(false);
@@ -658,6 +695,7 @@ mod native {
     struct St {
         pins: Vec<Pin>,
         pins_stamp: Option<std::time::SystemTime>,
+        pins_sig: u64,
         order: Vec<String>,
         items: Vec<Item>,
         icons: HashMap<String, isize>,
@@ -688,17 +726,47 @@ mod native {
     }
 
     /// Re-reads the Windows taskbar's pins when that folder changed.
+    /// The raw `Favorites` value Windows uses to remember the order of the taskbar's pins.
+    fn taskband_favorites() -> Vec<u8> {
+        use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER};
+        let sub = wide("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Taskband");
+        let val = wide("Favorites");
+        let mut size: u32 = 0;
+        // SAFETY: documented two-step read of a binary value; the buffer is as large as Windows says.
+        unsafe {
+            if RegGetValueW(HKEY_CURRENT_USER, sub.as_ptr(), val.as_ptr(), 0x8, null_mut(), null_mut(), &mut size) != 0 || size == 0 || size > 1 << 20 {
+                return Vec::new();
+            }
+            let mut buf = vec![0u8; size as usize];
+            if RegGetValueW(HKEY_CURRENT_USER, sub.as_ptr(), val.as_ptr(), 0x8, null_mut(), buf.as_mut_ptr() as *mut c_void, &mut size) != 0 {
+                return Vec::new();
+            }
+            buf.truncate(size as usize);
+            buf
+        }
+    }
+
     fn load_pins(st: &mut St) {
         let Some(dir) = pins_dir() else { return };
         let stamp = std::fs::metadata(&dir).and_then(|m| m.modified()).ok();
-        if stamp == st.pins_stamp && !st.pins.is_empty() {
+        let favorites = taskband_favorites();
+        let sig = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            favorites.hash(&mut h);
+            h.finish()
+        };
+        if stamp == st.pins_stamp && sig == st.pins_sig && !st.pins.is_empty() {
             return;
         }
         st.pins_stamp = stamp;
+        st.pins_sig = sig;
         let mut pins: Vec<Pin> = Vec::new();
         if let Ok(rd) = std::fs::read_dir(&dir) {
             let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"))).collect();
             files.sort();
+            let names: Vec<String> = files.iter().map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).collect();
+            let files: Vec<PathBuf> = order_pins(&names, &favorites).into_iter().map(|i| files[i].clone()).collect();
             for f in files {
                 let exe = std::fs::read(&f).ok().and_then(|b| lnk_target(&b)).unwrap_or_default().to_lowercase();
                 pins.push(Pin { lnk: f.to_string_lossy().into_owned(), exe });
@@ -842,8 +910,9 @@ mod native {
         hr >= 0 && matches!(s, 2..=4)
     }
 
+    /// The height of the reserved strip: the dock itself plus the gap above and below it.
     fn bar_height(scale: f64) -> i32 {
-        (46.0 * scale).round() as i32
+        ((50.0 + 2.0 * DOCK_GAP) * scale).round() as i32
     }
 
     /// Reserves the bar's strip of the screen and puts the window on it.
@@ -920,6 +989,7 @@ mod native {
     fn run_inner() {
         crate::crashlog::guard_this_thread(on_fault);
         crate::crashlog::stage(1);
+        RGN_KEY.store(0, Ordering::Relaxed);
         // SAFETY: one window class, one window, hooks and the message loop all on this thread.
         unsafe {
             let hinst = GetModuleHandleW(null());
@@ -953,6 +1023,7 @@ mod native {
                 *s.borrow_mut() = Some(St {
                     pins: Vec::new(),
                     pins_stamp: None,
+                    pins_sig: 0,
                     order: Vec::new(),
                     items: Vec::new(),
                     icons: HashMap::new(),
@@ -1400,21 +1471,55 @@ mod native {
         buf.fill(bg);
         SetBkMode(mem, 1);
         crate::crashlog::stage(32);
-        with(|st| draw(mem, w, h, st));
+        // A floating dock: the window is the strip of screen that is reserved, the dock is a rounded
+        // glass pill in the middle of it, only as wide as its contents. First a measuring pass at full
+        // width, then the real drawing at the width that fits.
+        let scale = with(|st| st.scale).unwrap_or(1.0);
+        let gap = (DOCK_GAP * scale).round() as i32;
+        let dock_h = h - 2 * gap;
+        let side = (24.0 * scale).round() as i32;
+        let full = (w - 2 * side).max(100);
+        let (x_end, right_edge) = with(|st| draw(mem, full, dock_h, st)).unwrap_or((full, full));
+        let mid = (14.0 * scale).round() as i32;
+        let dw = (x_end + mid + (full - right_edge)).clamp(100, full);
+        buf.fill(bg);
+        let ox = (w - dw) / 2;
+        SetViewportOrgEx(mem, ox, gap, null_mut());
+        let drawn = with(|st| {
+            let r = draw(mem, dw, dock_h, st);
+            for hit in st.hits.iter_mut() {
+                hit.rect.left += ox;
+                hit.rect.right += ox;
+                hit.rect.top += gap;
+                hit.rect.bottom += gap;
+            }
+            r
+        });
         crate::crashlog::stage(33);
+        if drawn.is_some() {
+            // A fine edge around the pill, like the rim of a glass pane.
+            let pen = CreatePen(0, 1, rgb(86, 92, 120));
+            let old_pen = SelectObject(mem, pen);
+            let old_brush = SelectObject(mem, GetStockObject(5)); // NULL_BRUSH
+            let r = (DOCK_ROUND * scale).round() as i32;
+            RoundRect(mem, 0, 0, dw, dock_h, r, r);
+            SelectObject(mem, old_brush);
+            SelectObject(mem, old_pen);
+            DeleteObject(pen);
+        }
+        SetViewportOrgEx(mem, 0, 0, null_mut());
         // Anything the bar drew differs from the background: make it fully solid.
         for p in buf.iter_mut() {
             if *p != bg {
                 *p |= 0xFF00_0000;
             }
         }
-        // A fine light line along the edge that faces the screen, like the edge of a glass pane.
-        let top = with(|st| st.cfg.top).unwrap_or(false);
-        let row = if top { h - 1 } else { 0 } as usize;
-        for p in buf[row * w as usize..(row + 1) * w as usize].iter_mut() {
-            if *p == bg {
-                *p = 0x2A2A_2A2A; // premultiplied white at about 16%
-            }
+        // The window is clipped to the pill, so clicks and the blur stop at its edge.
+        let key = ((ox as i64) << 40) ^ ((dw as i64) << 20) ^ (dock_h as i64) ^ ((gap as i64) << 56);
+        if RGN_KEY.swap(key, Ordering::Relaxed) != key {
+            let r = (DOCK_ROUND * scale).round() as i32;
+            let rgn = CreateRoundRectRgn(ox, gap, ox + dw + 1, gap + dock_h + 1, r, r);
+            SetWindowRgn(hwnd, rgn, 1);
         }
         let size = SIZE { cx: w, cy: h };
         let src = POINT { x: 0, y: 0 };
@@ -1436,7 +1541,7 @@ mod native {
         (a << 24) | ((r * a / 255) << 16) | ((g * a / 255) << 8) | (b * a / 255)
     }
 
-    unsafe fn draw(dc: *mut c_void, w: i32, h: i32, st: &mut St) {
+    unsafe fn draw(dc: *mut c_void, w: i32, h: i32, st: &mut St) -> (i32, i32) {
         let s = st.scale;
         let px = |v: f64| (v * s).round() as i32;
         crate::crashlog::stage(40);
@@ -1593,6 +1698,7 @@ mod native {
         for font in [f.icon, f.text, f.small] {
             DeleteObject(font);
         }
+        (x, right_edge)
     }
 
     unsafe fn draw_button_bg(dc: *mut c_void, st: &St, r: &RECT, what: What, color: u32, radius: i32) {
@@ -1625,6 +1731,40 @@ mod tests {
         assert_eq!(glyph("headset"), 0xE7F6);
         assert_ne!(glyph("mouse"), glyph("keyboard"));
         assert_eq!(glyph("whatever"), 0xE83F);
+    }
+
+    fn blob_of(names: &[&str]) -> Vec<u8> {
+        let mut b = vec![0x14, 0x00, 0x1F, 0x80, 0x00, 0x00];
+        for n in names {
+            b.extend_from_slice(&[0x32, 0x00, 0x00, 0x00]);
+            b.extend(n.encode_utf16().flat_map(|u| u.to_le_bytes()));
+            b.extend_from_slice(&[0, 0, 0, 0]);
+        }
+        b
+    }
+
+    #[test]
+    fn pins_follow_the_order_windows_keeps() {
+        let names: Vec<String> = ["Alpha.lnk", "Google Chrome.lnk", "Chrome.lnk", "Zeta.lnk"].iter().map(|s| s.to_string()).collect();
+        let blob = blob_of(&["Zeta.lnk", "Google Chrome.lnk", "Chrome.lnk", "Alpha.lnk"]);
+        let order: Vec<&str> = order_pins(&names, &blob).iter().map(|&i| names[i].as_str()).collect();
+        assert_eq!(order, ["Zeta.lnk", "Google Chrome.lnk", "Chrome.lnk", "Alpha.lnk"]);
+    }
+
+    #[test]
+    fn a_short_name_is_not_taken_from_inside_a_longer_one() {
+        let names: Vec<String> = ["Chrome.lnk".to_string(), "Google Chrome.lnk".to_string()].to_vec();
+        let blob = blob_of(&["Google Chrome.lnk"]);
+        let order: Vec<&str> = order_pins(&names, &blob).iter().map(|&i| names[i].as_str()).collect();
+        assert_eq!(order, ["Google Chrome.lnk", "Chrome.lnk"]);
+    }
+
+    #[test]
+    fn unknown_pins_keep_alphabetical_order_after_the_known_ones() {
+        let names: Vec<String> = ["b.lnk", "a.lnk", "c.lnk"].iter().map(|s| s.to_string()).collect();
+        let order: Vec<&str> = order_pins(&names, &blob_of(&["c.lnk"])).iter().map(|&i| names[i].as_str()).collect();
+        assert_eq!(order, ["c.lnk", "a.lnk", "b.lnk"]);
+        assert_eq!(order_pins(&names, &[]).len(), 3);
     }
 
     #[test]

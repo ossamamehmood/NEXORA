@@ -225,6 +225,26 @@ pub fn order_pins(names: &[String], blob: &[u8]) -> Vec<usize> {
     idx
 }
 
+/// A readable name for an app button: the program's file name without `.exe`, first letter up.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn item_name(exe: &str, key: &str) -> String {
+    let stem = exe.rsplit(['\\', '/']).next().unwrap_or("").trim_end_matches(".exe").trim_end_matches(".EXE");
+    let stem = if stem.is_empty() { key } else { stem };
+    let mut c = stem.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
+    }
+}
+
+/// True when `blob` holds `text`, spelled in UTF-16 or plain bytes, ignoring case.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn blob_has(blob: &[u8], text: &str) -> bool {
+    let wide: Vec<u8> = text.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    let has = |needle: &[u8]| !needle.is_empty() && blob.len() >= needle.len() && blob.windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle));
+    has(&wide) || has(text.as_bytes())
+}
+
 fn cache_file() -> PathBuf {
     nexora_core::data_dir().join("devices-last.json")
 }
@@ -684,6 +704,8 @@ mod native {
     #[derive(Clone, Copy, PartialEq)]
     enum What {
         Start,
+        Search,
+        More,
         App(usize),
         Device,
         Battery,
@@ -702,6 +724,8 @@ mod native {
         item_icons: Vec<isize>,
         front: isize,
         hits: Vec<Hit>,
+        /// How many app buttons fit on the dock; the rest sit in the overflow menu.
+        shown: usize,
         hot: Option<What>,
         tracking: bool,
         clock: String,
@@ -746,6 +770,15 @@ mod native {
         }
     }
 
+    fn edge_exe() -> Option<String> {
+        ["ProgramFiles(x86)", "ProgramFiles"]
+            .iter()
+            .filter_map(std::env::var_os)
+            .map(|d| PathBuf::from(d).join("Microsoft\\Edge\\Application\\msedge.exe"))
+            .find(|p| p.exists())
+            .map(|p| p.to_string_lossy().into_owned())
+    }
+
     fn load_pins(st: &mut St) {
         let Some(dir) = pins_dir() else { return };
         let stamp = std::fs::metadata(&dir).and_then(|m| m.modified()).ok();
@@ -761,17 +794,24 @@ mod native {
         }
         st.pins_stamp = stamp;
         st.pins_sig = sig;
-        let mut pins: Vec<Pin> = Vec::new();
+        let mut entries: Vec<(String, Pin)> = Vec::new();
         if let Ok(rd) = std::fs::read_dir(&dir) {
             let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"))).collect();
             files.sort();
-            let names: Vec<String> = files.iter().map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).collect();
-            let files: Vec<PathBuf> = order_pins(&names, &favorites).into_iter().map(|i| files[i].clone()).collect();
             for f in files {
+                let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let exe = std::fs::read(&f).ok().and_then(|b| lnk_target(&b)).unwrap_or_default().to_lowercase();
-                pins.push(Pin { lnk: f.to_string_lossy().into_owned(), exe });
+                entries.push((name, Pin { lnk: f.to_string_lossy().into_owned(), exe }));
             }
         }
+        // Windows pins Edge by app id, with no shortcut file in that folder: add it where Windows lists it.
+        if !entries.iter().any(|(_, p)| p.exe.ends_with("msedge.exe")) && blob_has(&favorites, "MSEdge") {
+            if let Some(edge) = edge_exe() {
+                entries.push(("MSEdge".into(), Pin { exe: edge.to_lowercase(), lnk: edge }));
+            }
+        }
+        let names: Vec<String> = entries.iter().map(|(n, _)| n.clone()).collect();
+        let pins: Vec<Pin> = order_pins(&names, &favorites).into_iter().map(|i| entries[i].1.clone()).collect();
         st.pins = pins;
     }
 
@@ -1030,6 +1070,7 @@ mod native {
                     item_icons: Vec::new(),
                     front: 0,
                     hits: Vec::new(),
+                    shown: 0,
                     hot: None,
                     tracking: false,
                     clock: String::new(),
@@ -1121,32 +1162,59 @@ mod native {
         st.hits.iter().find(|h| x >= h.rect.left && x < h.rect.right && y >= h.rect.top && y < h.rect.bottom).map(|h| h.what)
     }
 
+    /// What a click on an app button does: open it, bring it up, minimise it or cycle its windows.
+    unsafe fn click_item(i: usize) {
+        let item = with(|st| st.items.get(i).cloned()).flatten();
+        let Some(item) = item else { return };
+        let front = GetForegroundWindow() as isize;
+        match click_act(&item.hwnds, front) {
+            Act::Launch => {
+                if let Some(p) = &item.pin {
+                    open_target(p);
+                }
+            }
+            Act::Activate(h) => activate(h),
+            Act::Minimize(h) => {
+                ShowWindow(h as *mut c_void, 6);
+            }
+        }
+    }
+
+    /// The overflow button: a menu of the apps that did not fit on the dock.
+    unsafe fn on_more(hwnd: *mut c_void) {
+        let hidden: Vec<(usize, String)> = with(|st| st.items.iter().enumerate().skip(st.shown).map(|(i, it)| (i, item_name(&it.exe, &it.key))).collect()).unwrap_or_default();
+        if hidden.is_empty() {
+            return;
+        }
+        let menu = CreatePopupMenu();
+        for (i, name) in hidden.iter().take(60) {
+            AppendMenuW(menu, 0, 100 + *i, wide(name).as_ptr());
+        }
+        let mut p = POINT { x: 0, y: 0 };
+        GetCursorPos(&mut p);
+        SetForegroundWindow(hwnd);
+        let top = with(|st| st.cfg.top).unwrap_or(false);
+        let cmd = TrackPopupMenu(menu, 0x100 | 0x2 | if top { 0 } else { 0x20 }, p.x, p.y, 0, hwnd, null());
+        DestroyMenu(menu);
+        PostMessageW(hwnd, 0, 0, 0);
+        if cmd >= 100 {
+            click_item(cmd as usize - 100);
+        }
+    }
+
     unsafe fn on_click(hwnd: *mut c_void, x: i32, y: i32) {
         let what = with(|st| hit_at(st, x, y)).flatten();
         let Some(what) = what else { return };
         match what {
             What::Start => tap(&[0x5B]),
+            What::Search => tap(&[0x5B, 0x53]),
+            What::More => on_more(hwnd),
             What::Quick => tap(&[0x5B, 0x41]),
             What::Clock => tap(&[0x5B, 0x4E]),
             What::Desktop => tap(&[0x5B, 0x44]),
             What::Battery => open_target("ms-settings:batterysaver"),
             What::Device => open_nexora("devices"),
-            What::App(i) => {
-                let item = with(|st| st.items.get(i).cloned()).flatten();
-                let Some(item) = item else { return };
-                let front = GetForegroundWindow() as isize;
-                match click_act(&item.hwnds, front) {
-                    Act::Launch => {
-                        if let Some(p) = &item.pin {
-                            open_target(p);
-                        }
-                    }
-                    Act::Activate(h) => activate(h),
-                    Act::Minimize(h) => {
-                        ShowWindow(h as *mut c_void, 6);
-                    }
-                }
-            }
+            What::App(i) => click_item(i),
         }
         let _ = hwnd;
     }
@@ -1163,7 +1231,19 @@ mod native {
                 AppendMenuW(menu, 0, 2, wide("Open new window").as_ptr());
             }
         }
-        AppendMenuW(menu, 0, 3, wide("Taskbar settings").as_ptr());
+        if item.is_some() {
+            AppendMenuW(menu, 0x800, 0, null()); // separator
+        }
+        // The same choices the Windows taskbar offers on a right-click.
+        AppendMenuW(menu, 0, 5, wide("Task Manager").as_ptr());
+        AppendMenuW(menu, 0, 6, wide("Show the desktop").as_ptr());
+        AppendMenuW(menu, 0x800, 0, null());
+        AppendMenuW(menu, 0, 7, wide("Cascade windows").as_ptr());
+        AppendMenuW(menu, 0, 8, wide("Show windows stacked").as_ptr());
+        AppendMenuW(menu, 0, 9, wide("Show windows side by side").as_ptr());
+        AppendMenuW(menu, 0x800, 0, null());
+        AppendMenuW(menu, 0, 11, wide("Windows taskbar settings").as_ptr());
+        AppendMenuW(menu, 0, 3, wide("NEXORA dock settings").as_ptr());
         AppendMenuW(menu, 0, 4, wide("Turn off and use the Windows taskbar").as_ptr());
         let mut p = POINT { x: 0, y: 0 };
         GetCursorPos(&mut p);
@@ -1184,6 +1264,18 @@ mod native {
                 }
             }
             3 => open_nexora("customize"),
+            5 => open_target("taskmgr.exe"),
+            6 => tap(&[0x5B, 0x44]),
+            7 => {
+                CascadeWindows(null_mut(), 0, null(), 0, null());
+            }
+            8 => {
+                TileWindows(null_mut(), 1, null(), 0, null()); // MDITILE_HORIZONTAL
+            }
+            9 => {
+                TileWindows(null_mut(), 0, null(), 0, null()); // MDITILE_VERTICAL
+            }
+            11 => open_target("ms-settings:taskbar"),
             4 => {
                 if let Some(a) = app() {
                     use tauri::Manager;
@@ -1650,13 +1742,44 @@ mod native {
         let mut x = pad;
         let srect = RECT { left: x, top: px(3.0), right: x + cell, bottom: h - px(3.0) };
         draw_button_bg(dc, st, &srect, What::Start, hover_bg, round);
-        SetTextColor(dc, rgb(120, 190, 255));
         crate::crashlog::stage(47);
-        put(dc, &srect, &[0xE782u16], f.icon, 1);
+        // The Windows logo: four small panes (the icon font has no reliable glyph for it).
+        {
+            let (pane, gp) = (px(8.0), px(2.0));
+            let total = 2 * pane + gp;
+            let lx = srect.left + (srect.right - srect.left - total) / 2;
+            let ly = srect.top + (srect.bottom - srect.top - total) / 2;
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let r = RECT { left: lx + dx * (pane + gp), top: ly + dy * (pane + gp), right: lx + dx * (pane + gp) + pane, bottom: ly + dy * (pane + gp) + pane };
+                rrect(dc, &r, rgb(96, 178, 255), px(1.0));
+            }
+        }
         st.hits.push(Hit { rect: srect, what: What::Start });
         x += cell + px(4.0);
 
-        let shown = fit(right_edge - x, cell, st.items.len());
+        // Search pill, like the one on the Windows taskbar.
+        let sw = px(112.0);
+        if right_edge - x > sw + 3 * cell {
+            let sr = RECT { left: x, top: px(6.0), right: x + sw, bottom: h - px(6.0) };
+            rrect(dc, &sr, if hot == Some(What::Search) { rgb(52, 58, 84) } else { rgb(34, 38, 56) }, (sr.bottom - sr.top) / 2);
+            SetTextColor(dc, dim);
+            crate::crashlog::stage(50);
+            let gw = text_w(dc, f.icon, &[0xE721u16]);
+            let gr = RECT { left: sr.left + px(12.0), top: sr.top, right: sr.right, bottom: sr.bottom };
+            put(dc, &gr, &[0xE721u16], f.icon, 0);
+            let tr = RECT { left: sr.left + px(12.0) + gw + px(8.0), top: sr.top, right: sr.right, bottom: sr.bottom };
+            put(dc, &tr, &"Search".encode_utf16().collect::<Vec<u16>>(), f.text, 0);
+            st.hits.push(Hit { rect: sr, what: What::Search });
+            x += sw + px(6.0);
+        }
+
+        let mut shown = fit(right_edge - x, cell, st.items.len());
+        let more = shown < st.items.len();
+        if more {
+            // Keep one button's room for the overflow menu.
+            shown = fit(right_edge - x - cell, cell, st.items.len());
+        }
+        st.shown = shown;
         let isz = px(24.0);
         for i in 0..shown {
             let rect = RECT { left: x, top: px(3.0), right: x + cell - px(2.0), bottom: h - px(3.0) };
@@ -1693,6 +1816,15 @@ mod native {
                 rrect(dc, &dot, if active { rgb(120, 190, 255) } else { rgb(150, 156, 180) }, px(3.0));
             }
             st.hits.push(Hit { rect, what: What::App(i) });
+            x += cell;
+        }
+        if more {
+            let mr = RECT { left: x, top: px(3.0), right: x + cell - px(2.0), bottom: h - px(3.0) };
+            draw_button_bg(dc, st, &mr, What::More, hover_bg, round);
+            SetTextColor(dc, white);
+            crate::crashlog::stage(51);
+            put(dc, &mr, &[0xE712u16], f.icon, 1);
+            st.hits.push(Hit { rect: mr, what: What::More });
             x += cell;
         }
         for font in [f.icon, f.text, f.small] {
@@ -1741,6 +1873,15 @@ mod tests {
             b.extend_from_slice(&[0, 0, 0, 0]);
         }
         b
+    }
+
+    #[test]
+    fn names_for_the_overflow_menu() {
+        assert_eq!(item_name("c:\\apps\\chrome.exe", "x"), "Chrome");
+        assert_eq!(item_name("", "hwnd:5"), "Hwnd:5");
+        assert!(blob_has(&blob_of(&["MSEdge"]), "msedge"));
+        assert!(blob_has(b"..MSEdge..", "MSEdge"));
+        assert!(!blob_has(b"nothing", "MSEdge"));
     }
 
     #[test]

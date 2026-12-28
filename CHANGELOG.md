@@ -2,6 +2,14 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.24.8] - 2026-12-29
+
+### Added
+- **Windows logo on the Start button** (it showed an empty box), and a **Search** pill next to it like the Windows taskbar has. Search opens Windows Search.
+- **Right-click menu like the Windows taskbar.** Anywhere on the dock: Task Manager, Show the desktop, Cascade windows, Show windows stacked, Show windows side by side, Windows taskbar settings. NEXORA's own dock settings and the switch back to the Windows taskbar sit at the bottom. Right-click on an app still offers Close window and Open new window first.
+- **Overflow menu.** The dock grows as you open more apps. If they ever fill the whole screen width, a "more" button lists the rest.
+- **Edge is on the dock** when it is pinned on the Windows taskbar (Windows pins it by app id, with no shortcut file, so it was missing).
+
 ## [2.24.7] - 2026-12-28
 
 ### Changed

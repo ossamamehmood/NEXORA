@@ -773,7 +773,7 @@ mod native {
     fn edge_exe() -> Option<String> {
         ["ProgramFiles(x86)", "ProgramFiles"]
             .iter()
-            .filter_map(|v| std::env::var_os(v))
+            .filter_map(std::env::var_os)
             .map(|d| PathBuf::from(d).join("Microsoft\\Edge\\Application\\msedge.exe"))
             .find(|p| p.exists())
             .map(|p| p.to_string_lossy().into_owned())

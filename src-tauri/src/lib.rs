@@ -1,6 +1,7 @@
 mod background;
 mod bar;
 mod commands;
+mod crashlog;
 mod devtray;
 mod pet;
 mod widget;
@@ -17,6 +18,8 @@ pub fn run() {
     if bar::watchdog_from_args() {
         return;
     }
+    crashlog::install();
+    crashlog::note("start");
     // A copy restarted with administrator rights waits for the old copy to close,
     // so the single-instance check doesn't send it back to the old window.
     let intent = nexora_core::platform::elevation::parse_args(std::env::args().skip(1));
@@ -89,6 +92,7 @@ pub fn run() {
         // Must be first: a second launch focuses the running window instead of
         // starting a second engine that could fight over Game Mode state.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            crashlog::note("another launch was handed to the copy that is already running");
             // Weekly care while NEXORA is already open: ask the window to start it.
             let intent = nexora_core::platform::elevation::parse_args(args.into_iter().skip(1));
             if intent.care {
@@ -104,6 +108,7 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
             let _ = handle_slot.set(handle.clone());
+            crashlog::note("setup");
             if let Err(e) = background::setup_tray(&handle) {
                 eprintln!("tray: {}", e);
             }
@@ -121,6 +126,7 @@ pub fn run() {
                     widget::show(&h);
                 });
             }
+            crashlog::note("ready");
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -286,6 +292,7 @@ pub fn run() {
             }
         }
         if let tauri::RunEvent::Exit = event {
+            crashlog::note("exit");
             // Put every Game Mode change back before the process ends.
             bar::shutdown();
             gaming.shutdown();

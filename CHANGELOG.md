@@ -2,6 +2,11 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.24.3] - 2026-12-28
+
+### Added
+- **Crash log.** If NEXORA ever stops unexpectedly, the reason is written to `crash.log` in NEXORA's data folder (`%LOCALAPPDATA%\NEXORA`), with the place in the code or the Windows error code. It also notes each start, so a launch that is handed to a copy already running shows up. It does nothing while NEXORA runs.
+
 ## [2.24.2] - 2026-12-28
 
 ### Changed

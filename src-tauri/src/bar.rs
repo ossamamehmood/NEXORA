@@ -243,7 +243,9 @@ pub fn start(app: &AppHandle) {
     // time, the bar is the suspect, so it is switched off (the Windows taskbar stays) instead of
     // crashing again on every start. It can be turned back on in Customize.
     let marker = nexora_core::data_dir().join("bar-boot.txt");
-    if marker.exists() {
+    let fault = nexora_core::data_dir().join("bar-fault.txt");
+    if marker.exists() || fault.exists() {
+        let _ = std::fs::remove_file(&fault);
         let _ = std::fs::remove_file(&marker);
         use tauri::Manager;
         if let Some(db) = app.try_state::<crate::commands::Db>() {
@@ -345,6 +347,7 @@ mod native {
     static PENDING: AtomicBool = AtomicBool::new(false);
     static HIDDEN: AtomicBool = AtomicBool::new(false);
     static CLOSING: AtomicBool = AtomicBool::new(false);
+    static FAULTED: AtomicBool = AtomicBool::new(false);
     static WATCHDOG: AtomicBool = AtomicBool::new(false);
     static CREATED_MSG: AtomicU32 = AtomicU32::new(0);
     static CFG: Mutex<Option<Cfg>> = Mutex::new(None);
@@ -591,6 +594,9 @@ mod native {
     // ------------------------------------------------------------ lifecycle
 
     pub fn open(app: &AppHandle, cfg: Cfg) {
+        if FAULTED.load(Ordering::SeqCst) {
+            return;
+        }
         let _ = APP.set(app.clone());
         if let Ok(mut c) = CFG.lock() {
             *c = Some(cfg);
@@ -786,14 +792,19 @@ mod native {
     /// borrowed for short moments: asking other programs' windows for their title or icon can let
     /// Windows deliver messages to the bar in the middle.
     unsafe fn rescan() -> bool {
+        crate::crashlog::stage(20);
         with(load_pins);
+        crate::crashlog::stage(21);
         let mut wins: Vec<Win> = Vec::new();
         EnumWindows(Some(collect), &mut wins as *mut Vec<Win> as isize);
+        crate::crashlog::stage(22);
         let front = GetForegroundWindow() as isize;
         let Some((pins, mut order, mut cache)) = with(|st| (st.pins.clone(), std::mem::take(&mut st.order), std::mem::take(&mut st.icons))) else {
             return false;
         };
+        crate::crashlog::stage(23);
         let items = build_items(&pins, &wins, &mut order);
+        crate::crashlog::stage(24);
         let mut icons: Vec<isize> = Vec::with_capacity(items.len());
         for it in &items {
             let ico = if !it.exe.is_empty() {
@@ -805,6 +816,7 @@ mod native {
             };
             icons.push(ico);
         }
+        crate::crashlog::stage(25);
         with(|st| {
             let changed = items != st.items || front != st.front || icons != st.item_icons;
             st.items = items;
@@ -893,7 +905,19 @@ mod native {
         }
     }
 
+    /// Runs if the bar thread hits a Windows fault: Windows' taskbar is given back and the bar stays
+    /// off for the rest of this run and the next start. NEXORA itself keeps running.
+    fn on_fault() {
+        FAULTED.store(true, Ordering::SeqCst);
+        HWND_RAW.store(0, Ordering::SeqCst);
+        RUNNING.store(false, Ordering::SeqCst);
+        let _ = std::fs::write(nexora_core::data_dir().join("bar-fault.txt"), "fault");
+        restore_native();
+    }
+
     fn run_inner() {
+        crate::crashlog::guard_this_thread(on_fault);
+        crate::crashlog::stage(1);
         // SAFETY: one window class, one window, hooks and the message loop all on this thread.
         unsafe {
             let hinst = GetModuleHandleW(null());
@@ -911,6 +935,7 @@ mod native {
                 lpszClassName: class.as_ptr(),
             };
             RegisterClassW(&wc);
+            crate::crashlog::stage(2);
             let cfg = CFG.lock().ok().and_then(|c| *c).unwrap_or(Cfg { on: true, opacity: 60, blur: true, top: false });
             let title = wide("NEXORA taskbar");
             let hwnd = CreateWindowExW(0x80 | 0x0800_0000 | 0x8 | 0x0008_0000, class.as_ptr(), title.as_ptr(), 0x8000_0000, 0, 0, 10, 10, null_mut(), null_mut(), hinst, null());
@@ -920,6 +945,7 @@ mod native {
             }
             HWND_RAW.store(hwnd as isize, Ordering::SeqCst);
             CREATED_MSG.store(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()), Ordering::SeqCst);
+            crate::crashlog::stage(3);
             let scale = GetDpiForWindow(hwnd).max(96) as f64 / 96.0;
             ST.with(|s| {
                 *s.borrow_mut() = Some(St {
@@ -941,10 +967,15 @@ mod native {
             });
             let mut ab = bar_data(hwnd);
             ab.callback = WM_APPBAR;
+            crate::crashlog::stage(4);
             SHAppBarMessage(ABM_NEW, &mut ab);
+            crate::crashlog::stage(5);
             glass(hwnd, cfg);
+            crate::crashlog::stage(6);
             place(hwnd, cfg, scale);
+            crate::crashlog::stage(7);
             rescan();
+            crate::crashlog::stage(8);
             // Show the bar only once it has drawn itself; if it cannot, Windows' taskbar stays as it is.
             if !render(hwnd) {
                 DestroyWindow(hwnd);
@@ -953,14 +984,19 @@ mod native {
                 RUNNING.store(false, Ordering::SeqCst);
                 return;
             }
+            crate::crashlog::stage(9);
             ShowWindow(hwnd, 4); // SW_SHOWNOACTIVATE
+            crate::crashlog::stage(10);
             // Only now, with our bar on screen, is Windows' taskbar put away, and a watchdog is
             // left behind to bring it back if NEXORA is ever killed.
             spawn_watchdog();
+            crate::crashlog::stage(11);
             hide_native();
+            crate::crashlog::stage(12);
             SetTimer(hwnd, T_TICK, TICK_MS, None);
             let hooks: Vec<*mut c_void> = [(3u32, 3u32), (0x16, 0x17), (0x8000, 0x8003)].iter().map(|&(a, b)| SetWinEventHook(a, b, null_mut(), Some(on_event), 0, 0, 0)).collect();
 
+            crate::crashlog::stage(13);
             let mut msg: MSG = std::mem::zeroed();
             while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
                 TranslateMessage(&msg);
@@ -1096,6 +1132,7 @@ mod native {
     }
 
     unsafe fn proc_inner(hwnd: *mut c_void, msg: u32, wp: usize, lp: isize) -> isize {
+        crate::crashlog::message(msg);
         let x = (lp & 0xFFFF) as i16 as i32;
         let y = ((lp >> 16) & 0xFFFF) as i16 as i32;
         match msg {
@@ -1319,6 +1356,7 @@ mod native {
         if w <= 0 || h <= 0 || w > 16000 || h > 400 {
             return false;
         }
+        crate::crashlog::stage(30);
         let opacity = with(|st| st.cfg.opacity).unwrap_or(55);
         let screen_dc = GetDC(null_mut());
         let mem = CreateCompatibleDC(screen_dc);
@@ -1335,12 +1373,15 @@ mod native {
             ReleaseDC(null_mut(), screen_dc);
             return false;
         }
+        crate::crashlog::stage(31);
         let old = SelectObject(mem, dib);
         let buf = std::slice::from_raw_parts_mut(bits as *mut u32, (w * h) as usize);
         let bg = bg_pixel(opacity);
         buf.fill(bg);
         SetBkMode(mem, 1);
+        crate::crashlog::stage(32);
         with(|st| draw(mem, w, h, st));
+        crate::crashlog::stage(33);
         // Anything the bar drew differs from the background: make it fully solid.
         for p in buf.iter_mut() {
             if *p != bg {
@@ -1350,7 +1391,9 @@ mod native {
         let size = SIZE { cx: w, cy: h };
         let src = POINT { x: 0, y: 0 };
         let blend = BLENDFUNCTION { BlendOp: 0, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: 1 };
+        crate::crashlog::stage(34);
         let ok = UpdateLayeredWindow(hwnd, screen_dc, null(), &size, mem, &src, 0, &blend, 2) != 0;
+        crate::crashlog::stage(35);
         SelectObject(mem, old);
         DeleteObject(dib);
         DeleteDC(mem);
@@ -1368,6 +1411,7 @@ mod native {
     unsafe fn draw(dc: *mut c_void, w: i32, h: i32, st: &mut St) {
         let s = st.scale;
         let px = |v: f64| (v * s).round() as i32;
+        crate::crashlog::stage(40);
         let face_i = wide("Segoe MDL2 Assets");
         let face_t = wide("Segoe UI");
         let f = Fonts {

@@ -2,6 +2,12 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.24.4] - 2026-12-28
+
+### Fixed
+- **A fault in the taskbar can no longer close NEXORA.** The crash log from 2.24.3 showed a Windows access violation (0xc0000005) inside a system call on the taskbar thread. If that ever happens now, only the taskbar thread is ended, the Windows taskbar is given back, the bar stays off, and NEXORA keeps running.
+- **Crash log names the spot.** It now records the Windows file and offset of the fault, what was being read or written, and the step the taskbar was on, so the root cause can be fixed.
+
 ## [2.24.3] - 2026-12-28
 
 ### Added

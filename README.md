@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.24.2" src="https://img.shields.io/badge/version-2.24.2-B04CFF?style=flat-square" />
+  <img alt="version 2.24.3" src="https://img.shields.io/badge/version-2.24.3-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -35,6 +35,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 
 ## What's new in 2.9
 
+- **2.24.3:** A crash log (`crash.log` in NEXORA's data folder) records why NEXORA stopped if it ever does.
 - **2.24.2:** The NEXORA taskbar is now off until you turn it on in Customize, so the app starts exactly as before and your Windows taskbar is left alone.
 - **2.24.1:** Fixes the crash when the new taskbar started. The bar is now drawn the same way the battery strip was, a message from Windows can no longer take NEXORA down, and if NEXORA ever stops in the first seconds with the bar on, the bar switches itself off next time so the app keeps working.
 - **2.24.0:** NEXORA's own glass taskbar. It takes the place of the Windows taskbar while NEXORA runs, with your pinned apps, open windows, clock, laptop battery and wireless device batteries, and a Customize tab for transparency, blur and top or bottom. The Windows taskbar always comes back when you turn it off, quit NEXORA or even end it from Task Manager. Also lighter background device scans.

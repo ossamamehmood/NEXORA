@@ -280,6 +280,11 @@ export interface AppSettings {
   bar_opacity: number;
   bar_blur: boolean;
   bar_top: boolean;
+  bar_search: 'hidden' | 'icon' | 'label' | 'box';
+  bar_task_view: boolean;
+  bar_start: 'glass' | 'logo' | 'orb';
+  bar_size: 'small' | 'medium' | 'large';
+  bar_clock: boolean;
   widget_on_close: boolean;
   widget_on_top: boolean;
   widget_locked: boolean;

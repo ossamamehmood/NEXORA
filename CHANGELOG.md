@@ -2,6 +2,14 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.24.9] - 2026-12-29
+
+### Added
+- **Store apps on the dock.** WhatsApp, Calculator, Photos and the other Microsoft Store apps pinned to the Windows taskbar were missing because Windows pins them by app id, with no shortcut file. They now show in the same place, with their own icon, open when clicked, and join their window once running.
+- **New Start button**, in three looks you can switch in Customize: a glass tile (default), the logo alone, or a round orb. It still opens the Windows Start menu.
+- **Search in all four Windows forms:** hidden, icon, icon and label, or a search box. The box is drawn as frosted glass. It shrinks to a smaller form by itself when the screen is short of room.
+- **Task view button** (Win+Tab), icon size (small, medium, large) and a switch for the clock and date.
+
 ## [2.24.8] - 2026-12-29
 
 ### Added

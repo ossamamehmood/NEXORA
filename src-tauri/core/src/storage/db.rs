@@ -77,6 +77,16 @@ pub struct AppSettings {
     pub bar_blur: bool,
     /// Put the bar along the top of the screen instead of the bottom.
     pub bar_top: bool,
+    /// The dock's search: "hidden", "icon", "label" (icon and word) or "box".
+    pub bar_search: String,
+    /// A Task view button on the dock (Win+Tab).
+    pub bar_task_view: bool,
+    /// Look of the Start button: "glass", "logo" or "orb".
+    pub bar_start: String,
+    /// Size of the dock's icons: "small", "medium" or "large".
+    pub bar_size: String,
+    /// Show the clock and date on the dock.
+    pub bar_clock: bool,
     /// Show the small desktop widget when the main window is closed to the tray.
     pub widget_on_close: bool,
     /// Keep the widget above other windows.
@@ -146,6 +156,11 @@ impl Default for AppSettings {
             bar_opacity: 55,
             bar_blur: true,
             bar_top: false,
+            bar_search: "box".into(),
+            bar_task_view: false,
+            bar_start: "glass".into(),
+            bar_size: "medium".into(),
+            bar_clock: true,
             widget_on_close: true,
             widget_on_top: true,
             widget_locked: false,

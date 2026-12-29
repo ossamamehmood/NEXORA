@@ -1778,7 +1778,9 @@ mod native {
     }
 
     /// The four panes of the Windows logo, centred on (cx, cy).
-    unsafe fn logo(dc: *mut c_void, cx: i32, cy: i32, pane: i32, gap: i32, upper: u32, lower: u32, radius: i32) {
+    unsafe fn logo(dc: *mut c_void, cx: i32, cy: i32, pane: (i32, i32), colors: (u32, u32), radius: i32) {
+        let (pane, gap) = pane;
+        let (upper, lower) = colors;
         let total = 2 * pane + gap;
         let (lx, ly) = (cx - total / 2, cy - total / 2);
         for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
@@ -2020,14 +2022,14 @@ mod native {
                 1 => {
                     // Just the logo, in light blue.
                     draw_button_bg(dc, st, &srect, What::Start, hover_bg, round);
-                    logo(dc, cx, cy, px(9.0), px(2.0), rgb(150, 212, 255), rgb(70, 150, 255), px(2.0));
+                    logo(dc, cx, cy, (px(9.0), px(2.0)), (rgb(150, 212, 255), rgb(70, 150, 255)), px(2.0));
                 }
                 2 => {
                     // A round glass orb.
                     let (a, b) = if hov { ((124, 204, 255), (128, 108, 255)) } else { ((92, 174, 255), (96, 100, 238)) };
                     grad_tile(dc, &square, a, b, tile / 2);
                     outline(dc, &square, rgb(160, 200, 255), tile / 2);
-                    logo(dc, cx, cy, px(7.0), px(2.0), rgb(255, 255, 255), rgb(226, 238, 255), px(1.0));
+                    logo(dc, cx, cy, (px(7.0), px(2.0)), (rgb(255, 255, 255), rgb(226, 238, 255)), px(1.0));
                 }
                 _ => {
                     // A rounded glass tile with a soft highlight along its top edge.
@@ -2036,7 +2038,7 @@ mod native {
                     grad_tile(dc, &square, a, b, rad);
                     fill(dc, &RECT { left: square.left + rad, top: square.top + 1, right: square.right - rad, bottom: square.top + 2 }, rgb(196, 224, 255));
                     outline(dc, &square, rgb(150, 190, 255), rad);
-                    logo(dc, cx, cy, px(7.0), px(2.0), rgb(255, 255, 255), rgb(226, 238, 255), px(1.0));
+                    logo(dc, cx, cy, (px(7.0), px(2.0)), (rgb(255, 255, 255), rgb(226, 238, 255)), px(1.0));
                 }
             }
         }

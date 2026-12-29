@@ -296,7 +296,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.25.0');
+      return r('2.25.1');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {

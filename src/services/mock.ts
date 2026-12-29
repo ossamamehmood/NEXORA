@@ -296,7 +296,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.24.9');
+      return r('2.25.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -664,6 +664,11 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       return r(undefined);
     case 'pet_env':
       return r({ area: { x: 0, y: 0, w: 1280, h: 720 }, scale: 1, pet: { x: 0, y: 0, w: 168, h: 176 }, widget: { x: 980, y: 140, w: 232, h: 256 }, feetX: 84, feetY: 172, seatOverlap: 22 });
+    case 'agent_listen':
+      await wait(1200);
+      return r('open notepad and write hello from nexora');
+    case 'agent_do':
+      return r({ known: true, ok: true, reply: 'Opening Notepad and typing your text.' });
     case 'voice_listen':
       await wait(1200);
       return r('open file explorer');

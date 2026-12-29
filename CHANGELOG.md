@@ -2,6 +2,20 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.25.0] - 2026-12-29
+
+### Added
+- **Speak button on the widget**, replacing the Recycle Bin chip. Press it, say what you want, and the agent does it. The microphone only opens after you press, and closes by itself.
+- **A new offline command engine written in Rust.** No AI, no account, no key. Say or type "open Chrome", "open Firefox", "open File Explorer", "open Bluetooth settings", "open the Start menu", "open Downloads", "search for cats on YouTube", "open github.com", "volume down", "take a screenshot", or "open a new Notepad and write hello". Several commands in one sentence work too.
+- **Typing into apps.** "Write ..." types into the window it just opened, or the one in front. It refuses to type if it cannot bring that window forward, and never types into NEXORA itself.
+- Free speech recognition (Windows dictation, offline) for the Speak button and the Talk tab.
+
+### Changed
+- The buddy no longer talks on its own. Bubbles are silent text. He only answers out loud after you press Speak or Talk. Random tips and the spoken greeting are gone; the only unprompted bubble is a memory warning.
+
+### Safety
+- The agent never shuts down, restarts, signs out, deletes or formats. Spoken words are never run as raw commands: apps come from a fixed table, Start menu shortcuts or installed apps.
+
 ## [2.24.9] - 2026-12-29
 
 ### Added

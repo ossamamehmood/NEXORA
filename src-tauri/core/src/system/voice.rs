@@ -52,6 +52,29 @@ pub fn script(phrases: &[String]) -> String {
     )
 }
 
+/// The PowerShell that listens once to anything said (the Windows dictation grammar), for as long
+/// as the person is speaking, up to about twenty seconds. Used by the Speak button.
+pub fn free_script() -> String {
+    "$ErrorActionPreference='Stop'\n\
+     try {\n\
+     Add-Type -AssemblyName System.Speech\n\
+     $all=[System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()\n\
+     $info=$all | Where-Object { $_.Culture.Name -like 'en-*' } | Select-Object -First 1\n\
+     if(-not $info){ $info=$all | Select-Object -First 1 }\n\
+     if(-not $info){ Write-Output 'ERR:norecognizer'; exit }\n\
+     $e=New-Object System.Speech.Recognition.SpeechRecognitionEngine($info)\n\
+     $e.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))\n\
+     $e.SetInputToDefaultAudioDevice()\n\
+     $e.BabbleTimeout=[TimeSpan]::FromSeconds(18)\n\
+     $e.EndSilenceTimeout=[TimeSpan]::FromSeconds(1.4)\n\
+     $e.EndSilenceTimeoutAmbiguous=[TimeSpan]::FromSeconds(1.8)\n\
+     $r=$e.Recognize([TimeSpan]::FromSeconds(6))\n\
+     if($r -and $r.Text){ Write-Output ('OK:'+$r.Text) } else { Write-Output 'NONE' }\n\
+     $e.Dispose()\n\
+     } catch { Write-Output ('ERR:'+$_.Exception.Message) }\n"
+        .to_string()
+}
+
 /// What the PowerShell printed, as a result: Some(text) heard, None heard nothing clear.
 pub fn parse(out: &str) -> Result<Option<String>, String> {
     let line = out.lines().map(str::trim).find(|l| l.starts_with("OK:") || l.starts_with("ERR:") || *l == "NONE");
@@ -101,13 +124,36 @@ pub fn listen(phrases: &[String]) -> Result<Option<String>, String> {
     }
 }
 
+/// Listens once to anything said, with no fixed list. Blocks for up to about half a minute,
+/// so call it from a worker thread. Only runs when the person presses Speak.
+pub fn listen_free() -> Result<Option<String>, String> {
+    #[cfg(not(windows))]
+    {
+        Err("Voice commands need Windows.".into())
+    }
+    #[cfg(windows)]
+    {
+        if LISTENING.swap(true, Ordering::SeqCst) {
+            return Err("Already listening.".into());
+        }
+        let r = run_script(&free_script(), 30);
+        LISTENING.store(false, Ordering::SeqCst);
+        r
+    }
+}
+
 #[cfg(windows)]
 fn run(phrases: &[String]) -> Result<Option<String>, String> {
+    run_script(&script(phrases), 20)
+}
+
+#[cfg(windows)]
+fn run_script(script: &str, limit_secs: u64) -> Result<Option<String>, String> {
     use crate::platform::{gentle_command, system_tool};
     use std::io::Read;
     use std::process::Stdio;
     use std::time::{Duration, Instant};
-    let enc = utf16_base64(&script(phrases));
+    let enc = utf16_base64(script);
     let mut child = gentle_command(&system_tool("WindowsPowerShell\\v1.0\\powershell.exe"))
         .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &enc])
         .stdout(Stdio::piped())
@@ -118,7 +164,7 @@ fn run(phrases: &[String]) -> Result<Option<String>, String> {
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
-            Ok(None) if start.elapsed() > Duration::from_secs(20) => {
+            Ok(None) if start.elapsed() > Duration::from_secs(limit_secs) => {
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err("Windows speech took too long.".into());
@@ -149,6 +195,15 @@ mod tests {
         let s = script(&["open explorer".into(), "what's up".into()]);
         assert!(s.contains("'open explorer','what''s up'"));
         assert!(s.contains("Recognize([TimeSpan]::FromSeconds(7))"));
+    }
+
+    #[test]
+    fn free_listening_uses_dictation_and_ends_by_itself() {
+        let s = free_script();
+        assert!(s.contains("DictationGrammar"));
+        assert!(s.contains("EndSilenceTimeout"));
+        assert!(s.contains("Recognize("));
+        assert!(!s.contains("{{"));
     }
 
     #[test]

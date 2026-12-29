@@ -3,7 +3,7 @@ import type { BuddyState } from '../features/Buddy';
 
 /** Messages between the widget and the desktop pet. Both are tiny pages in their own windows. */
 export type PetMsg =
-  | { t: 'play'; state?: BuddyState; ms?: number; say?: string; sayMs?: number }
+  | { t: 'play'; state?: BuddyState; ms?: number; say?: string; sayMs?: number; aloud?: boolean }
   | { t: 'errand'; rid: number; x: number; y: number; w: number; h: number }
   | { t: 'pressed'; rid: number }
   | { t: 'clicked' }

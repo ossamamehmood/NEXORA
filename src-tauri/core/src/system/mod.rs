@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod assistant;
 pub mod apps;
 pub mod battery;
 pub mod devices;

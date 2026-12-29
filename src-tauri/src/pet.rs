@@ -227,6 +227,44 @@ pub async fn voice_listen(phrases: Vec<String>) -> Result<Option<String>, String
     tauri::async_runtime::spawn_blocking(move || nexora_core::system::voice::listen(&phrases)).await.map_err(|e| e.to_string())?
 }
 
+/// What the agent made of a sentence and did about it.
+#[derive(serde::Serialize)]
+pub struct AgentReply {
+    /// False when the sentence is not something the agent does on Windows (the buddy's own
+    /// commands and NEXORA pages are handled by the page).
+    pub known: bool,
+    pub ok: bool,
+    pub reply: String,
+}
+
+/// Does what was said or typed: opens apps, settings, folders and sites, types into Notepad,
+/// presses shortcuts. Runs on a worker thread because opening a window can take a few seconds.
+#[tauri::command]
+pub async fn agent_do(text: String) -> Result<AgentReply, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let plan = nexora_core::system::assistant::plan(&text);
+        if !plan.known() {
+            return AgentReply { known: false, ok: false, reply: plan.reply() };
+        }
+        if plan.refused.is_some() {
+            return AgentReply { known: true, ok: false, reply: plan.reply() };
+        }
+        match nexora_core::system::assistant::run(&plan) {
+            Ok(reply) => AgentReply { known: true, ok: true, reply },
+            Err(e) => AgentReply { known: true, ok: false, reply: e },
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Listens once for anything said (offline, built-in Windows speech). Only runs when the person
+/// presses Speak, then the microphone closes by itself.
+#[tauri::command]
+pub async fn agent_listen() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(nexora_core::system::voice::listen_free).await.map_err(|e| e.to_string())?
+}
+
 /// Keeps him in front of the widget when he walks over to press a button.
 #[tauri::command]
 pub fn pet_restack(app: AppHandle) {

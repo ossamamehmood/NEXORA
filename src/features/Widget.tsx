@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { ExternalLink, Gamepad2, Lock, Search, Sparkles, Unlock, X, Zap, Gauge, Trash2 } from 'lucide-react';
+import { ExternalLink, Gamepad2, Lock, Search, Sparkles, Unlock, X, Zap, Gauge, Mic } from 'lucide-react';
 import { api, isDesktop, onGameModeChanged } from '../services/api';
 import { applyTheme } from '../lib/app-state';
 import { bytes, cx } from '../lib/format';
 import { petListen, petSend } from '../services/petbus';
 import type { BuddyState } from './Buddy';
-import type { AppSettings, GamingModeState, PowerPlan, RecycleBinInfo } from '../types';
+import { listenAndRun } from '../lib/agentrun';
+import type { AppSettings, GamingModeState, PowerPlan } from '../types';
 
 type Scan = { s: 'idle' } | { s: 'scanning' } | { s: 'found'; bytes: number; files: number } | { s: 'cleaning' };
 
@@ -31,14 +32,13 @@ export function Widget() {
   const [cpu, setCpu] = useState(0);
   const [ram, setRam] = useState({ used: 0, total: 0 });
   const [disk, setDisk] = useState<[number, number]>([0, 0]);
-  const [bin, setBin] = useState<RecycleBinInfo | null>(null);
   const [plans, setPlans] = useState<PowerPlan[]>([]);
   const [game, setGame] = useState<GamingModeState | null>(null);
   const [scan, setScan] = useState<Scan>({ s: 'idle' });
   const [busyRam, setBusyRam] = useState(false);
   const [locked, setLocked] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  const [armBin, setArmBin] = useState(false);
+  const [listening, setListening] = useState(false);
   const [paused, setPaused] = useState(false);
   const [version, setVersion] = useState('');
   const [ripple, setRipple] = useState<string | null>(null);
@@ -48,7 +48,7 @@ export function Widget() {
   const refRam = useRef<HTMLButtonElement>(null);
   const refScan = useRef<HTMLButtonElement>(null);
   const refGame = useRef<HTMLButtonElement>(null);
-  const refBin = useRef<HTMLButtonElement>(null);
+  const refSpeak = useRef<HTMLButtonElement>(null);
   const refPlan = useRef<HTMLButtonElement>(null);
   const lockedRef = useRef(false);
   lockedRef.current = locked;
@@ -56,11 +56,10 @@ export function Widget() {
 
   // The buddy lives in its own window; these just send it a mood and a line.
   const play = useCallback((state: BuddyState, ms = 0) => void petSend({ t: 'play', state, ms }), []);
-  const say = useCallback((text: string, ms = 3800) => void petSend({ t: 'play', say: text, sayMs: ms }), []);
+  const say = useCallback((text: string, ms = 3800, aloud = false) => void petSend({ t: 'play', say: text, sayMs: ms, aloud }), []);
 
   const loadSlow = useCallback(() => {
     api.widgetDiskSpace().then(setDisk).catch(() => undefined);
-    api.recycleBin().then(setBin).catch(() => undefined);
     api.game().then(setGame).catch(() => undefined);
     api.powerPlans().then(setPlans).catch(() => undefined);
   }, []);
@@ -244,26 +243,29 @@ export function Widget() {
     play('idle');
   };
 
-  const emptyBin = async () => {
-    if (!bin || bin.items === 0) return;
-    if (!armBin) {
-      setArmBin(true);
-      say('Tap again to empty it for good.', 3500);
-      window.setTimeout(() => setArmBin(false), 4000);
-      return;
-    }
-    setArmBin(false);
-    play('clean');
+  // Speak: the microphone opens only now, listens once, and the agent does what was said.
+  const speakNow = async () => {
+    if (listening) return;
+    setListening(true);
+    play('wave', 1200);
+    say("I'm listening. Tell me what to do.", 12000);
     try {
-      const r = await api.runTask('empty_recycle_bin');
-      setStatus(r.success ? 'Recycle Bin emptied' : r.message);
-      say(r.success ? 'Bin emptied!' : "Couldn't empty it", 3000);
-      api.recycleBin().then(setBin).catch(() => undefined);
-      api.widgetDiskSpace().then(setDisk).catch(() => undefined);
-    } catch {
-      setStatus("Couldn't empty the Recycle Bin");
+      const r = await listenAndRun();
+      if (!r) {
+        say("I didn't catch that. Press Speak and try again.", 3800);
+      } else if (r.kind === 'buddy') {
+        say(r.reply, 2600, true);
+        void petSend({ t: 'cmd', id: r.cmd.id });
+      } else {
+        setStatus(`"${r.heard}"`);
+        say(r.reply, 5200, true);
+        play(r.ok ? 'cheer' : 'idle', 1400);
+      }
+    } catch (e) {
+      say(String(e).replace(/^Error: /, '').slice(0, 120) || "I can't use the microphone right now.", 5200);
+    } finally {
+      setListening(false);
     }
-    play('cheer', 1400);
   };
 
   const cyclePlan = async () => {
@@ -391,9 +393,9 @@ export function Widget() {
           </div>
 
           <div className="relative mt-auto grid grid-cols-2 gap-1.5 px-2 pb-2 pt-1.5">
-            <Chip btnRef={refBin} onClick={() => via(refBin.current, emptyBin)} disabled={!bin || bin.items === 0} warn={armBin} title="Empty the Recycle Bin">
-              <Trash2 className="size-3 shrink-0" />
-              <span className="truncate">{armBin ? 'Tap to confirm' : bin && bin.items > 0 ? `Bin ${bytes(bin.bytes, 0)}` : 'Bin is empty'}</span>
+            <Chip btnRef={refSpeak} onClick={() => via(refSpeak.current, speakNow)} disabled={listening} warn={listening} title="Press, then say what you want: open Chrome, open Notepad and write hello...">
+              <Mic className="size-3 shrink-0" />
+              <span className="truncate">{listening ? 'Listening...' : 'Speak'}</span>
             </Chip>
             <Chip btnRef={refPlan} onClick={() => via(refPlan.current, cyclePlan)} disabled={plans.length < 2} title="Switch power plan">
               <Gauge className="size-3 shrink-0" />

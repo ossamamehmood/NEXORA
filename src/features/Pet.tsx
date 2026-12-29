@@ -4,7 +4,7 @@ import { applyTheme } from '../lib/app-state';
 import { lookOf, speak, DEFAULT_LOOK, type Look } from '../lib/look';
 import { Buddy, type BuddyKind, type BuddyState } from './Buddy';
 import { ShipGlass, ShipHull } from './Ship';
-import { PHRASES, interpret } from '../lib/voice';
+import { listenAndRun } from '../lib/agentrun';
 import { petListen, petSend, onTauri, type PetMsg } from '../services/petbus';
 import {
   countReversals,
@@ -84,10 +84,11 @@ export function Pet() {
     setBase(s);
     if (ms > 0) stateTimer.current = window.setTimeout(() => setBase('idle'), ms);
   }, []);
-  const say = useCallback((text: string, ms = 3200) => {
+  // He only talks out loud when `aloud` is set (an answer to Speak); every other bubble is silent text.
+  const say = useCallback((text: string, ms = 3200, aloud = false) => {
     window.clearTimeout(sayTimer.current);
     setSaid(text);
-    if (voice.current) speak(text, kindRef.current === 'mira');
+    if (aloud && voice.current) speak(text, kindRef.current === 'mira');
     sayTimer.current = window.setTimeout(() => setSaid(null), ms);
   }, []);
 
@@ -372,24 +373,14 @@ export function Pet() {
     if (ep === epoch.current) await goHome('dash');
   }, [cancelTrip, goHome, goTo, play, refreshEnv, say]);
 
-  // Now and then (every 9 to 14 minutes, only when nothing else is going on) he says something useful.
+  // Every 9 to 14 minutes, only when idle: a silent warning if memory is nearly full. Nothing else.
   const chatter = useCallback(async () => {
     const m = await api.metrics().catch(() => null);
     const ram = m ? (m.used_memory_bytes / Math.max(1, m.total_memory_bytes)) * 100 : 0;
     if (ram >= 85) {
       play('wave', 1500);
       say(`Memory is ${Math.round(ram)}% full. Click me, then Free RAM.`, 5200);
-      return;
     }
-    const tips = [
-      'Stretch your shoulders. I will wait.',
-      'Tip: Game Mode puts everything back when you are done.',
-      'Click me for shortcuts to Downloads, Desktop and more.',
-      'Quick scan in the widget changes nothing until you press Clean.',
-      'Drink some water!',
-    ];
-    play('cheer', 1500);
-    say(tips[Math.floor(Math.random() * tips.length)], 4200);
   }, [play, say]);
 
   /** "Follow me": for about 25 seconds he trots after the mouse pointer and stands next to it. */
@@ -471,15 +462,17 @@ export function Pet() {
     voice.current = false;
     say("I'm listening...", 9500);
     try {
-      const heard = await api.voiceListen(PHRASES);
+      const r = await listenAndRun();
       voice.current = wasTalking;
-      const cmd = heard ? interpret(heard) : null;
-      if (!cmd) {
+      if (!r) {
         play('idle', 0);
         say("Sorry, I didn't catch that. Try again?", 3000);
+      } else if (r.kind === 'buddy') {
+        say(r.reply, 2600, true);
+        await quick(r.cmd.id, true);
       } else {
-        say(cmd.reply, 2600);
-        await quick(cmd.id, true);
+        play(r.ok ? 'cheer' : 'idle', 1400);
+        say(r.reply, 5200, true);
       }
     } catch (e) {
       say(String(e).replace(/^Error: /, '').slice(0, 110) || "I can't use the microphone right now.", 5200);
@@ -615,7 +608,7 @@ export function Pet() {
       else await goHome();
       play('wave', 1600);
       const h = new Date().getHours();
-      say(`${h < 5 ? 'Up late?' : h < 12 ? 'Good morning!' : h < 18 ? 'Good afternoon!' : 'Good evening!'} Click me for shortcuts.`, 4200);
+      say(`${h < 5 ? 'Up late?' : h < 12 ? 'Good morning!' : h < 18 ? 'Good afternoon!' : 'Good evening!'} Press Speak on my widget to give me a task.`, 4200);
     })();
     const offs: Array<() => void> = [];
     let dead = false;
@@ -629,7 +622,7 @@ export function Pet() {
             else if (sweepOn.current) void finishSweep();
             else play(m.state, m.ms ?? 0);
           }
-          if (m.say) say(m.say, m.sayMs);
+          if (m.say) say(m.say, m.sayMs, m.aloud === true);
         } else if (m.t === 'errand') void errand(m);
         else if (m.t === 'home') void goHome();
         else if (m.t === 'cmd') void quick(m.id);

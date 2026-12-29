@@ -5,7 +5,8 @@ import { useApp } from '../lib/app-state';
 import { cx } from '../lib/format';
 import { PageHeader, SectionTitle, Toggle } from '../components/ui';
 import { Buddy, type BuddyKind, type BuddyState } from './Buddy';
-import { COMMANDS, PHRASES, interpret, type VoiceCommand } from '../lib/voice';
+import { COMMANDS, type VoiceCommand } from '../lib/voice';
+import { runAgent } from '../lib/agentrun';
 import { petSend } from '../services/petbus';
 import type { Section } from '../types';
 import { HATS, SKINS, TEES, VISORS, lookOf, speak } from '../lib/look';
@@ -140,11 +141,20 @@ function Talk({ voiceOn, kind }: { voiceOn: boolean; kind: BuddyKind }) {
     await api.agentOpen(cmd.id).catch(() => setStatus('Windows could not do that.'));
   };
 
+  const handle = async (said: string) => {
+    setStatus('Working on it...');
+    const r = await runAgent(said).catch(() => null);
+    if (!r) return setStatus('Something went wrong. Try again.');
+    if (r.kind === 'buddy') return run(r.cmd);
+    setStatus(r.reply);
+    if (voiceOn && r.ok) speak(r.reply, kind === 'mira');
+  };
+
   const submit = () => {
-    const cmd = interpret(text);
-    if (!cmd) return setStatus("I don't know that one yet. Tap 'What can I say?' to see the list.");
+    const said = text.trim();
+    if (!said) return;
     setText('');
-    void run(cmd);
+    void handle(said);
   };
 
   const listen = async () => {
@@ -152,10 +162,11 @@ function Talk({ voiceOn, kind }: { voiceOn: boolean; kind: BuddyKind }) {
     setListening(true);
     setStatus('Listening... say it now.');
     try {
-      const heard = await api.voiceListen(PHRASES);
-      const cmd = heard ? interpret(heard) : null;
-      if (cmd) await run(cmd);
-      else setStatus("Sorry, I didn't catch that. Try again, a little closer to the mic.");
+      const heard = await api.agentListen();
+      if (heard) {
+        setStatus(`"${heard}"`);
+        await handle(heard);
+      } else setStatus("Sorry, I didn't catch that. Try again, a little closer to the mic.");
     } catch (e) {
       setStatus(String(e).replace(/^Error: /, ''));
     } finally {
@@ -168,13 +179,13 @@ function Talk({ voiceOn, kind }: { voiceOn: boolean; kind: BuddyKind }) {
       <SectionTitle>Talk to your agent</SectionTitle>
       <div className="panel !rounded-2xl p-4 space-y-3">
         <p className="text-xs text-ink-3 leading-relaxed">
-          Press the mic and say something like "open file explorer", "lock the PC" or "volume down", or just type it. It only does things from a fixed, safe list. It never shuts down, restarts or closes anything, and the microphone is only open for a few seconds after you press the button. Speech is recognised by Windows itself, offline.
+          Press Talk and say something like "open Chrome", "open Bluetooth settings", "open a new Notepad and write hello", "search for cats on YouTube" or "volume down", or just type it. It works offline with no account or key. It never shuts down, restarts, signs out or deletes anything, and the microphone is only open for a few seconds after you press the button. Speech is recognised by Windows itself.
         </p>
         <div className="flex items-center gap-2">
           <button className={cx('btn-primary btn-sm shrink-0', listening && 'opacity-70')} onClick={() => void listen()} disabled={listening} aria-label="Listen for a command">
             <Mic className="size-3.5" /> {listening ? 'Listening...' : 'Talk'}
           </button>
-          <input className="field flex-1" placeholder="Or type: open downloads, show my devices, volume up..." value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} aria-label="Type a command" />
+          <input className="field flex-1" placeholder="Or type: open firefox, open notepad and write..., bluetooth settings" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} aria-label="Type a command" />
           <button className="btn-ghost btn-sm shrink-0" onClick={submit} disabled={!text.trim()} aria-label="Run the command"><Send className="size-3.5" /></button>
         </div>
         <div className="flex items-center justify-between gap-3 min-h-5">

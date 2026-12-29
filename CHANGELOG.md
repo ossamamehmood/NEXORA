@@ -2,6 +2,11 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.25.1] - 2026-12-29
+
+### Fixed
+- **Speak and Talk failed with "Exception calling InstalledRecognizers".** The listener no longer asks Windows to list recognizers (that call crashes on some PCs). It opens the default recognizer, then tries English variants, and runs in a single-threaded PowerShell as speech needs. If none exists, you now get a clear message.
+
 ## [2.25.0] - 2026-12-29
 
 ### Added

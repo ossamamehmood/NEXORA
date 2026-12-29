@@ -27,21 +27,19 @@ pub fn clean(phrases: &[String]) -> Vec<String> {
 }
 
 /// The PowerShell that listens once. Phrases are plain words (see `clean`), so quoting them is safe.
+const ENGINE: &str = "$e=$null; foreach($c in @($null,'en-US','en-GB','en-IN','en-AU','en-CA')){ try { if($c){ $e=New-Object System.Speech.Recognition.SpeechRecognitionEngine((New-Object System.Globalization.CultureInfo($c))) } else { $e=New-Object System.Speech.Recognition.SpeechRecognitionEngine } ; if($e){ break } } catch { $e=$null } }; if(-not $e){ Write-Output 'ERR:norecognizer'; exit }";
+
 pub fn script(phrases: &[String]) -> String {
     let list = phrases.iter().map(|p| format!("'{}'", p.replace('\'', "''"))).collect::<Vec<_>>().join(",");
     format!(
         "$ErrorActionPreference='Stop'\n\
          try {{\n\
          Add-Type -AssemblyName System.Speech\n\
-         $all=[System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()\n\
-         $info=$all | Where-Object {{ $_.Culture.Name -like 'en-*' }} | Select-Object -First 1\n\
-         if(-not $info){{ $info=$all | Select-Object -First 1 }}\n\
-         if(-not $info){{ Write-Output 'ERR:norecognizer'; exit }}\n\
-         $e=New-Object System.Speech.Recognition.SpeechRecognitionEngine($info)\n\
+         {ENGINE}\n\
          $c=New-Object System.Speech.Recognition.Choices\n\
          foreach($p in @({list})){{ $c.Add($p) }}\n\
          $b=New-Object System.Speech.Recognition.GrammarBuilder\n\
-         $b.Culture=$info.Culture\n\
+         $b.Culture=$e.RecognizerInfo.Culture\n\
          $b.Append($c)\n\
          $e.LoadGrammar((New-Object System.Speech.Recognition.Grammar($b)))\n\
          $e.SetInputToDefaultAudioDevice()\n\
@@ -58,11 +56,7 @@ pub fn free_script() -> String {
     "$ErrorActionPreference='Stop'\n\
      try {\n\
      Add-Type -AssemblyName System.Speech\n\
-     $all=[System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()\n\
-     $info=$all | Where-Object { $_.Culture.Name -like 'en-*' } | Select-Object -First 1\n\
-     if(-not $info){ $info=$all | Select-Object -First 1 }\n\
-     if(-not $info){ Write-Output 'ERR:norecognizer'; exit }\n\
-     $e=New-Object System.Speech.Recognition.SpeechRecognitionEngine($info)\n\
+     ENGINE_LINE\n\
      $e.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))\n\
      $e.SetInputToDefaultAudioDevice()\n\
      $e.BabbleTimeout=[TimeSpan]::FromSeconds(18)\n\
@@ -72,7 +66,7 @@ pub fn free_script() -> String {
      if($r -and $r.Text){ Write-Output ('OK:'+$r.Text) } else { Write-Output 'NONE' }\n\
      $e.Dispose()\n\
      } catch { Write-Output ('ERR:'+$_.Exception.Message) }\n"
-        .to_string()
+        .replace("ENGINE_LINE", ENGINE)
 }
 
 /// What the PowerShell printed, as a result: Some(text) heard, None heard nothing clear.
@@ -155,7 +149,7 @@ fn run_script(script: &str, limit_secs: u64) -> Result<Option<String>, String> {
     use std::time::{Duration, Instant};
     let enc = utf16_base64(script);
     let mut child = gentle_command(&system_tool("WindowsPowerShell\\v1.0\\powershell.exe"))
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &enc])
+        .args(["-NoProfile", "-NonInteractive", "-Sta", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &enc])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -204,6 +198,8 @@ mod tests {
         assert!(s.contains("EndSilenceTimeout"));
         assert!(s.contains("Recognize("));
         assert!(!s.contains("{{"));
+        assert!(!s.contains("ENGINE_LINE"));
+        assert!(!s.contains("InstalledRecognizers"));
     }
 
     #[test]

@@ -99,6 +99,8 @@ pub struct Pin {
     pub lnk: String,
     /// Lower-case program path, empty when it could not be read.
     pub exe: String,
+    /// Store apps (WhatsApp, Calculator, Photos...) are pinned by app id and have no program path.
+    pub aumid: String,
 }
 
 /// A top-level window worth a button.
@@ -109,6 +111,8 @@ pub struct Win {
     pub exe: String,
     /// Windows that must not be merged with others of the same program (store apps share one host).
     pub alone: bool,
+    /// App id of a Store app's window, empty for ordinary programs.
+    pub aumid: String,
 }
 
 /// One button on the bar: an app, with the windows it has open (top of the z-order first).
@@ -118,10 +122,27 @@ pub struct Item {
     pub exe: String,
     pub pin: Option<String>,
     pub hwnds: Vec<isize>,
+    pub aumid: String,
+}
+
+fn aumid_key(a: &str) -> String {
+    format!("aumid:{}", a.to_lowercase())
+}
+
+fn pin_key(p: &Pin) -> String {
+    if !p.aumid.is_empty() {
+        aumid_key(&p.aumid)
+    } else if p.exe.is_empty() {
+        p.lnk.to_lowercase()
+    } else {
+        p.exe.clone()
+    }
 }
 
 fn key_of(w: &Win) -> String {
-    if w.alone || w.exe.is_empty() {
+    if !w.aumid.is_empty() {
+        aumid_key(&w.aumid)
+    } else if w.alone || w.exe.is_empty() {
         format!("hwnd:{}", w.hwnd)
     } else {
         w.exe.clone()
@@ -133,25 +154,29 @@ fn key_of(w: &Win) -> String {
 pub fn build_items(pins: &[Pin], wins: &[Win], order: &mut Vec<String>) -> Vec<Item> {
     let mut items: Vec<Item> = Vec::new();
     for p in pins {
-        let key = if p.exe.is_empty() { p.lnk.to_lowercase() } else { p.exe.clone() };
+        let key = pin_key(p);
         if items.iter().any(|i| i.key == key) {
             continue;
         }
-        items.push(Item { key, exe: p.exe.clone(), pin: Some(p.lnk.clone()), hwnds: Vec::new() });
+        items.push(Item { key, exe: p.exe.clone(), pin: Some(p.lnk.clone()), hwnds: Vec::new(), aumid: p.aumid.clone() });
     }
     let mut seen: Vec<String> = Vec::new();
     for w in wins {
-        let key = key_of(w);
+        let mut key = key_of(w);
+        // A Store app that was pinned with a shortcut to its program still joins its pin.
+        if !w.aumid.is_empty() && !w.exe.is_empty() && !items.iter().any(|i| i.key == key) && items.iter().any(|i| i.key == w.exe) {
+            key = w.exe.clone();
+        }
         if let Some(i) = items.iter_mut().find(|i| i.key == key) {
             i.hwnds.push(w.hwnd);
         } else {
-            items.push(Item { key: key.clone(), exe: w.exe.clone(), pin: None, hwnds: vec![w.hwnd] });
+            items.push(Item { key: key.clone(), exe: w.exe.clone(), pin: None, hwnds: vec![w.hwnd], aumid: w.aumid.clone() });
         }
         if !seen.contains(&key) {
             seen.push(key);
         }
     }
-    order.retain(|k| seen.contains(k) || pins.iter().any(|p| (if p.exe.is_empty() { p.lnk.to_lowercase() } else { p.exe.clone() }) == *k));
+    order.retain(|k| seen.contains(k) || pins.iter().any(|p| pin_key(p) == *k));
     for k in &seen {
         if !order.contains(k) {
             order.push(k.clone());
@@ -229,12 +254,55 @@ pub fn order_pins(names: &[String], blob: &[u8]) -> Vec<usize> {
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn item_name(exe: &str, key: &str) -> String {
     let stem = exe.rsplit(['\\', '/']).next().unwrap_or("").trim_end_matches(".exe").trim_end_matches(".EXE");
-    let stem = if stem.is_empty() { key } else { stem };
+    let from_id;
+    let stem = if stem.is_empty() {
+        match key.strip_prefix("aumid:") {
+            // "5319275a.whatsappdesktop_cv1g1gvanyjgm!app" is shown as "Whatsappdesktop".
+            Some(id) => {
+                let family = id.split(['_', '!']).next().unwrap_or(id);
+                from_id = family.rsplit('.').next().unwrap_or(family).to_string();
+                from_id.as_str()
+            }
+            None => key,
+        }
+    } else {
+        stem
+    };
     let mut c = stem.chars();
     match c.next() {
         Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
         None => String::new(),
     }
+}
+
+/// The Store apps the Windows taskbar has pinned. They have no shortcut file: Windows keeps their app
+/// id (like `5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App`) in the same `Favorites` value, spelled in
+/// UTF-16. Returns each id with where it sits in the blob, which is also the pin's place in the row.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn aumids_in(blob: &[u8]) -> Vec<(usize, String)> {
+    let valid = |lo: u8, hi: u8| hi == 0 && (lo.is_ascii_alphanumeric() || matches!(lo, b'.' | b'_' | b'-' | b'!'));
+    let mut out: Vec<(usize, String)> = Vec::new();
+    let mut i = 0;
+    while i + 1 < blob.len() {
+        if valid(blob[i], blob[i + 1]) && (i < 2 || !valid(blob[i - 2], blob[i - 1])) {
+            let (start, mut j) = (i, i);
+            let mut text = String::new();
+            while j + 1 < blob.len() && valid(blob[j], blob[j + 1]) {
+                text.push(blob[j] as char);
+                j += 2;
+            }
+            if let Some((family, app)) = text.split_once('!') {
+                let ok = family.len() >= 8 && family.contains('_') && !app.is_empty() && !app.contains('!');
+                if ok && !out.iter().any(|(_, t)| t.eq_ignore_ascii_case(&text)) {
+                    out.push((start, text));
+                }
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    out
 }
 
 /// True when `blob` holds `text`, spelled in UTF-16 or plain bytes, ignoring case.
@@ -268,17 +336,62 @@ pub struct Cfg {
     pub opacity: u8,
     pub blur: bool,
     pub top: bool,
+    /// 0 hidden, 1 icon, 2 icon and label, 3 search box.
+    pub search: u8,
+    pub task_view: bool,
+    /// 0 glass tile, 1 logo, 2 orb.
+    pub start: u8,
+    /// 0 small, 1 medium, 2 large.
+    pub size: u8,
+    pub clock: bool,
+}
+
+pub fn search_code(s: &str) -> u8 {
+    match s {
+        "hidden" => 0,
+        "icon" => 1,
+        "label" => 2,
+        _ => 3,
+    }
+}
+
+pub fn start_code(s: &str) -> u8 {
+    match s {
+        "logo" => 1,
+        "orb" => 2,
+        _ => 0,
+    }
+}
+
+pub fn size_code(s: &str) -> u8 {
+    match s {
+        "small" => 0,
+        "large" => 2,
+        _ => 1,
+    }
 }
 
 impl Cfg {
+    const FALLBACK: Cfg = Cfg { on: true, opacity: 60, blur: true, top: false, search: 3, task_view: false, start: 0, size: 1, clock: true };
+
     fn from(app: &AppHandle) -> Cfg {
         use tauri::Manager;
         match app.try_state::<crate::commands::Db>() {
             Some(db) => {
                 let s = db.get_settings();
-                Cfg { on: s.bar_enabled, opacity: s.bar_opacity, blur: s.bar_blur, top: s.bar_top }
+                Cfg {
+                    on: s.bar_enabled,
+                    opacity: s.bar_opacity,
+                    blur: s.bar_blur,
+                    top: s.bar_top,
+                    search: search_code(&s.bar_search),
+                    task_view: s.bar_task_view,
+                    start: start_code(&s.bar_start),
+                    size: size_code(&s.bar_size),
+                    clock: s.bar_clock,
+                }
             }
-            None => Cfg { on: false, opacity: 60, blur: true, top: false },
+            None => Cfg { on: false, ..Cfg::FALLBACK },
         }
     }
 }
@@ -491,6 +604,12 @@ mod native {
         fn SHGetFileInfoW(path: *const u16, attrs: u32, info: *mut ShFileInfo, size: u32, flags: u32) -> usize;
         fn ShellExecuteW(hwnd: *mut c_void, op: *const u16, file: *const u16, params: *const u16, dir: *const u16, show: i32) -> *mut c_void;
         fn SHQueryUserNotificationState(state: *mut i32) -> i32;
+        fn SHParseDisplayName(name: *const u16, ctx: *mut c_void, pidl: *mut *mut c_void, attrs_in: u32, attrs_out: *mut u32) -> i32;
+        fn ILFree(pidl: *mut c_void);
+    }
+    #[link(name = "ole32")]
+    extern "system" {
+        fn CoInitializeEx(reserved: *mut c_void, flags: u32) -> i32;
     }
     #[link(name = "kernel32")]
     extern "system" {
@@ -503,6 +622,7 @@ mod native {
         fn GetTimeFormatEx(locale: *const u16, flags: u32, time: *const SystemTime, format: *const u16, out: *mut u16, len: i32) -> i32;
         fn GetDateFormatEx(locale: *const u16, flags: u32, date: *const SystemTime, format: *const u16, out: *mut u16, len: i32, cal: *const u16) -> i32;
         fn GetCurrentProcessId() -> u32;
+        fn GetApplicationUserModelId(process: *mut c_void, len: *mut u32, id: *mut u16) -> i32;
     }
     #[link(name = "dwmapi")]
     extern "system" {
@@ -705,6 +825,7 @@ mod native {
     enum What {
         Start,
         Search,
+        TaskView,
         More,
         App(usize),
         Device,
@@ -801,13 +922,22 @@ mod native {
             for f in files {
                 let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let exe = std::fs::read(&f).ok().and_then(|b| lnk_target(&b)).unwrap_or_default().to_lowercase();
-                entries.push((name, Pin { lnk: f.to_string_lossy().into_owned(), exe }));
+                entries.push((name, Pin { lnk: f.to_string_lossy().into_owned(), exe, aumid: String::new() }));
             }
         }
         // Windows pins Edge by app id, with no shortcut file in that folder: add it where Windows lists it.
         if !entries.iter().any(|(_, p)| p.exe.ends_with("msedge.exe")) && blob_has(&favorites, "MSEdge") {
             if let Some(edge) = edge_exe() {
-                entries.push(("MSEdge".into(), Pin { exe: edge.to_lowercase(), lnk: edge }));
+                entries.push(("MSEdge".into(), Pin { exe: edge.to_lowercase(), lnk: edge, aumid: String::new() }));
+            }
+        }
+        // Store apps (WhatsApp, Photos, Calculator...) are pinned by app id, with no shortcut file.
+        // A length byte that happens to be a letter can stick to the front of an id, so the id is
+        // taken as found, or without its first one or two characters, whichever the Apps folder knows.
+        for (_, found) in aumids_in(&favorites) {
+            let id = (0..3).filter_map(|n| found.get(n..)).find(|c| c.len() >= 9 && app_known(c));
+            if let Some(id) = id {
+                entries.push((found.clone(), Pin { lnk: format!("shell:AppsFolder\\{id}"), exe: String::new(), aumid: id.to_string() }));
             }
         }
         let names: Vec<String> = entries.iter().map(|(n, _)| n.clone()).collect();
@@ -865,9 +995,80 @@ mod native {
         if matches!(class.as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Progman" | "WorkerW" | "Windows.UI.Core.CoreWindow" | "NexoraBar") {
             return 1;
         }
-        let alone = class == "ApplicationFrameWindow";
-        out.push(Win { hwnd: hwnd as isize, exe: if alone { String::new() } else { exe_of(hwnd) }, alone });
+        let frame = class == "ApplicationFrameWindow";
+        let exe = if frame { String::new() } else { exe_of(hwnd) };
+        let aumid = aumid_of(hwnd, frame, &exe);
+        let alone = frame && aumid.is_empty();
+        out.push(Win { hwnd: hwnd as isize, exe, alone, aumid });
         1
+    }
+
+    /// The app id of a Store app's window ("" for ordinary programs). A Store app's window is hosted
+    /// by a frame; the app itself is the process of the core window inside it.
+    unsafe fn aumid_of(hwnd: *mut c_void, frame: bool, exe: &str) -> String {
+        let mut target = hwnd;
+        if frame {
+            let cls = wide("Windows.UI.Core.CoreWindow");
+            let child = FindWindowExW(hwnd, null_mut(), cls.as_ptr(), null());
+            if !child.is_null() {
+                target = child;
+            }
+        } else if !exe.contains("\\windowsapps\\") {
+            return String::new();
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(target, &mut pid);
+        if pid == 0 {
+            return String::new();
+        }
+        let h = OpenProcess(0x1000, 0, pid);
+        if h.is_null() {
+            return String::new();
+        }
+        let mut buf = [0u16; 130];
+        let mut len = buf.len() as u32;
+        let rc = GetApplicationUserModelId(h, &mut len, buf.as_mut_ptr());
+        CloseHandle(h);
+        if rc != 0 || len < 2 || len as usize > buf.len() {
+            return String::new();
+        }
+        from_wide(&buf[..len as usize - 1])
+    }
+
+    /// True when the Apps folder knows an app with this id.
+    fn app_known(aumid: &str) -> bool {
+        let name = wide(&format!("shell:AppsFolder\\{aumid}"));
+        let mut pidl: *mut c_void = null_mut();
+        // SAFETY: parses a name into an item list, which is freed right away.
+        unsafe {
+            let ok = SHParseDisplayName(name.as_ptr(), null_mut(), &mut pidl, 0, null_mut()) == 0 && !pidl.is_null();
+            if ok {
+                ILFree(pidl);
+            }
+            ok
+        }
+    }
+
+    /// The icon Windows shows for a Store app, found through the Apps folder.
+    unsafe fn aumid_icon(cache: &mut HashMap<String, isize>, aumid: &str) -> isize {
+        let key = aumid_key(aumid);
+        if let Some(&i) = cache.get(&key) {
+            return i;
+        }
+        let name = wide(&format!("shell:AppsFolder\\{aumid}"));
+        let mut pidl: *mut c_void = null_mut();
+        let mut icon = 0isize;
+        if SHParseDisplayName(name.as_ptr(), null_mut(), &mut pidl, 0, null_mut()) == 0 && !pidl.is_null() {
+            let mut info: ShFileInfo = std::mem::zeroed();
+            // SHGFI_ICON | SHGFI_PIDL: the "path" is the item list we just got.
+            SHGetFileInfoW(pidl as *const u16, 0, &mut info, std::mem::size_of::<ShFileInfo>() as u32, 0x100 | 0x8);
+            icon = info.icon as isize;
+            ILFree(pidl);
+        }
+        if cache.len() < 200 {
+            cache.insert(key, icon);
+        }
+        icon
     }
 
     unsafe fn exe_icon(cache: &mut HashMap<String, isize>, path: &str) -> isize {
@@ -915,7 +1116,12 @@ mod native {
         crate::crashlog::stage(24);
         let mut icons: Vec<isize> = Vec::with_capacity(items.len());
         for it in &items {
-            let ico = if !it.exe.is_empty() {
+            let store = if it.aumid.is_empty() { 0 } else { aumid_icon(&mut cache, &it.aumid) };
+            let ico = if store != 0 {
+                store
+            } else if !it.aumid.is_empty() {
+                it.hwnds.first().map(|&h| window_icon(h)).unwrap_or(0)
+            } else if !it.exe.is_empty() {
                 exe_icon(&mut cache, &it.exe)
             } else if let Some(p) = &it.pin {
                 exe_icon(&mut cache, p)
@@ -1032,6 +1238,8 @@ mod native {
         RGN_KEY.store(0, Ordering::Relaxed);
         // SAFETY: one window class, one window, hooks and the message loop all on this thread.
         unsafe {
+            // The shell wants COM on a thread that asks it for icons (apartment threaded).
+            CoInitializeEx(null_mut(), 2);
             let hinst = GetModuleHandleW(null());
             let class = wide("NexoraBar");
             let wc = WNDCLASSW {
@@ -1048,7 +1256,7 @@ mod native {
             };
             RegisterClassW(&wc);
             crate::crashlog::stage(2);
-            let cfg = CFG.lock().ok().and_then(|c| *c).unwrap_or(Cfg { on: true, opacity: 60, blur: true, top: false });
+            let cfg = CFG.lock().ok().and_then(|c| *c).unwrap_or(Cfg::FALLBACK);
             let title = wide("NEXORA taskbar");
             let hwnd = CreateWindowExW(0x80 | 0x0800_0000 | 0x8 | 0x0008_0000, class.as_ptr(), title.as_ptr(), 0x8000_0000, 0, 0, 10, 10, null_mut(), null_mut(), hinst, null());
             if hwnd.is_null() {
@@ -1208,6 +1416,7 @@ mod native {
         match what {
             What::Start => tap(&[0x5B]),
             What::Search => tap(&[0x5B, 0x53]),
+            What::TaskView => tap(&[0x5B, 0x09]),
             What::More => on_more(hwnd),
             What::Quick => tap(&[0x5B, 0x41]),
             What::Clock => tap(&[0x5B, 0x4E]),
@@ -1327,7 +1536,7 @@ mod native {
                 match wp {
                     1 => {
                         // ABN_POSCHANGED: the screen layout moved under us
-                        let (cfg, scale) = with(|st| (st.cfg, st.scale)).unwrap_or((Cfg { on: true, opacity: 60, blur: true, top: false }, 1.0));
+                        let (cfg, scale) = with(|st| (st.cfg, st.scale)).unwrap_or((Cfg::FALLBACK, 1.0));
                         place(hwnd, cfg, scale);
                     }
                     2 => {
@@ -1424,7 +1633,7 @@ mod native {
                 if let Ok(mut l) = LAST.lock() {
                     *l = None;
                 }
-                let (cfg, scale) = with(|st| (st.cfg, st.scale)).unwrap_or((Cfg { on: true, opacity: 60, blur: true, top: false }, 1.0));
+                let (cfg, scale) = with(|st| (st.cfg, st.scale)).unwrap_or((Cfg::FALLBACK, 1.0));
                 place(hwnd, cfg, scale);
                 hide_native();
                 0
@@ -1523,6 +1732,61 @@ mod native {
         SelectObject(dc, old_p);
         SelectObject(dc, old_b);
         DeleteObject(brush);
+    }
+
+    /// A plain filled rectangle (GDI only).
+    unsafe fn fill(dc: *mut c_void, r: &RECT, color: u32) {
+        if r.right <= r.left || r.bottom <= r.top {
+            return;
+        }
+        let brush = CreateSolidBrush(color);
+        let old = SelectObject(dc, brush);
+        PatBlt(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, 0x00F0_0021); // PATCOPY
+        SelectObject(dc, old);
+        DeleteObject(brush);
+    }
+
+    /// A rounded shape filled top to bottom from one colour to another, line by line.
+    unsafe fn grad_tile(dc: *mut c_void, r: &RECT, top: (u32, u32, u32), bot: (u32, u32, u32), radius: i32) {
+        let h = (r.bottom - r.top).max(1);
+        let rf = radius.max(0) as f64;
+        for row in 0..h {
+            let t = row as f64 / (h - 1).max(1) as f64;
+            let mix = |a: u32, b: u32| (a as f64 + (b as f64 - a as f64) * t).round() as u32;
+            let c = rgb(mix(top.0, bot.0), mix(top.1, bot.1), mix(top.2, bot.2));
+            let dy = if row < radius {
+                (radius - row) as f64 - 0.5
+            } else if row >= h - radius {
+                (row - (h - radius)) as f64 + 0.5
+            } else {
+                0.0
+            };
+            let inset = if dy > 0.0 { (rf - (rf * rf - dy * dy).max(0.0).sqrt()).round() as i32 } else { 0 };
+            fill(dc, &RECT { left: r.left + inset, top: r.top + row, right: r.right - inset, bottom: r.top + row + 1 }, c);
+        }
+    }
+
+    /// A one pixel outline around a rounded shape.
+    unsafe fn outline(dc: *mut c_void, r: &RECT, color: u32, radius: i32) {
+        let pen = CreatePen(0, 1, color);
+        let old_pen = SelectObject(dc, pen);
+        let old_brush = SelectObject(dc, GetStockObject(5)); // NULL_BRUSH
+        RoundRect(dc, r.left, r.top, r.right, r.bottom, radius * 2, radius * 2);
+        SelectObject(dc, old_brush);
+        SelectObject(dc, old_pen);
+        DeleteObject(pen);
+    }
+
+    /// The four panes of the Windows logo, centred on (cx, cy).
+    unsafe fn logo(dc: *mut c_void, cx: i32, cy: i32, pane: (i32, i32), colors: (u32, u32), radius: i32) {
+        let (pane, gap) = pane;
+        let (upper, lower) = colors;
+        let total = 2 * pane + gap;
+        let (lx, ly) = (cx - total / 2, cy - total / 2);
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let r = RECT { left: lx + dx * (pane + gap), top: ly + dy * (pane + gap), right: lx + dx * (pane + gap) + pane, bottom: ly + dy * (pane + gap) + pane };
+            rrect(dc, &r, if dy == 0 { upper } else { lower }, radius);
+        }
     }
 
     fn rgb(r: u32, g: u32, b: u32) -> u32 {
@@ -1649,7 +1913,12 @@ mod native {
         let white = rgb(245, 247, 255);
         let dim = rgb(170, 176, 200);
         let hot = st.hot;
-        let cell = px(46.0);
+        let (cell_d, icon_d) = match st.cfg.size {
+            0 => (40.0, 20.0),
+            2 => (52.0, 28.0),
+            _ => (46.0, 24.0),
+        };
+        let cell = px(cell_d);
         let pad = px(8.0);
         let ph = px(6.0);
         let round = px(10.0);
@@ -1663,25 +1932,27 @@ mod native {
         rrect(dc, &line, rgb(120, 126, 150), 0);
         rx -= px(12.0);
 
-        // clock: time over date
-        let (t, d) = {
-            let mut it = st.clock.splitn(2, '\n');
-            (it.next().unwrap_or("").to_string(), it.next().unwrap_or("").to_string())
-        };
-        let (tw, dw) = (t.encode_utf16().collect::<Vec<u16>>(), d.encode_utf16().collect::<Vec<u16>>());
-        let cw = text_w(dc, f.text, &tw).max(text_w(dc, f.small, &dw));
-        let crect = RECT { left: rx - cw - ph * 2, top: px(3.0), right: rx, bottom: h - px(3.0) };
         let hover_bg = rgb(48, 52, 72);
-        draw_button_bg(dc, st, &crect, What::Clock, hover_bg, round);
-        SetTextColor(dc, white);
-        crate::crashlog::stage(42);
-        let tr = RECT { left: crect.left, top: crect.top + px(2.0), right: crect.right - ph, bottom: crect.top + h / 2 + px(2.0) };
-        put(dc, &tr, &tw, f.text, 2);
-        SetTextColor(dc, dim);
-        let dr = RECT { left: crect.left, top: crect.top + h / 2 - px(6.0), right: crect.right - ph, bottom: crect.bottom };
-        put(dc, &dr, &dw, f.small, 2);
-        st.hits.push(Hit { rect: crect, what: What::Clock });
-        rx = crect.left - px(4.0);
+        // clock: time over date
+        if st.cfg.clock {
+            let (t, d) = {
+                let mut it = st.clock.splitn(2, '\n');
+                (it.next().unwrap_or("").to_string(), it.next().unwrap_or("").to_string())
+            };
+            let (tw, dw) = (t.encode_utf16().collect::<Vec<u16>>(), d.encode_utf16().collect::<Vec<u16>>());
+            let cw = text_w(dc, f.text, &tw).max(text_w(dc, f.small, &dw));
+            let crect = RECT { left: rx - cw - ph * 2, top: px(3.0), right: rx, bottom: h - px(3.0) };
+            draw_button_bg(dc, st, &crect, What::Clock, hover_bg, round);
+            SetTextColor(dc, white);
+            crate::crashlog::stage(42);
+            let tr = RECT { left: crect.left, top: crect.top + px(2.0), right: crect.right - ph, bottom: crect.top + h / 2 + px(2.0) };
+            put(dc, &tr, &tw, f.text, 2);
+            SetTextColor(dc, dim);
+            let dr = RECT { left: crect.left, top: crect.top + h / 2 - px(6.0), right: crect.right - ph, bottom: crect.bottom };
+            put(dc, &dr, &dw, f.small, 2);
+            st.hits.push(Hit { rect: crect, what: What::Clock });
+            rx = crect.left - px(4.0);
+        }
 
         // quick settings: wifi and volume
         let qglyph: Vec<u16> = vec![0xE701, 0x20, 0xE767];
@@ -1738,39 +2009,92 @@ mod native {
         }
         let right_edge = rx - px(8.0);
 
-        // ---- left side: Start, then the apps
+        // ---- left side: Start, search, task view, then the apps
         let mut x = pad;
         let srect = RECT { left: x, top: px(3.0), right: x + cell, bottom: h - px(3.0) };
-        draw_button_bg(dc, st, &srect, What::Start, hover_bg, round);
         crate::crashlog::stage(47);
-        // The Windows logo: four small panes (the icon font has no reliable glyph for it).
         {
-            let (pane, gp) = (px(8.0), px(2.0));
-            let total = 2 * pane + gp;
-            let lx = srect.left + (srect.right - srect.left - total) / 2;
-            let ly = srect.top + (srect.bottom - srect.top - total) / 2;
-            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                let r = RECT { left: lx + dx * (pane + gp), top: ly + dy * (pane + gp), right: lx + dx * (pane + gp) + pane, bottom: ly + dy * (pane + gp) + pane };
-                rrect(dc, &r, rgb(96, 178, 255), px(1.0));
+            let (cx, cy) = ((srect.left + srect.right) / 2, (srect.top + srect.bottom) / 2);
+            let hov = hot == Some(What::Start);
+            let tile = (cell - px(6.0)).min(h - px(8.0));
+            let square = RECT { left: cx - tile / 2, top: cy - tile / 2, right: cx - tile / 2 + tile, bottom: cy - tile / 2 + tile };
+            match st.cfg.start {
+                1 => {
+                    // Just the logo, in light blue.
+                    draw_button_bg(dc, st, &srect, What::Start, hover_bg, round);
+                    logo(dc, cx, cy, (px(9.0), px(2.0)), (rgb(150, 212, 255), rgb(70, 150, 255)), px(2.0));
+                }
+                2 => {
+                    // A round glass orb.
+                    let (a, b) = if hov { ((124, 204, 255), (128, 108, 255)) } else { ((92, 174, 255), (96, 100, 238)) };
+                    grad_tile(dc, &square, a, b, tile / 2);
+                    outline(dc, &square, rgb(160, 200, 255), tile / 2);
+                    logo(dc, cx, cy, (px(7.0), px(2.0)), (rgb(255, 255, 255), rgb(226, 238, 255)), px(1.0));
+                }
+                _ => {
+                    // A rounded glass tile with a soft highlight along its top edge.
+                    let (a, b) = if hov { ((124, 204, 255), (128, 108, 255)) } else { ((92, 174, 255), (96, 100, 238)) };
+                    let rad = px(12.0);
+                    grad_tile(dc, &square, a, b, rad);
+                    fill(dc, &RECT { left: square.left + rad, top: square.top + 1, right: square.right - rad, bottom: square.top + 2 }, rgb(196, 224, 255));
+                    outline(dc, &square, rgb(150, 190, 255), rad);
+                    logo(dc, cx, cy, (px(7.0), px(2.0)), (rgb(255, 255, 255), rgb(226, 238, 255)), px(1.0));
+                }
             }
         }
         st.hits.push(Hit { rect: srect, what: What::Start });
         x += cell + px(4.0);
 
-        // Search pill, like the one on the Windows taskbar.
-        let sw = px(112.0);
-        if right_edge - x > sw + 3 * cell {
-            let sr = RECT { left: x, top: px(6.0), right: x + sw, bottom: h - px(6.0) };
-            rrect(dc, &sr, if hot == Some(What::Search) { rgb(52, 58, 84) } else { rgb(34, 38, 56) }, (sr.bottom - sr.top) / 2);
-            SetTextColor(dc, dim);
+        // Search, in the form that was picked, made smaller when the screen is short of room.
+        let room = right_edge - x - 3 * cell;
+        let mut mode = st.cfg.search;
+        let width_of = |m: u8| match m {
+            3 => px(196.0),
+            2 => px(112.0),
+            1 => cell,
+            _ => 0,
+        };
+        while mode > 0 && width_of(mode) > room {
+            mode -= 1;
+        }
+        if mode > 0 {
+            let sw = width_of(mode);
+            let sr = if mode == 3 { RECT { left: x, top: px(6.0), right: x + sw, bottom: h - px(6.0) } } else { RECT { left: x, top: px(3.0), right: x + sw - px(2.0), bottom: h - px(3.0) } };
+            let hov = hot == Some(What::Search);
             crate::crashlog::stage(50);
-            let gw = text_w(dc, f.icon, &[0xE721u16]);
-            let gr = RECT { left: sr.left + px(12.0), top: sr.top, right: sr.right, bottom: sr.bottom };
-            put(dc, &gr, &[0xE721u16], f.icon, 0);
-            let tr = RECT { left: sr.left + px(12.0) + gw + px(8.0), top: sr.top, right: sr.right, bottom: sr.bottom };
-            put(dc, &tr, &"Search".encode_utf16().collect::<Vec<u16>>(), f.text, 0);
+            if mode == 3 {
+                // Frosted glass: lighter at the top, darker at the bottom, a bright edge and a highlight.
+                let rad = (sr.bottom - sr.top) / 2;
+                let (a, b) = if hov { ((86, 96, 134), (52, 58, 88)) } else { ((70, 78, 112), (40, 45, 70)) };
+                grad_tile(dc, &sr, a, b, rad);
+                fill(dc, &RECT { left: sr.left + rad, top: sr.top + 1, right: sr.right - rad, bottom: sr.top + 2 }, rgb(150, 162, 204));
+                outline(dc, &sr, rgb(112, 124, 164), rad);
+            } else {
+                draw_button_bg(dc, st, &sr, What::Search, hover_bg, round);
+            }
+            SetTextColor(dc, if mode == 3 { rgb(196, 204, 228) } else { white });
+            let g = [0xE721u16];
+            let gw = text_w(dc, f.icon, &g);
+            if mode == 1 {
+                put(dc, &sr, &g, f.icon, 1);
+            } else {
+                let gr = RECT { left: sr.left + px(14.0), top: sr.top, right: sr.right, bottom: sr.bottom };
+                put(dc, &gr, &g, f.icon, 0);
+                let tr = RECT { left: sr.left + px(14.0) + gw + px(8.0), top: sr.top, right: sr.right, bottom: sr.bottom };
+                put(dc, &tr, &"Search".encode_utf16().collect::<Vec<u16>>(), f.text, 0);
+            }
             st.hits.push(Hit { rect: sr, what: What::Search });
-            x += sw + px(6.0);
+            x += sw + px(4.0);
+        }
+
+        // Task view (Win+Tab), when it is switched on.
+        if st.cfg.task_view && right_edge - x > 3 * cell {
+            let tr = RECT { left: x, top: px(3.0), right: x + cell - px(2.0), bottom: h - px(3.0) };
+            draw_button_bg(dc, st, &tr, What::TaskView, hover_bg, round);
+            SetTextColor(dc, white);
+            put(dc, &tr, &[0xE7C4u16], f.icon, 1);
+            st.hits.push(Hit { rect: tr, what: What::TaskView });
+            x += cell;
         }
 
         let mut shown = fit(right_edge - x, cell, st.items.len());
@@ -1780,7 +2104,7 @@ mod native {
             shown = fit(right_edge - x - cell, cell, st.items.len());
         }
         st.shown = shown;
-        let isz = px(24.0);
+        let isz = px(icon_d);
         for i in 0..shown {
             let rect = RECT { left: x, top: px(3.0), right: x + cell - px(2.0), bottom: h - px(3.0) };
             let it = &st.items[i];
@@ -1849,11 +2173,11 @@ mod tests {
     }
 
     fn pin(lnk: &str, exe: &str) -> Pin {
-        Pin { lnk: lnk.into(), exe: exe.into() }
+        Pin { lnk: lnk.into(), exe: exe.into(), aumid: String::new() }
     }
 
     fn win(h: isize, exe: &str) -> Win {
-        Win { hwnd: h, exe: exe.into(), alone: false }
+        Win { hwnd: h, exe: exe.into(), alone: false, aumid: String::new() }
     }
 
     #[test]
@@ -1988,10 +2312,59 @@ mod tests {
 
     #[test]
     fn store_app_windows_are_never_merged() {
-        let a = Win { hwnd: 1, exe: String::new(), alone: true };
-        let b = Win { hwnd: 2, exe: String::new(), alone: true };
+        let a = Win { hwnd: 1, exe: String::new(), alone: true, aumid: String::new() };
+        let b = Win { hwnd: 2, exe: String::new(), alone: true, aumid: String::new() };
         let items = build_items(&[], &[a, b], &mut Vec::new());
         assert_eq!(items.len(), 2);
+    }
+
+    fn utf16(s: &str) -> Vec<u8> {
+        s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect()
+    }
+
+    #[test]
+    fn store_apps_are_found_in_the_pin_list_in_order() {
+        let mut blob = vec![0x14, 0x00, 0x1F, 0x80, 0x01];
+        blob.extend(utf16("Chrome.lnk"));
+        blob.extend_from_slice(&[0, 0, 0, 0, 0xFF, 0]);
+        blob.extend(utf16("5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"));
+        blob.extend_from_slice(&[0, 0, 7]);
+        blob.extend(utf16("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"));
+        blob.extend_from_slice(&[0, 0]);
+        blob.extend(utf16("5319275a.whatsappdesktop_cv1g1gvanyjgm!app"));
+        let ids = aumids_in(&blob);
+        assert_eq!(ids.len(), 2, "{ids:?}");
+        assert_eq!(ids[0].1, "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App");
+        assert_eq!(ids[1].1, "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App");
+        assert!(ids[0].0 < ids[1].0);
+    }
+
+    #[test]
+    fn plain_text_and_short_names_are_not_taken_for_store_apps() {
+        let mut blob = utf16("Windows.Explorer");
+        blob.extend(utf16("a!b"));
+        blob.extend(utf16("Some_text!"));
+        assert!(aumids_in(&blob).is_empty());
+        assert!(aumids_in(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_store_app_window_joins_its_pin_and_is_named_from_its_id() {
+        let id = "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App";
+        let pin = Pin { lnk: format!("shell:AppsFolder\\{id}"), exe: String::new(), aumid: id.into() };
+        let w = Win { hwnd: 5, exe: "c:\\program files\\windowsapps\\x\\wa.exe".into(), alone: false, aumid: id.to_lowercase() };
+        let w2 = Win { hwnd: 6, exe: String::new(), alone: false, aumid: id.into() };
+        let items = build_items(&[pin], &[w, w2], &mut Vec::new());
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].hwnds, vec![5, 6]);
+        assert_eq!(item_name("", &items[0].key), "Whatsappdesktop");
+    }
+
+    #[test]
+    fn the_choices_in_settings_map_to_codes() {
+        assert_eq!((search_code("hidden"), search_code("icon"), search_code("label"), search_code("box"), search_code("?")), (0, 1, 2, 3, 3));
+        assert_eq!((start_code("glass"), start_code("logo"), start_code("orb"), start_code("?")), (0, 1, 2, 0));
+        assert_eq!((size_code("small"), size_code("medium"), size_code("large"), size_code("?")), (0, 1, 2, 1));
     }
 
     #[test]

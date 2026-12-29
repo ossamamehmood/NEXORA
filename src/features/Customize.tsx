@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useApp } from '../lib/app-state';
-import { PageHeader, SectionTitle, Toggle } from '../components/ui';
+import { PageHeader, SectionTitle, Tabs, Toggle } from '../components/ui';
 
 function Row({ title, text, children }: { title: string; text: string; children: ReactNode }) {
   return (
@@ -51,6 +51,52 @@ export function CustomizeView() {
         </div>
         <Row title="Bar on top" text="Put the bar along the top edge of your main screen instead of the bottom.">
           <Toggle checked={settings.bar_top} disabled={!on} onChange={(v) => updateSettings({ bar_top: v })} label="Bar on top" />
+        </Row>
+        <Row title="Search" text="The same four choices as the Windows taskbar: hidden, just the icon, icon and word, or a search box. The box is frosted glass.">
+          <div className={on ? '' : 'opacity-40 pointer-events-none'}>
+            <Tabs
+              value={settings.bar_search}
+              onChange={(v) => updateSettings({ bar_search: v })}
+              items={[
+                { id: 'hidden', label: 'Hidden' },
+                { id: 'icon', label: 'Icon' },
+                { id: 'label', label: 'Icon and label' },
+                { id: 'box', label: 'Search box' },
+              ]}
+            />
+          </div>
+        </Row>
+        <Row title="Start button" text="Pick how the Start button looks. It always opens the Windows Start menu.">
+          <div className={on ? '' : 'opacity-40 pointer-events-none'}>
+            <Tabs
+              value={settings.bar_start}
+              onChange={(v) => updateSettings({ bar_start: v })}
+              items={[
+                { id: 'glass', label: 'Glass tile' },
+                { id: 'logo', label: 'Logo' },
+                { id: 'orb', label: 'Orb' },
+              ]}
+            />
+          </div>
+        </Row>
+        <Row title="Icon size" text="Smaller icons fit more apps on the dock before the more button shows up.">
+          <div className={on ? '' : 'opacity-40 pointer-events-none'}>
+            <Tabs
+              value={settings.bar_size}
+              onChange={(v) => updateSettings({ bar_size: v })}
+              items={[
+                { id: 'small', label: 'Small' },
+                { id: 'medium', label: 'Medium' },
+                { id: 'large', label: 'Large' },
+              ]}
+            />
+          </div>
+        </Row>
+        <Row title="Task view button" text="A button for Win+Tab, to see all your open windows and desktops.">
+          <Toggle checked={settings.bar_task_view} disabled={!on} onChange={(v) => updateSettings({ bar_task_view: v })} label="Task view button" />
+        </Row>
+        <Row title="Clock and date" text="Show the time and date at the right end of the dock.">
+          <Toggle checked={settings.bar_clock} disabled={!on} onChange={(v) => updateSettings({ bar_clock: v })} label="Show the clock" />
         </Row>
         <Row title="Show wireless batteries" text="Headphones, mouse, keyboard and controllers with their charge, next to the clock.">
           <Toggle checked={settings.device_strip} disabled={!on} onChange={(v) => updateSettings({ device_strip: v })} label="Show wireless batteries on the bar" />

@@ -169,14 +169,20 @@ fn run_script(script: &str, limit_secs: u64) -> Result<Option<String>, String> {
     use std::time::{Duration, Instant};
     // The script can hold thousands of phrases, far more than a command line allows (os error 206),
     // so it goes in a temporary file that is removed afterwards.
-    let mut file = tempfile::Builder::new().prefix("nexora-voice-").suffix(".ps1").tempfile().map_err(|e| e.to_string())?;
+    let path_buf = std::env::temp_dir().join(format!("nexora-voice-{}-{}.ps1", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
     {
-        use std::io::Write;
-        file.write_all(&[0xEF, 0xBB, 0xBF]).map_err(|e| e.to_string())?;
-        file.write_all(script.as_bytes()).map_err(|e| e.to_string())?;
-        file.flush().map_err(|e| e.to_string())?;
+        let mut bytes = vec![0xEF, 0xBB, 0xBF];
+        bytes.extend_from_slice(script.as_bytes());
+        std::fs::write(&path_buf, bytes).map_err(|e| e.to_string())?;
     }
-    let path = file.path().to_string_lossy().to_string();
+    struct Cleanup(std::path::PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let _cleanup = Cleanup(path_buf.clone());
+    let path = path_buf.to_string_lossy().to_string();
     let mut child = gentle_command(&system_tool("WindowsPowerShell\\v1.0\\powershell.exe"))
         .args(["-NoProfile", "-NonInteractive", "-Sta", "-ExecutionPolicy", "Bypass", "-File", &path])
         .stdout(Stdio::piped())

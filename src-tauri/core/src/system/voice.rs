@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicBool;
 #[cfg_attr(not(windows), allow(dead_code))]
 static LISTENING: AtomicBool = AtomicBool::new(false);
 
-const MAX_PHRASES: usize = 600;
+const MAX_PHRASES: usize = 2000;
 const MAX_LEN: usize = 48;
 
 /// Keeps only plain lowercase words, so a phrase can never be anything but words.
@@ -51,22 +51,40 @@ pub fn script(phrases: &[String]) -> String {
 }
 
 /// The PowerShell that listens once to anything said (the Windows dictation grammar), for as long
-/// as the person is speaking, up to about twenty seconds. Used by the Speak button.
-pub fn free_script() -> String {
-    "$ErrorActionPreference='Stop'\n\
-     try {\n\
-     Add-Type -AssemblyName System.Speech\n\
-     ENGINE_LINE\n\
-     $e.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))\n\
-     $e.SetInputToDefaultAudioDevice()\n\
-     $e.BabbleTimeout=[TimeSpan]::FromSeconds(18)\n\
-     $e.EndSilenceTimeout=[TimeSpan]::FromSeconds(1.4)\n\
-     $e.EndSilenceTimeoutAmbiguous=[TimeSpan]::FromSeconds(1.8)\n\
-     $r=$e.Recognize([TimeSpan]::FromSeconds(6))\n\
-     if($r -and $r.Text){ Write-Output ('OK:'+$r.Text) } else { Write-Output 'NONE' }\n\
-     $e.Dispose()\n\
-     } catch { Write-Output ('ERR:'+$_.Exception.Message) }\n"
-        .replace("ENGINE_LINE", ENGINE)
+/// as the person is speaking, up to about twenty seconds. Used by the Speak button. On PCs where
+/// Windows refuses the dictation grammar ("Access is denied"), it falls back to a list of the
+/// commands the agent knows, so Speak still works for "open Chrome" and the like.
+pub fn free_script(phrases: &[String]) -> String {
+    let list = clean(phrases).iter().map(|p| format!("'{}'", p.replace('\'', "''"))).collect::<Vec<_>>().join(",");
+    format!(
+        "$ErrorActionPreference='Stop'\n\
+         try {{\n\
+         Add-Type -AssemblyName System.Speech\n\
+         $e=$null; $last='no speech recognizer found'\n\
+         foreach($cu in @($null,'en-US','en-GB','en-IN','en-AU','en-CA')){{\n\
+           $x=$null\n\
+           try {{ if($cu){{ $x=New-Object System.Speech.Recognition.SpeechRecognitionEngine((New-Object System.Globalization.CultureInfo($cu))) }} else {{ $x=New-Object System.Speech.Recognition.SpeechRecognitionEngine }} }} catch {{ $last=$_.Exception.Message; continue }}\n\
+           try {{ $x.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar)); $e=$x; break }} catch {{ $last=$_.Exception.Message }}\n\
+           try {{\n\
+             $c=New-Object System.Speech.Recognition.Choices\n\
+             foreach($p in @({list})){{ $c.Add($p) }}\n\
+             $b=New-Object System.Speech.Recognition.GrammarBuilder\n\
+             $b.Culture=$x.RecognizerInfo.Culture\n\
+             $b.Append($c)\n\
+             $x.LoadGrammar((New-Object System.Speech.Recognition.Grammar($b))); $e=$x; break\n\
+           }} catch {{ $last=$_.Exception.Message }}\n\
+           try {{ $x.Dispose() }} catch {{}}\n\
+         }}\n\
+         if(-not $e){{ Write-Output ('ERR:'+$last); exit }}\n\
+         try {{ $e.SetInputToDefaultAudioDevice() }} catch {{ Write-Output ('ERR:microphone: '+$_.Exception.Message); exit }}\n\
+         $e.BabbleTimeout=[TimeSpan]::FromSeconds(18)\n\
+         $e.EndSilenceTimeout=[TimeSpan]::FromSeconds(1.4)\n\
+         $e.EndSilenceTimeoutAmbiguous=[TimeSpan]::FromSeconds(1.8)\n\
+         $r=$e.Recognize([TimeSpan]::FromSeconds(6))\n\
+         if($r -and $r.Text){{ Write-Output ('OK:'+$r.Text) }} else {{ Write-Output 'NONE' }}\n\
+         $e.Dispose()\n\
+         }} catch {{ Write-Output ('ERR:'+$_.Exception.Message) }}\n"
+    )
 }
 
 /// What the PowerShell printed, as a result: Some(text) heard, None heard nothing clear.
@@ -76,6 +94,8 @@ pub fn parse(out: &str) -> Result<Option<String>, String> {
         Some(l) if l.starts_with("OK:") => Ok(Some(l[3..].trim().to_lowercase())),
         Some("NONE") => Ok(None),
         Some("ERR:norecognizer") => Err("Windows has no speech recognizer installed (Settings, Time and language, Speech).".into()),
+        Some(l) if l.to_lowercase().contains("denied") || l.contains("80070005") => Err("Windows blocked speech recognition. Open Settings, Privacy and security, Speech, and turn on Online speech recognition. Then Privacy and security, Microphone, and allow desktop apps. Meanwhile you can type your command.".into()),
+        Some(l) if l[4..].trim_start().starts_with("microphone") => Err("NEXORA could not open your microphone. Check Settings, Privacy and security, Microphone, and that desktop apps are allowed. You can type your command meanwhile.".into()),
         Some(l) => Err(format!("The microphone or Windows speech failed: {}", l[4..].trim())),
         None => Err("Windows speech did not answer.".into()),
     }
@@ -130,7 +150,7 @@ pub fn listen_free() -> Result<Option<String>, String> {
         if LISTENING.swap(true, Ordering::SeqCst) {
             return Err("Already listening.".into());
         }
-        let r = run_script(&free_script(), 30);
+        let r = run_script(&free_script(&crate::system::assistant::spoken_phrases()), 30);
         LISTENING.store(false, Ordering::SeqCst);
         r
     }
@@ -193,12 +213,12 @@ mod tests {
 
     #[test]
     fn free_listening_uses_dictation_and_ends_by_itself() {
-        let s = free_script();
+        let s = free_script(&["open chrome".into()]);
         assert!(s.contains("DictationGrammar"));
+        assert!(s.contains("'open chrome'"));
         assert!(s.contains("EndSilenceTimeout"));
         assert!(s.contains("Recognize("));
-        assert!(!s.contains("{{"));
-        assert!(!s.contains("ENGINE_LINE"));
+        assert!(!s.contains("{{") && !s.contains("}}"));
         assert!(!s.contains("InstalledRecognizers"));
     }
 

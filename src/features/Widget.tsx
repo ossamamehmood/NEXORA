@@ -5,7 +5,7 @@ import { applyTheme } from '../lib/app-state';
 import { bytes, cx } from '../lib/format';
 import { petListen, petSend } from '../services/petbus';
 import type { BuddyState } from './Buddy';
-import { listenAndRun } from '../lib/agentrun';
+import { listenAndRun, runAgent } from '../lib/agentrun';
 import type { AppSettings, GamingModeState, PowerPlan } from '../types';
 
 type Scan = { s: 'idle' } | { s: 'scanning' } | { s: 'found'; bytes: number; files: number } | { s: 'cleaning' };
@@ -39,6 +39,9 @@ export function Widget() {
   const [locked, setLocked] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
+  // When the microphone is not available, a small box takes the same commands as text.
+  const [typing, setTyping] = useState(false);
+  const [typed, setTyped] = useState('');
   const [paused, setPaused] = useState(false);
   const [version, setVersion] = useState('');
   const [ripple, setRipple] = useState<string | null>(null);
@@ -262,9 +265,26 @@ export function Widget() {
         play(r.ok ? 'cheer' : 'idle', 1400);
       }
     } catch (e) {
-      say(String(e).replace(/^Error: /, '').slice(0, 120) || "I can't use the microphone right now.", 5200);
+      say(String(e).replace(/^Error: /, '').slice(0, 150) || "I can't use the microphone right now.", 7000);
+      setTyping(true);
     } finally {
       setListening(false);
+    }
+  };
+
+  const sendTyped = async () => {
+    const text = typed.trim();
+    if (!text) return;
+    setTyped('');
+    const r = await runAgent(text).catch(() => null);
+    if (!r) return say('Something went wrong. Try again.', 3000);
+    if (r.kind === 'buddy') {
+      say(r.reply, 2600);
+      void petSend({ t: 'cmd', id: r.cmd.id });
+    } else {
+      setStatus(r.reply.slice(0, 60));
+      say(r.reply, 5200);
+      play(r.ok ? 'cheer' : 'idle', 1400);
     }
   };
 
@@ -369,10 +389,31 @@ export function Widget() {
             <Ring pct={diskUsed} label="DISK" text={disk[0] ? bytes(disk[0], 0) : '…'} sub="free" />
           </div>
 
+          {typing ? (
+            <form
+              className="relative mx-2 mt-1 flex h-[22px] items-center gap-1 rounded-full border border-line/20 bg-fg/[0.08] pl-2.5 pr-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void sendTyped();
+              }}
+            >
+              <input
+                autoFocus
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setTyping(false)}
+                placeholder="Type: open chrome..."
+                aria-label="Type a command for the agent"
+                className="min-w-0 flex-1 bg-transparent text-[10.5px] text-ink outline-none placeholder:text-ink-3"
+              />
+              <button type="submit" className="shrink-0 rounded-full px-1.5 text-[10px] text-accent hover:text-ink">Go</button>
+            </form>
+          ) : (
           <div className="relative mx-auto mt-1 flex h-[18px] max-w-[176px] items-center gap-1.5 rounded-full border border-line/15 bg-fg/[0.05] px-2.5 text-[10px] text-ink-2">
-            <span className="size-1.5 shrink-0 rounded-full" style={{ background: statusTone, boxShadow: `0 0 6px ${statusTone}` }} />
-            <span className="truncate">{status ?? idleHint}</span>
-          </div>
+              <span className="size-1.5 shrink-0 rounded-full" style={{ background: statusTone, boxShadow: `0 0 6px ${statusTone}` }} />
+              <span className="truncate">{status ?? idleHint}</span>
+            </div>
+          )}
 
           <div className="relative flex items-end justify-center gap-1 pt-1.5">
             <Round rid="ram" btnRef={refRam} ripple={ripple} label="Free RAM" busy={busyRam} onClick={() => via(refRam.current, freeRam)} disabled={busyRam}>

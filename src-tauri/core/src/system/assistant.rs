@@ -324,6 +324,19 @@ fn has_phrase(text: &str, phrase: &str) -> bool {
 }
 
 /// Percent-encodes `s` for a web address or search query.
+/// Everything the agent knows how to be told, as spoken phrases ("chrome", "open chrome", ...), for
+/// the fallback of the Speak listener when Windows refuses free dictation.
+pub fn spoken_phrases() -> Vec<String> {
+    let mut out = Vec::new();
+    for e in ENTRIES {
+        for p in e.phrases {
+            out.push((*p).to_string());
+            out.push(format!("open {p}"));
+        }
+    }
+    out
+}
+
 pub fn encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {

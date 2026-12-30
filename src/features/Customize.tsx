@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { api } from '../services/api';
 import { useApp } from '../lib/app-state';
 import { PageHeader, SectionTitle, Tabs, Toggle } from '../components/ui';
 
@@ -16,6 +17,17 @@ function Row({ title, text, children }: { title: string; text: string; children:
 
 export function CustomizeView() {
   const { settings, updateSettings } = useApp();
+  // Windows' own see-through Start menu, notification panel and quick settings. NEXORA's tweak
+  // "Transparency effects off" is the opposite switch, so glass on means that tweak is not applied.
+  const [winGlass, setWinGlass] = useState<boolean | null>(null);
+  useEffect(() => {
+    api.tweaks().then((l) => setWinGlass(!(l.find((t) => t.id === 'transparency')?.applied ?? false))).catch(() => undefined);
+  }, []);
+  const setGlass = async (v: boolean) => {
+    setWinGlass(v);
+    const l = await (v ? api.undoTweak('transparency') : api.applyTweak('transparency')).catch(() => null);
+    if (l) setWinGlass(!(l.find((t) => t.id === 'transparency')?.applied ?? false));
+  };
   if (!settings) return null;
   const on = settings.bar_enabled;
   return (
@@ -26,7 +38,7 @@ export function CustomizeView() {
         <Row title="Use the NEXORA taskbar (experimental, off by default)" text="Replaces the Windows taskbar while NEXORA runs with a floating glass dock, with your pinned apps in the same order as on the Windows taskbar, your open windows, clock, laptop battery and wireless device batteries. Turn it off, quit NEXORA or even end it from Task Manager and the Windows taskbar returns exactly as you had it. Explorer, Start and Search are never touched.">
           <Toggle checked={on} onChange={(v) => updateSettings({ bar_enabled: v })} label="Use the NEXORA taskbar" />
         </Row>
-        <Row title="Glass" text="Blur what is behind the bar, like frosted glass. Off gives a plain see-through tint.">
+        <Row title="Glass" text="Frosted glass: what is behind the dock is blurred under a light tint, and buttons light up like glass when you point at them. Off gives a plain see-through tint.">
           <Toggle checked={settings.bar_blur} disabled={!on} onChange={(v) => updateSettings({ bar_blur: v })} label="Glass blur" />
         </Row>
         <div className="panel !rounded-2xl px-4 py-3 mt-3">
@@ -72,8 +84,9 @@ export function CustomizeView() {
               value={settings.bar_start}
               onChange={(v) => updateSettings({ bar_start: v })}
               items={[
+                { id: 'logo', label: 'Windows logo' },
+                { id: 'nexora', label: 'NEXORA' },
                 { id: 'glass', label: 'Glass tile' },
-                { id: 'logo', label: 'Logo' },
                 { id: 'orb', label: 'Orb' },
               ]}
             />
@@ -101,6 +114,13 @@ export function CustomizeView() {
         <Row title="Show wireless batteries" text="Headphones, mouse, keyboard and controllers with their charge, next to the clock.">
           <Toggle checked={settings.device_strip} disabled={!on} onChange={(v) => updateSettings({ device_strip: v })} label="Show wireless batteries on the bar" />
         </Row>
+      </section>
+      <section>
+        <SectionTitle>Glass across Windows</SectionTitle>
+        <Row title="Glass Start menu, notifications and quick settings" text="Turns on Windows' own transparency effects, so the Start menu, notification panel, Wi-Fi and sound panel, and window title bars become see-through acrylic. Turn it off for solid panels. This only flips the Windows setting under Personalization, Colors, and never touches system files.">
+          <Toggle checked={winGlass ?? true} disabled={winGlass === null} onChange={(v) => void setGlass(v)} label="Windows transparency effects" />
+        </Row>
+        <div className="mt-2 text-xs text-ink-3 px-1">Windows draws those panels itself and does not let other programs repaint them, so this is the safe way to get the glass look there. The File Explorer window keeps Windows' own look.</div>
       </section>
       <div className="text-xs text-ink-3 px-1">Icons of other programs that live next to the Windows clock are not on this bar yet. Turn the bar off any time to reach them, or right-click the bar.</div>
     </div>

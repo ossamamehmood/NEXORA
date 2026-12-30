@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.25.1" src="https://img.shields.io/badge/version-2.25.1-B04CFF?style=flat-square" />
+  <img alt="version 2.25.2" src="https://img.shields.io/badge/version-2.25.2-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -35,6 +35,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 
 ## What's new in 2.9
 
+- **2.25.2:** Dock glass redone (no more black bar, glass hover on every button, glass search box), the official Windows logo plus a NEXORA N logo, a switch for Windows' glass Start menu and panels, and Speak now works even when Windows blocks free dictation (with a type box as backup).
 - **2.25.1:** Fixes the Speak button error "InstalledRecognizers" on PCs where Windows speech could not be listed. It now picks the default recognizer itself.
 - **2.25.0:** The Super Agent now does real Windows tasks offline: open any app, Settings page, folder or website, search the web, and write in a new Notepad. The widget has a Speak button instead of the Bin chip, and the buddy only talks when you press it.
 - **2.24.9:** Store apps like WhatsApp now show on the dock, a new Start button (glass tile, logo or orb), Search in all four Windows forms with a glass box, a Task view button, icon size and clock options.

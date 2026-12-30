@@ -240,8 +240,9 @@ pub struct AgentReply {
 /// Does what was said or typed: opens apps, settings, folders and sites, types into Notepad,
 /// presses shortcuts. Runs on a worker thread because opening a window can take a few seconds.
 #[tauri::command]
-pub async fn agent_do(text: String) -> Result<AgentReply, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+pub async fn agent_do(app: AppHandle, text: String) -> Result<AgentReply, String> {
+    let note_app = app.clone();
+    let r = tauri::async_runtime::spawn_blocking(move || {
         let plan = nexora_core::system::assistant::plan(&text);
         if !plan.known() {
             return AgentReply { known: false, ok: false, reply: plan.reply() };
@@ -255,7 +256,12 @@ pub async fn agent_do(text: String) -> Result<AgentReply, String> {
         }
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if r.known {
+        // The island, when it is on, shows what the agent did.
+        crate::overlay::note(&note_app, "agent", if r.ok { "Done" } else { "Could not do that" }, &r.reply, 4500);
+    }
+    Ok(r)
 }
 
 /// Listens once for anything said (offline, built-in Windows speech). Only runs when the person

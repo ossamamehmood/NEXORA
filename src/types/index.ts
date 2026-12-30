@@ -285,6 +285,10 @@ export interface AppSettings {
   bar_start: 'glass' | 'logo' | 'orb' | 'nexora';
   bar_size: 'small' | 'medium' | 'large';
   bar_clock: boolean;
+  island_on: boolean;
+  clock_on: boolean;
+  clock_pos: 'tr' | 'tl' | 'br' | 'bl' | 'c';
+  clock_24h: boolean;
   widget_on_close: boolean;
   widget_on_top: boolean;
   widget_locked: boolean;

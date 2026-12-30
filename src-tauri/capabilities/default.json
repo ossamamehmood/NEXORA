@@ -5,7 +5,9 @@
   "windows": [
     "main",
     "widget",
-    "pet"
+    "pet",
+    "island",
+    "clock"
   ],
   "permissions": [
     "core:default",

@@ -116,6 +116,33 @@ export function CustomizeView() {
         </Row>
       </section>
       <section>
+        <SectionTitle>Dynamic Island and desktop clock</SectionTitle>
+        <Row title="Dynamic Island" text="A small pill at the top of your screen that shows the time and pops open for things worth seeing: plugged in or unplugged, battery low, memory nearly full, and what the Super Agent just did. It ignores the mouse, uses almost no power and goes away while Game Mode is on.">
+          <Toggle checked={settings.island_on} onChange={(v) => updateSettings({ island_on: v })} label="Dynamic Island" />
+        </Row>
+        <Row title="Desktop clock" text="A big, glassy time and date on your desktop, behind your windows.">
+          <Toggle checked={settings.clock_on} onChange={(v) => updateSettings({ clock_on: v })} label="Desktop clock" />
+        </Row>
+        <Row title="Clock position" text="Which corner of the screen the desktop clock sits in.">
+          <div className={settings.clock_on ? '' : 'opacity-40 pointer-events-none'}>
+            <Tabs
+              value={settings.clock_pos}
+              onChange={(v) => updateSettings({ clock_pos: v })}
+              items={[
+                { id: 'tr', label: 'Top right' },
+                { id: 'tl', label: 'Top left' },
+                { id: 'br', label: 'Bottom right' },
+                { id: 'bl', label: 'Bottom left' },
+                { id: 'c', label: 'Center' },
+              ]}
+            />
+          </div>
+        </Row>
+        <Row title="24-hour time" text="For the island and the desktop clock.">
+          <Toggle checked={settings.clock_24h} onChange={(v) => updateSettings({ clock_24h: v })} label="24-hour time" />
+        </Row>
+      </section>
+      <section>
         <SectionTitle>Glass across Windows</SectionTitle>
         <Row title="Glass Start menu, notifications and quick settings" text="Turns on Windows' own transparency effects, so the Start menu, notification panel, Wi-Fi and sound panel, and window title bars become see-through acrylic. Turn it off for solid panels. This only flips the Windows setting under Personalization, Colors, and never touches system files.">
           <Toggle checked={winGlass ?? true} disabled={winGlass === null} onChange={(v) => void setGlass(v)} label="Windows transparency effects" />

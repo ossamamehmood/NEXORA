@@ -53,6 +53,10 @@ let settings: AppSettings = {
   bar_start: 'logo',
   bar_size: 'medium',
   bar_clock: true,
+  island_on: false,
+  clock_on: false,
+  clock_pos: 'tr',
+  clock_24h: false,
   widget_on_close: true,
   widget_on_top: true,
   widget_locked: false,
@@ -296,7 +300,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.25.2');
+      return r('2.26.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {

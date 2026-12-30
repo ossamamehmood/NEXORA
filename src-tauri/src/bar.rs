@@ -963,6 +963,7 @@ mod native {
         Device,
         Battery,
         Quick,
+        Agent,
         Clock,
         Desktop,
     }
@@ -1551,6 +1552,12 @@ mod native {
             What::More => on_more(hwnd),
             What::Quick => tap(&[0x5B, 0x41]),
             What::Clock => tap(&[0x5B, 0x4E]),
+            What::Agent => {
+                if let Some(a) = app() {
+                    let a2 = a.clone();
+                    let _ = a.run_on_main_thread(move || crate::overlay::open_agent(&a2));
+                }
+            }
             What::Desktop => tap(&[0x5B, 0x44]),
             What::Battery => open_target("ms-settings:batterysaver"),
             What::Device => open_nexora("devices"),
@@ -1915,7 +1922,13 @@ mod native {
             let mut out = *p & 0xFF00_0000;
             for shift in [16u32, 8, 0] {
                 let c = (*p >> shift) & 0xFF;
-                out |= (c + (255 - c) * a / 255) << shift;
+                // Toward a cool, slightly blue white and never all the way, so a hovered button stays glass.
+                let target: u32 = match shift {
+                    16 => 236,
+                    8 => 240,
+                    _ => 255,
+                };
+                out |= (c + (target.saturating_sub(c)) * a / 255) << shift;
             }
             *p = out;
         };
@@ -1943,7 +1956,7 @@ mod native {
                 }
                 let at_edge = edge_row || x - x0 < 1 || x1 - 1 - x < 1;
                 let p = &mut *ptr.add((y * bw + xx) as usize);
-                blend(p, if at_edge { (a + 70).min(200) } else { a });
+                blend(p, if at_edge { (a + 36).min(110) } else { a });
             }
         }
         true
@@ -2196,6 +2209,17 @@ mod native {
             rx = crect.left - px(4.0);
         }
 
+        // the Super Agent, right beside the clock: a glass mic that opens the island and listens
+        {
+            let aw = px(34.0);
+            let arect = RECT { left: rx - aw, top: px(3.0), right: rx, bottom: h - px(3.0) };
+            draw_button_bg(dc, st, &arect, What::Agent, hover_bg, round);
+            SetTextColor(dc, if hot == Some(What::Agent) { rgb(214, 170, 255) } else { rgb(186, 140, 255) });
+            put(dc, &arect, &[0xE720u16], f.icon, 1);
+            st.hits.push(Hit { rect: arect, what: What::Agent });
+            rx = arect.left - px(4.0);
+        }
+
         // quick settings: wifi and volume
         let qglyph: Vec<u16> = vec![0xE701, 0x20, 0xE767];
         let qw = text_w(dc, f.icon, &qglyph) + ph * 2;
@@ -2321,7 +2345,7 @@ mod native {
             if mode == 3 {
                 // Frosted glass: lighter at the top, darker at the bottom, a bright edge and a highlight.
                 let rad = (sr.bottom - sr.top) / 2;
-                if !glass_pane(&sr, rad, if hov { 62 } else { 36 }) {
+                if !glass_pane(&sr, rad, if hov { 34 } else { 20 }) {
                     let (a, b) = if hov { ((96, 98, 112), (62, 64, 78)) } else { ((78, 80, 94), (48, 50, 62)) };
                     grad_tile(dc, &sr, a, b, rad);
                     fill(dc, &RECT { left: sr.left + rad, top: sr.top + 1, right: sr.right - rad, bottom: sr.top + 2 }, rgb(150, 154, 170));
@@ -2370,10 +2394,10 @@ mod native {
             let running = !it.hwnds.is_empty();
             let hovered = hot == Some(What::App(i));
             if active {
-                if !glass_pane(&rect, round / 2, 66) {
+                if !glass_pane(&rect, round / 2, 36) {
                     rrect(dc, &rect, rgb(76, 80, 96), round);
                 }
-            } else if hovered && !glass_pane(&rect, round / 2, 42) {
+            } else if hovered && !glass_pane(&rect, round / 2, 26) {
                 rrect(dc, &rect, rgb(58, 60, 72), round);
             }
             let ico = st.item_icons.get(i).copied().unwrap_or(0);
@@ -2418,7 +2442,7 @@ mod native {
     }
 
     unsafe fn draw_button_bg(dc: *mut c_void, st: &St, r: &RECT, what: What, color: u32, radius: i32) {
-        if st.hot == Some(what) && !glass_pane(r, radius / 2, 52) {
+        if st.hot == Some(what) && !glass_pane(r, radius / 2, 30) {
             rrect(dc, r, color, radius);
         }
     }

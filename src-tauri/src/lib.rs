@@ -264,6 +264,8 @@ pub fn run() {
             pet::agent_listen,
             pet::pet_cursor,
             overlay::island_size,
+            overlay::overlay_arrange,
+            overlay::overlay_moved,
             overlay::media_now,
             overlay::media_control,
             widget::widget_show,

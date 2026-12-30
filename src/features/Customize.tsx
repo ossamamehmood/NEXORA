@@ -20,6 +20,15 @@ export function CustomizeView() {
   // Windows' own see-through Start menu, notification panel and quick settings. NEXORA's tweak
   // "Transparency effects off" is the opposite switch, so glass on means that tweak is not applied.
   const [winGlass, setWinGlass] = useState<boolean | null>(null);
+  // While this page is open with the layout unlocked, the island and clock can be dragged.
+  const unlocked = settings ? !settings.layout_locked : false;
+  useEffect(() => {
+    const t = window.setTimeout(() => void api.overlayArrange(unlocked).catch(() => undefined), 250);
+    return () => {
+      window.clearTimeout(t);
+      void api.overlayArrange(false).catch(() => undefined);
+    };
+  }, [unlocked]);
   useEffect(() => {
     api.tweaks().then((l) => setWinGlass(!(l.find((t) => t.id === 'transparency')?.applied ?? false))).catch(() => undefined);
   }, []);
@@ -139,8 +148,16 @@ export function CustomizeView() {
             />
           </div>
         </Row>
-        <Row title="24-hour time" text="For the island and the desktop clock.">
-          <Toggle checked={settings.clock_24h} onChange={(v) => updateSettings({ clock_24h: v })} label="24-hour time" />
+        <Row title="Lock layout" text="Unlock to drag the Dynamic Island and the desktop clock anywhere on screen while this page is open (look for the dashed outline). Lock it again when they are where you want them. The time follows your Windows 12 or 24 hour setting.">
+          <div className="flex items-center gap-3">
+            <button
+              className="text-[12px] text-ink-3 underline-offset-2 hover:underline"
+              onClick={() => updateSettings({ island_dx: 0, island_dy: 0, clock_dx: 0, clock_dy: 0 })}
+            >
+              Reset places
+            </button>
+            <Toggle checked={settings.layout_locked} onChange={(v) => updateSettings({ layout_locked: v })} label="Lock layout" />
+          </div>
         </Row>
       </section>
       <section>

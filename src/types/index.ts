@@ -286,6 +286,7 @@ export interface AppSettings {
   bar_size: 'small' | 'medium' | 'large';
   bar_clock: boolean;
   island_on: boolean;
+  overlay_seeded: boolean;
   clock_on: boolean;
   clock_pos: 'tc' | 'tr' | 'tl' | 'br' | 'bl' | 'c';
   clock_24h: boolean;

@@ -117,7 +117,7 @@ pub fn apply(app: &AppHandle) {
         match app.get_webview_window(CLOCK) {
             Some(w) => {
                 place_clock(app, &w, &s.clock_pos);
-                let _ = app.emit_to(CLOCK, "overlay-refresh", ());
+                let _ = app.emit("overlay-refresh", ());
             }
             None => {
                 if let Some(w) = build(app, CLOCK, "clock", CLOCK_W, CLOCK_H, false) {

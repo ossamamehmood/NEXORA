@@ -2,6 +2,14 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.27.1] - 2026-12-31
+
+### Changed
+- Dynamic Island and desktop clock are on by default (switched on once for existing installs too).
+- The Transparency slider now controls the dock, the island and the clock together; island and clock got a brighter, lighter glass look.
+- The Windows logo on the Start button is drawn as four panes instead of a font glyph, so it looks right everywhere.
+- Dock glass is lighter, and falls back to a soft blue glass instead of black if Windows cannot copy the screen behind the dock.
+
 ## [2.27.0] - 2026-12-30
 
 ### Added

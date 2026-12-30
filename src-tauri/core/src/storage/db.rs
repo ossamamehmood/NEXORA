@@ -89,6 +89,8 @@ pub struct AppSettings {
     pub bar_clock: bool,
     /// The Dynamic Island: a small pill at the top of the screen for alerts and the time.
     pub island_on: bool,
+    /// The island and clock were switched on once for everyone (2.28.0); never done again.
+    pub overlay_seeded: bool,
     /// A big clock on the desktop, behind your windows.
     pub clock_on: bool,
     /// Where the desktop clock sits: "tc" (below the island), "tr", "tl", "br", "bl" or "c".
@@ -169,8 +171,9 @@ impl Default for AppSettings {
             bar_start: "logo".into(),
             bar_size: "medium".into(),
             bar_clock: true,
-            island_on: false,
-            clock_on: false,
+            island_on: true,
+            overlay_seeded: true,
+            clock_on: true,
             clock_pos: "tc".into(),
             clock_24h: false,
             widget_on_close: true,

@@ -116,6 +116,17 @@ pub fn run() {
             background::start_memory_care(handle.clone());
             devtray::start(handle.clone());
             bar::start(&handle);
+            {
+                // One time: the island and the big clock are on by default now, also for people who saw 2.26 and 2.27.
+                let db = handle.state::<commands::Db>();
+                let mut s = db.get_settings();
+                if !s.overlay_seeded {
+                    s.overlay_seeded = true;
+                    s.island_on = true;
+                    s.clock_on = true;
+                    db.update_settings(s);
+                }
+            }
             overlay::apply(&handle);
             overlay::start_watch(handle.clone());
             background::start_background_care(handle.clone());

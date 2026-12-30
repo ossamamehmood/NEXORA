@@ -45,7 +45,7 @@ export function CustomizeView() {
           <div className="flex items-center justify-between">
             <div>
               <div className="text-[13px] font-medium">Transparency</div>
-              <div className="text-xs text-ink-3">Drag left for clear glass, right for a more solid bar.</div>
+              <div className="text-xs text-ink-3">One slider for the dock, the Dynamic Island and the desktop clock. Left is clear glass, right is more solid.</div>
             </div>
             <div className="text-[13px] tabular-nums text-ink-2">{settings.bar_opacity}%</div>
           </div>

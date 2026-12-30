@@ -128,15 +128,47 @@ pub fn frost(src: &[u32], w: usize, h: usize) -> Vec<u32> {
 pub fn glass_pixel(frosted: u32, opacity: u8, row: usize, rows: usize) -> u32 {
     let a = (opacity.min(100) as f32 / 100.0).max(0.12);
     let t = if rows > 1 { row as f32 / (rows - 1) as f32 } else { 0.0 };
-    let sheen = 0.10 * (1.0 - t).powf(1.6);
+    let sheen = 0.16 * (1.0 - t).powf(1.6);
     let mut out = 0xFF00_0000u32;
     for (i, shift) in [16u32, 8, 0].iter().enumerate() {
-        let back = ((frosted >> shift) & 0xFF) as f32 * 0.78;
-        let mut c = back * (1.0 - a) + [0x12 as f32, 0x14 as f32, 0x1C as f32][i] * a;
+        let back = (((frosted >> shift) & 0xFF) as f32 * 1.12 + 10.0).min(255.0);
+        let mut c = back * (1.0 - a) + [0x1E as f32, 0x22 as f32, 0x34 as f32][i] * a;
         c += (255.0 - c) * sheen;
         out |= (c.round().clamp(0.0, 255.0) as u32) << shift;
     }
     out
+}
+
+/// True when a picture is (nearly) black all over, which is what a failed screen copy looks like.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn mostly_black(px: &[u32]) -> bool {
+    if px.is_empty() {
+        return true;
+    }
+    let step = (px.len() / 400).max(1);
+    let (mut sum, mut n) = (0u64, 0u64);
+    for p in px.iter().step_by(step) {
+        sum += (((p >> 16) & 0xFF) + ((p >> 8) & 0xFF) + (p & 0xFF)) as u64;
+        n += 1;
+    }
+    sum / n.max(1) < 18
+}
+
+/// A soft blue to violet sweep, used as the glass floor when the screen behind the dock cannot be copied.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn aurora(w: usize, h: usize) -> Vec<u32> {
+    let mut v = Vec::with_capacity(w * h);
+    for y in 0..h {
+        for x in 0..w {
+            let t = x as f32 / w.max(1) as f32;
+            let u = y as f32 / h.max(1) as f32;
+            let r = 70.0 + 90.0 * t + 20.0 * u;
+            let g = 90.0 + 40.0 * (1.0 - t);
+            let b = 190.0 - 40.0 * t;
+            v.push(((r as u32) << 16) | ((g as u32) << 8) | b as u32);
+        }
+    }
+    v
 }
 
 /// The program a shortcut points at, read from the bytes of a `.lnk` file (its local base path).
@@ -2028,8 +2060,8 @@ mod native {
         if glass_on {
             let backdrop = capture(rc.left + ox, rc.top + gap, dw, dock_h)
                 .map(|px| frost(&px, dw as usize, dock_h as usize))
-                .filter(|f| f.len() == (dw * dock_h) as usize)
-                .unwrap_or_else(|| vec![0x0030_343C; (dw * dock_h) as usize]);
+                .filter(|f| f.len() == (dw * dock_h) as usize && !mostly_black(f))
+                .unwrap_or_else(|| aurora(dw as usize, dock_h as usize));
             for y in 0..dock_h {
                 let row = ((gap + y) * w) as usize;
                 for x in 0..dw {
@@ -2232,10 +2264,9 @@ mod native {
                 1 => {
                     // The Windows logo itself: the glyph Windows uses for it, in Windows blue.
                     draw_button_bg(dc, st, &srect, What::Start, hover_bg, round);
-                    let big = CreateFontW(-px(21.0), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 4, 0, face_i.as_ptr());
-                    SetTextColor(dc, if hov { rgb(140, 210, 255) } else { rgb(96, 190, 255) });
-                    put(dc, &srect, &[0xE782u16], big, 1);
-                    DeleteObject(big);
+                    // Four panes drawn by hand, so it looks right on every Windows font set.
+                    let c = if hov { rgb(150, 214, 255) } else { rgb(104, 192, 255) };
+                    logo(dc, cx, cy, (px(8.0), px(2.0)), (c, c), px(1.0));
                 }
                 3 => {
                     // The NEXORA N on its brand colours.
@@ -2435,6 +2466,16 @@ mod tests {
         let d = glass_pixel(0, 90, 59, 60);
         assert_eq!(d >> 24, 0xFF);
         assert!((d & 0xFF) < 0x40);
+    }
+
+    #[test]
+    fn black_copies_are_spotted_and_the_fallback_is_not_black() {
+        assert!(mostly_black(&[0; 100]));
+        assert!(mostly_black(&[]));
+        assert!(!mostly_black(&[0x00C0_4020; 100]));
+        let a = aurora(40, 10);
+        assert_eq!(a.len(), 400);
+        assert!(!mostly_black(&a));
     }
 
     #[test]

@@ -56,36 +56,72 @@ pub fn script(phrases: &[String]) -> String {
 /// commands the agent knows, so Speak still works for "open Chrome" and the like.
 pub fn free_script(phrases: &[String]) -> String {
     let list = clean(phrases).iter().map(|p| format!("'{}'", p.replace('\'', "''"))).collect::<Vec<_>>().join(",");
-    format!(
-        "$ErrorActionPreference='Stop'\n\
-         try {{\n\
-         Add-Type -AssemblyName System.Speech\n\
-         $e=$null; $last='no speech recognizer found'\n\
-         foreach($cu in @($null,'en-US','en-GB','en-IN','en-AU','en-CA')){{\n\
-           $x=$null\n\
-           try {{ if($cu){{ $x=New-Object System.Speech.Recognition.SpeechRecognitionEngine((New-Object System.Globalization.CultureInfo($cu))) }} else {{ $x=New-Object System.Speech.Recognition.SpeechRecognitionEngine }} }} catch {{ $last=$_.Exception.Message; continue }}\n\
-           try {{ $x.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar)); $e=$x; break }} catch {{ $last=$_.Exception.Message }}\n\
-           try {{\n\
-             $c=New-Object System.Speech.Recognition.Choices\n\
-             foreach($p in @({list})){{ $c.Add($p) }}\n\
-             $b=New-Object System.Speech.Recognition.GrammarBuilder\n\
-             $b.Culture=$x.RecognizerInfo.Culture\n\
-             $b.Append($c)\n\
-             $x.LoadGrammar((New-Object System.Speech.Recognition.Grammar($b))); $e=$x; break\n\
-           }} catch {{ $last=$_.Exception.Message }}\n\
-           try {{ $x.Dispose() }} catch {{}}\n\
-         }}\n\
-         if(-not $e){{ Write-Output ('ERR:'+$last); exit }}\n\
-         try {{ $e.SetInputToDefaultAudioDevice() }} catch {{ Write-Output ('ERR:microphone: '+$_.Exception.Message); exit }}\n\
-         $e.BabbleTimeout=[TimeSpan]::FromSeconds(18)\n\
-         $e.EndSilenceTimeout=[TimeSpan]::FromSeconds(1.4)\n\
-         $e.EndSilenceTimeoutAmbiguous=[TimeSpan]::FromSeconds(1.8)\n\
-         $r=$e.Recognize([TimeSpan]::FromSeconds(6))\n\
-         if($r -and $r.Text){{ Write-Output ('OK:'+$r.Text) }} else {{ Write-Output 'NONE' }}\n\
-         $e.Dispose()\n\
-         }} catch {{ Write-Output ('ERR:'+$_.Exception.Message) }}\n"
-    )
+    format!("{}{}", WINRT.replace("@@LIST@@", &list), LEGACY.replace("@@LIST@@", &list))
 }
+
+/// First choice: the speech recognizer built into Windows 10 and 11 (the one Cortana and voice typing
+/// use). It works on PCs where the older System.Speech recognizer has no voices installed, which is
+/// what made "Object reference not set" appear. Tries free dictation first, then the list of commands
+/// the agent knows (which needs no internet).
+const WINRT: &str = r#"$ErrorActionPreference='Stop'
+$wlast=''
+try {
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $asTask=([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+  function Await($op,$type){ $t=$asTask.MakeGenericMethod($type).Invoke($null,@($op)); [void]$t.Wait(35000); $t.Result }
+  [void][Windows.Media.SpeechRecognition.SpeechRecognizer,Windows.Media.SpeechRecognition,ContentType=WindowsRuntime]
+  [void][Windows.Media.SpeechRecognition.SpeechRecognitionListConstraint,Windows.Media.SpeechRecognition,ContentType=WindowsRuntime]
+  [void][Windows.Media.SpeechRecognition.SpeechRecognitionCompilationResult,Windows.Media.SpeechRecognition,ContentType=WindowsRuntime]
+  [void][Windows.Media.SpeechRecognition.SpeechRecognitionResult,Windows.Media.SpeechRecognition,ContentType=WindowsRuntime]
+  $words=[string[]]@(@@LIST@@)
+  foreach($mode in @('dictation','list')){
+    $rec=$null
+    try {
+      $rec=New-Object Windows.Media.SpeechRecognition.SpeechRecognizer
+      if($mode -eq 'list'){ $rec.Constraints.Add([Windows.Media.SpeechRecognition.SpeechRecognitionListConstraint]::new($words,'cmd')) }
+      $c=Await ($rec.CompileConstraintsAsync()) ([Windows.Media.SpeechRecognition.SpeechRecognitionCompilationResult])
+      if("$($c.Status)" -ne 'Success'){ $wlast=$mode+': '+$c.Status; $rec.Dispose(); continue }
+      $rec.Timeouts.InitialSilenceTimeout=[TimeSpan]::FromSeconds(6)
+      $rec.Timeouts.EndSilenceTimeout=[TimeSpan]::FromSeconds(1.2)
+      $res=Await ($rec.RecognizeAsync()) ([Windows.Media.SpeechRecognition.SpeechRecognitionResult])
+      $rec.Dispose()
+      $st="$($res.Status)"
+      if($st -eq 'Success' -and $res.Text -and "$($res.Confidence)" -ne 'Rejected'){ Write-Output ('OK:'+$res.Text); exit }
+      if($st -eq 'Success' -or $st -eq 'TimeoutExceeded'){ Write-Output 'NONE'; exit }
+      $wlast=$mode+': '+$st
+    } catch { $wlast=$mode+': '+$_.Exception.GetBaseException().Message; try { $rec.Dispose() } catch {} }
+  }
+} catch { $wlast=$_.Exception.GetBaseException().Message }
+"#;
+
+/// Second choice: the older System.Speech recognizer, for PCs where the first one is unavailable.
+const LEGACY: &str = r#"try {
+  Add-Type -AssemblyName System.Speech
+  $e=$null; $last=''
+  foreach($cu in @($null,'en-US','en-GB','en-IN','en-AU','en-CA')){
+    $x=$null
+    try { if($cu){ $x=New-Object System.Speech.Recognition.SpeechRecognitionEngine((New-Object System.Globalization.CultureInfo($cu))) } else { $x=New-Object System.Speech.Recognition.SpeechRecognitionEngine } } catch { $last=$_.Exception.Message; continue }
+    try { $x.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar)); $e=$x; break } catch { $last=$_.Exception.Message }
+    try {
+      $c=New-Object System.Speech.Recognition.Choices
+      foreach($p in @(@@LIST@@)){ $c.Add($p) }
+      $b=New-Object System.Speech.Recognition.GrammarBuilder
+      $b.Culture=$x.RecognizerInfo.Culture
+      $b.Append($c)
+      $x.LoadGrammar((New-Object System.Speech.Recognition.Grammar($b))); $e=$x; break
+    } catch { $last=$_.Exception.Message }
+    try { $x.Dispose() } catch {}
+  }
+  if(-not $e){ if($wlast){ Write-Output ('ERR:'+$wlast) } else { Write-Output ('ERR:'+$last) }; exit }
+  try { $e.SetInputToDefaultAudioDevice() } catch { Write-Output ('ERR:microphone: '+$_.Exception.Message); exit }
+  $e.BabbleTimeout=[TimeSpan]::FromSeconds(18)
+  $e.EndSilenceTimeout=[TimeSpan]::FromSeconds(1.4)
+  $e.EndSilenceTimeoutAmbiguous=[TimeSpan]::FromSeconds(1.8)
+  $r=$e.Recognize([TimeSpan]::FromSeconds(6))
+  if($r -and $r.Text){ Write-Output ('OK:'+$r.Text) } else { Write-Output 'NONE' }
+  $e.Dispose()
+} catch { if($wlast){ Write-Output ('ERR:'+$wlast) } else { Write-Output ('ERR:'+$_.Exception.Message) } }
+"#;
 
 /// What the PowerShell printed, as a result: Some(text) heard, None heard nothing clear.
 pub fn parse(out: &str) -> Result<Option<String>, String> {
@@ -96,7 +132,9 @@ pub fn parse(out: &str) -> Result<Option<String>, String> {
         Some("ERR:norecognizer") => Err("Windows has no speech recognizer installed (Settings, Time and language, Speech).".into()),
         Some(l) if l.to_lowercase().contains("denied") || l.contains("80070005") => Err("Windows blocked speech recognition. Open Settings, Privacy and security, Speech, and turn on Online speech recognition. Then Privacy and security, Microphone, and allow desktop apps. Meanwhile you can type your command.".into()),
         Some(l) if l[4..].trim_start().starts_with("microphone") => Err("NEXORA could not open your microphone. Check Settings, Privacy and security, Microphone, and that desktop apps are allowed. You can type your command meanwhile.".into()),
-        Some(l) => Err(format!("The microphone or Windows speech failed: {}", l[4..].trim())),
+        Some(l) if l.contains("0x8004503A") || l.to_lowercase().contains("language") || l.contains("NotSupported") => Err("Windows has no speech language installed for voice. Open Settings, Time and language, Speech, add your language, then press Speak again. You can type your command meanwhile.".into()),
+        Some(l) if l.contains("Privacy") || l.contains("0x80045509") || l.contains("NetworkFailure") => Err("Turn on Online speech recognition: Settings, Privacy and security, Speech. Then press Speak again. You can type your command meanwhile.".into()),
+        Some(l) => Err(format!("Speech could not start ({}). Check Settings, Privacy and security, Speech and Microphone, and that a speech language is installed under Time and language, Speech. You can type your command meanwhile.", l[4..].trim())),
         None => Err("Windows speech did not answer.".into()),
     }
 }
@@ -230,11 +268,21 @@ mod tests {
     fn free_listening_uses_dictation_and_ends_by_itself() {
         let s = free_script(&["open chrome".into()]);
         assert!(s.contains("DictationGrammar"));
+        assert!(s.contains("Windows.Media.SpeechRecognition.SpeechRecognizer"));
+        assert!(s.contains("SpeechRecognitionListConstraint"));
         assert!(s.contains("'open chrome'"));
+        assert!(!s.contains("@@LIST@@"));
         assert!(s.contains("EndSilenceTimeout"));
         assert!(s.contains("Recognize("));
         assert!(!s.contains("{{") && !s.contains("}}"));
         assert!(!s.contains("InstalledRecognizers"));
+    }
+
+    #[test]
+    fn missing_language_and_privacy_get_plain_advice() {
+        assert!(parse("ERR:dictation: 0x8004503A").unwrap_err().contains("speech language"));
+        assert!(parse("ERR:dictation: PrivacyPolicyNotAccepted Privacy").unwrap_err().contains("Online speech"));
+        assert!(parse("ERR:something odd").unwrap_err().contains("something odd"));
     }
 
     #[test]

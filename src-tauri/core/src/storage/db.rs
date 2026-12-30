@@ -158,7 +158,7 @@ impl Default for AppSettings {
             bar_top: false,
             bar_search: "box".into(),
             bar_task_view: false,
-            bar_start: "glass".into(),
+            bar_start: "logo".into(),
             bar_size: "medium".into(),
             bar_clock: true,
             widget_on_close: true,

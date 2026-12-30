@@ -2,6 +2,17 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.25.2] - 2026-12-30
+
+### Fixed
+- **Speak: "LoadGrammar ... Access is denied".** When Windows refuses free dictation, Speak now falls back to the list of commands the agent knows ("open Chrome", "bluetooth settings"...). If speech is blocked or the microphone cannot open, you get a plain message naming the Windows privacy setting to switch on, and the widget shows a small box to type the command instead.
+- **The dock went black with Glass on.** Windows' own blur turns solid black on PCs with transparency effects off or in battery saver. The dock now makes its own frosted glass (a blurred copy of what is behind it, tinted), so it looks the same on every PC. The Transparency slider sets the tint.
+- Hovering the search box, Start button or any icon showed a blue box. They now light up like glass.
+
+### Added
+- **Windows logo** (the real Windows glyph) is the default Start button, and there is a new **NEXORA** option with the N on the brand colours.
+- **Glass across Windows** switch in Customize: turns on Windows' own transparency effects for the Start menu, notification panel, Wi-Fi and sound panel and title bars (the reverse of the existing "Transparency effects off" tweak). Nothing outside that Windows setting is touched.
+
 ## [2.25.1] - 2026-12-29
 
 ### Fixed

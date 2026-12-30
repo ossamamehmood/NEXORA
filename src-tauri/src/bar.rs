@@ -48,6 +48,97 @@ pub fn tint(opacity: u8) -> u32 {
     (a << 24) | (0x1C << 16) | (0x14 << 8) | 0x12
 }
 
+/// Frosted glass, made by NEXORA itself so it never depends on a Windows setting: blurs a captured
+/// picture of what is behind the bar (pixels as 0x00RRGGBB, `w` by `h`). It shrinks the picture, blurs
+/// that twice with a small box, and stretches it back smoothly.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn frost(src: &[u32], w: usize, h: usize) -> Vec<u32> {
+    if w == 0 || h == 0 || src.len() < w * h {
+        return Vec::new();
+    }
+    let f = 6usize.min(w).min(h).max(1);
+    let (sw, sh) = (w.div_ceil(f), h.div_ceil(f));
+    let mut small = vec![[0f32; 3]; sw * sh];
+    for sy in 0..sh {
+        for sx in 0..sw {
+            let (mut acc, mut n) = ([0f32; 3], 0f32);
+            for y in sy * f..((sy + 1) * f).min(h) {
+                for x in sx * f..((sx + 1) * f).min(w) {
+                    let p = src[y * w + x];
+                    acc[0] += ((p >> 16) & 0xFF) as f32;
+                    acc[1] += ((p >> 8) & 0xFF) as f32;
+                    acc[2] += (p & 0xFF) as f32;
+                    n += 1.0;
+                }
+            }
+            small[sy * sw + sx] = [acc[0] / n, acc[1] / n, acc[2] / n];
+        }
+    }
+    for _ in 0..2 {
+        let mut tmp = small.clone();
+        for y in 0..sh {
+            for x in 0..sw {
+                let mut acc = [0f32; 3];
+                for k in -2i32..=2 {
+                    let xx = (x as i32 + k).clamp(0, sw as i32 - 1) as usize;
+                    for (c, a) in acc.iter_mut().enumerate() {
+                        *a += small[y * sw + xx][c];
+                    }
+                }
+                tmp[y * sw + x] = [acc[0] / 5.0, acc[1] / 5.0, acc[2] / 5.0];
+            }
+        }
+        for y in 0..sh {
+            for x in 0..sw {
+                let mut acc = [0f32; 3];
+                for k in -2i32..=2 {
+                    let yy = (y as i32 + k).clamp(0, sh as i32 - 1) as usize;
+                    for (c, a) in acc.iter_mut().enumerate() {
+                        *a += tmp[yy * sw + x][c];
+                    }
+                }
+                small[y * sw + x] = [acc[0] / 5.0, acc[1] / 5.0, acc[2] / 5.0];
+            }
+        }
+    }
+    let mut out = vec![0u32; w * h];
+    for y in 0..h {
+        let fy = ((y as f32 + 0.5) / f as f32 - 0.5).clamp(0.0, sh as f32 - 1.0);
+        let (y0, ty) = (fy.floor() as usize, fy - fy.floor());
+        let y1 = (y0 + 1).min(sh - 1);
+        for x in 0..w {
+            let fx = ((x as f32 + 0.5) / f as f32 - 0.5).clamp(0.0, sw as f32 - 1.0);
+            let (x0, tx) = (fx.floor() as usize, fx - fx.floor());
+            let x1 = (x0 + 1).min(sw - 1);
+            let mut c = [0u32; 3];
+            for (i, ch) in c.iter_mut().enumerate() {
+                let top = small[y0 * sw + x0][i] * (1.0 - tx) + small[y0 * sw + x1][i] * tx;
+                let bot = small[y1 * sw + x0][i] * (1.0 - tx) + small[y1 * sw + x1][i] * tx;
+                *ch = (top * (1.0 - ty) + bot * ty).round().clamp(0.0, 255.0) as u32;
+            }
+            out[y * w + x] = (c[0] << 16) | (c[1] << 8) | c[2];
+        }
+    }
+    out
+}
+
+/// One pixel of the glass: the blurred backdrop a little darker, the dark tint over it at the chosen
+/// opacity, and a soft sheen along the top. Fully opaque (0xFFRRGGBB).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn glass_pixel(frosted: u32, opacity: u8, row: usize, rows: usize) -> u32 {
+    let a = (opacity.min(100) as f32 / 100.0).max(0.12);
+    let t = if rows > 1 { row as f32 / (rows - 1) as f32 } else { 0.0 };
+    let sheen = 0.10 * (1.0 - t).powf(1.6);
+    let mut out = 0xFF00_0000u32;
+    for (i, shift) in [16u32, 8, 0].iter().enumerate() {
+        let back = ((frosted >> shift) & 0xFF) as f32 * 0.78;
+        let mut c = back * (1.0 - a) + [0x12 as f32, 0x14 as f32, 0x1C as f32][i] * a;
+        c += (255.0 - c) * sheen;
+        out |= (c.round().clamp(0.0, 255.0) as u32) << shift;
+    }
+    out
+}
+
 /// The program a shortcut points at, read from the bytes of a `.lnk` file (its local base path).
 /// `None` for shortcuts that point at store apps or anything unusual.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -339,7 +430,7 @@ pub struct Cfg {
     /// 0 hidden, 1 icon, 2 icon and label, 3 search box.
     pub search: u8,
     pub task_view: bool,
-    /// 0 glass tile, 1 logo, 2 orb.
+    /// 0 glass tile, 1 Windows logo, 2 orb, 3 NEXORA N.
     pub start: u8,
     /// 0 small, 1 medium, 2 large.
     pub size: u8,
@@ -359,6 +450,7 @@ pub fn start_code(s: &str) -> u8 {
     match s {
         "logo" => 1,
         "orb" => 2,
+        "nexora" => 3,
         _ => 0,
     }
 }
@@ -372,7 +464,7 @@ pub fn size_code(s: &str) -> u8 {
 }
 
 impl Cfg {
-    const FALLBACK: Cfg = Cfg { on: true, opacity: 60, blur: true, top: false, search: 3, task_view: false, start: 0, size: 1, clock: true };
+    const FALLBACK: Cfg = Cfg { on: true, opacity: 60, blur: true, top: false, search: 3, task_view: false, start: 1, size: 1, clock: true };
 
     fn from(app: &AppHandle) -> Cfg {
         use tauri::Manager;
@@ -515,6 +607,14 @@ mod native {
     static RUNNING: AtomicBool = AtomicBool::new(false);
     static RGN_KEY: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
     static PENDING: AtomicBool = AtomicBool::new(false);
+    /// Where the bar is currently drawing, so hover glass can be blended straight into the picture:
+    /// the picture's pixels, its size, and the origin of the dock inside it. Only set during the real
+    /// drawing pass while the glass is on.
+    static GLASS_BUF: std::sync::atomic::AtomicPtr<u32> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+    static GLASS_W: AtomicU32 = AtomicU32::new(0);
+    static GLASS_H: AtomicU32 = AtomicU32::new(0);
+    static GLASS_OX: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+    static GLASS_OY: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
     static HIDDEN: AtomicBool = AtomicBool::new(false);
     static CLOSING: AtomicBool = AtomicBool::new(false);
     static FAULTED: AtomicBool = AtomicBool::new(false);
@@ -1186,9 +1286,8 @@ mod native {
         SetWindowPos(hwnd, -1isize as *mut c_void, ab.rc.left, ab.rc.top, ab.rc.right - ab.rc.left, h, 0x10);
     }
 
-    /// Glass: asks Windows for its acrylic blur behind the bar. Where Windows honours it, what is behind
-    /// the bar is blurred under the tint; where it does not, the bar is still a clean see-through tint.
-    unsafe fn glass(hwnd: *mut c_void, cfg: Cfg) {
+    /// Clears any Windows blur on the bar. The frosted glass is drawn by `render` itself.
+    unsafe fn glass(hwnd: *mut c_void, _cfg: Cfg) {
         let user32 = wide("user32.dll");
         let m = GetModuleHandleW(user32.as_ptr());
         if m.is_null() {
@@ -1196,9 +1295,9 @@ mod native {
         }
         let Some(f) = GetProcAddress(m, c"SetWindowCompositionAttribute".as_ptr() as *const u8) else { return };
         let f: unsafe extern "system" fn(*mut c_void, *mut CompAttr) -> i32 = std::mem::transmute(f);
-        // Plain blur-behind (3), not acrylic (4): acrylic turns into a flat solid colour the moment its
-        // window is not the active one, and the bar is never active.
-        let mut policy = AccentPolicy { state: if cfg.blur { 3 } else { 0 }, flags: 0, color: 0, anim: 0 };
+        // The glass is drawn by NEXORA itself (see `frost`), so Windows' own blur is switched off: it
+        // turns solid black on PCs with transparency effects off or in battery saver.
+        let mut policy = AccentPolicy { state: 0, flags: 0, color: 0, anim: 0 };
         let mut data = CompAttr { attr: 19, data: &mut policy as *mut AccentPolicy as *mut c_void, size: std::mem::size_of::<AccentPolicy>() };
         f(hwnd, &mut data);
     }
@@ -1734,6 +1833,90 @@ mod native {
         DeleteObject(brush);
     }
 
+    /// A copy of what is on screen at this place (pixels 0x00RRGGBB). Layered windows, which includes
+    /// the bar itself, are left out by Windows when copying like this.
+    unsafe fn capture(x: i32, y: i32, w: i32, h: i32) -> Option<Vec<u32>> {
+        if w <= 0 || h <= 0 || w > 16000 || h > 400 {
+            return None;
+        }
+        let sdc = GetDC(null_mut());
+        if sdc.is_null() {
+            return None;
+        }
+        let mem = CreateCompatibleDC(sdc);
+        let mut bmi: BITMAPINFO = std::mem::zeroed();
+        bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bmi.bmiHeader.biWidth = w;
+        bmi.bmiHeader.biHeight = -h;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        let mut bits: *mut c_void = null_mut();
+        let dib = CreateDIBSection(mem, &bmi, 0, &mut bits, null_mut(), 0);
+        if dib.is_null() || bits.is_null() {
+            DeleteDC(mem);
+            ReleaseDC(null_mut(), sdc);
+            return None;
+        }
+        let old = SelectObject(mem, dib);
+        let ok = BitBlt(mem, 0, 0, w, h, sdc, x, y, 0x00CC_0020) != 0; // SRCCOPY
+        let out = if ok { Some(std::slice::from_raw_parts(bits as *const u32, (w * h) as usize).to_vec()) } else { None };
+        SelectObject(mem, old);
+        DeleteObject(dib);
+        DeleteDC(mem);
+        ReleaseDC(null_mut(), sdc);
+        out
+    }
+
+    /// A pane of glass over a rounded area: white blended into what the bar already shows there, a bit
+    /// stronger at the top, with a fine bright rim. `strength` is 0 to 255 at the top edge. Only used
+    /// while the glass is on; returns false (nothing drawn) otherwise.
+    unsafe fn glass_pane(r: &RECT, radius: i32, strength: u32) -> bool {
+        let ptr = GLASS_BUF.load(Ordering::Relaxed);
+        if ptr.is_null() {
+            return false;
+        }
+        let (bw, bh) = (GLASS_W.load(Ordering::Relaxed) as i32, GLASS_H.load(Ordering::Relaxed) as i32);
+        let (ox, oy) = (GLASS_OX.load(Ordering::Relaxed), GLASS_OY.load(Ordering::Relaxed));
+        let h = (r.bottom - r.top).max(1);
+        let rf = radius.max(0) as f64;
+        let blend = |p: &mut u32, a: u32| {
+            let mut out = *p & 0xFF00_0000;
+            for shift in [16u32, 8, 0] {
+                let c = (*p >> shift) & 0xFF;
+                out |= (c + (255 - c) * a / 255) << shift;
+            }
+            *p = out;
+        };
+        for row in 0..h {
+            let y = r.top + row + oy;
+            if y < 0 || y >= bh {
+                continue;
+            }
+            let t = row as f64 / (h - 1).max(1) as f64;
+            let dy = if row < radius {
+                (radius - row) as f64 - 0.5
+            } else if row >= h - radius {
+                (row - (h - radius)) as f64 + 0.5
+            } else {
+                0.0
+            };
+            let inset = if dy > 0.0 { (rf - (rf * rf - dy * dy).max(0.0).sqrt()).round() as i32 } else { 0 };
+            let a = (strength as f64 * (0.45 + 0.55 * (1.0 - t))) as u32;
+            let edge_row = row == 0 || row == h - 1;
+            let (x0, x1) = (r.left + inset, r.right - inset);
+            for x in x0..x1 {
+                let xx = x + ox;
+                if xx < 0 || xx >= bw {
+                    continue;
+                }
+                let at_edge = edge_row || x - x0 < 1 || x1 - 1 - x < 1;
+                let p = &mut *ptr.add((y * bw + xx) as usize);
+                blend(p, if at_edge { (a + 70).min(200) } else { a });
+            }
+        }
+        true
+    }
+
     /// A plain filled rectangle (GDI only).
     unsafe fn fill(dc: *mut c_void, r: &RECT, color: u32) {
         if r.right <= r.left || r.bottom <= r.top {
@@ -1840,6 +2023,25 @@ mod native {
         let dw = (x_end + mid + (full - right_edge)).clamp(100, full);
         buf.fill(bg);
         let ox = (w - dw) / 2;
+        // Glass on: copy what is behind the dock, blur it, tint it, and paint that as the dock's floor.
+        let glass_on = with(|st| st.cfg.blur).unwrap_or(false);
+        if glass_on {
+            let backdrop = capture(rc.left + ox, rc.top + gap, dw, dock_h)
+                .map(|px| frost(&px, dw as usize, dock_h as usize))
+                .filter(|f| f.len() == (dw * dock_h) as usize)
+                .unwrap_or_else(|| vec![0x0030_343C; (dw * dock_h) as usize]);
+            for y in 0..dock_h {
+                let row = ((gap + y) * w) as usize;
+                for x in 0..dw {
+                    buf[row + (ox + x) as usize] = glass_pixel(backdrop[(y * dw + x) as usize], opacity, y as usize, dock_h as usize);
+                }
+            }
+            GLASS_W.store(w as u32, Ordering::Relaxed);
+            GLASS_H.store(h as u32, Ordering::Relaxed);
+            GLASS_OX.store(ox, Ordering::Relaxed);
+            GLASS_OY.store(gap, Ordering::Relaxed);
+            GLASS_BUF.store(buf.as_mut_ptr(), Ordering::Relaxed);
+        }
         SetViewportOrgEx(mem, ox, gap, null_mut());
         let drawn = with(|st| {
             let r = draw(mem, dw, dock_h, st);
@@ -1851,10 +2053,11 @@ mod native {
             }
             r
         });
+        GLASS_BUF.store(null_mut(), Ordering::Relaxed);
         crate::crashlog::stage(33);
         if drawn.is_some() {
             // A fine edge around the pill, like the rim of a glass pane.
-            let pen = CreatePen(0, 1, rgb(86, 92, 120));
+            let pen = CreatePen(0, 1, if glass_on { rgb(150, 152, 164) } else { rgb(86, 92, 120) });
             let old_pen = SelectObject(mem, pen);
             let old_brush = SelectObject(mem, GetStockObject(5)); // NULL_BRUSH
             let r = (DOCK_ROUND * scale).round() as i32;
@@ -1864,10 +2067,17 @@ mod native {
             DeleteObject(pen);
         }
         SetViewportOrgEx(mem, 0, 0, null_mut());
-        // Anything the bar drew differs from the background: make it fully solid.
-        for p in buf.iter_mut() {
-            if *p != bg {
+        if glass_on {
+            // The whole dock floor is opaque glass; GDI leaves the alpha of what it drew empty.
+            for p in buf.iter_mut() {
                 *p |= 0xFF00_0000;
+            }
+        } else {
+            // Anything the bar drew differs from the background: make it fully solid.
+            for p in buf.iter_mut() {
+                if *p != bg {
+                    *p |= 0xFF00_0000;
+                }
             }
         }
         // The window is clipped to the pill, so clicks and the blur stop at its edge.
@@ -1932,7 +2142,7 @@ mod native {
         rrect(dc, &line, rgb(120, 126, 150), 0);
         rx -= px(12.0);
 
-        let hover_bg = rgb(48, 52, 72);
+        let hover_bg = rgb(70, 72, 84);
         // clock: time over date
         if st.cfg.clock {
             let (t, d) = {
@@ -2020,9 +2230,24 @@ mod native {
             let square = RECT { left: cx - tile / 2, top: cy - tile / 2, right: cx - tile / 2 + tile, bottom: cy - tile / 2 + tile };
             match st.cfg.start {
                 1 => {
-                    // Just the logo, in light blue.
+                    // The Windows logo itself: the glyph Windows uses for it, in Windows blue.
                     draw_button_bg(dc, st, &srect, What::Start, hover_bg, round);
-                    logo(dc, cx, cy, (px(9.0), px(2.0)), (rgb(150, 212, 255), rgb(70, 150, 255)), px(2.0));
+                    let big = CreateFontW(-px(21.0), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 4, 0, face_i.as_ptr());
+                    SetTextColor(dc, if hov { rgb(140, 210, 255) } else { rgb(96, 190, 255) });
+                    put(dc, &srect, &[0xE782u16], big, 1);
+                    DeleteObject(big);
+                }
+                3 => {
+                    // The NEXORA N on its brand colours.
+                    draw_button_bg(dc, st, &srect, What::Start, hover_bg, round);
+                    let (a, b) = if hov { ((196, 112, 255), (255, 120, 186)) } else { ((176, 76, 255), (255, 92, 170)) };
+                    let rad = px(10.0);
+                    grad_tile(dc, &square, a, b, rad);
+                    outline(dc, &square, rgb(226, 170, 255), rad);
+                    let bold = CreateFontW(-px(17.0), 0, 0, 0, 800, 0, 0, 0, 1, 0, 0, 4, 0, face_t.as_ptr());
+                    SetTextColor(dc, rgb(255, 255, 255));
+                    put(dc, &square, &[78u16], bold, 1);
+                    DeleteObject(bold);
                 }
                 2 => {
                     // A round glass orb.
@@ -2065,10 +2290,12 @@ mod native {
             if mode == 3 {
                 // Frosted glass: lighter at the top, darker at the bottom, a bright edge and a highlight.
                 let rad = (sr.bottom - sr.top) / 2;
-                let (a, b) = if hov { ((86, 96, 134), (52, 58, 88)) } else { ((70, 78, 112), (40, 45, 70)) };
-                grad_tile(dc, &sr, a, b, rad);
-                fill(dc, &RECT { left: sr.left + rad, top: sr.top + 1, right: sr.right - rad, bottom: sr.top + 2 }, rgb(150, 162, 204));
-                outline(dc, &sr, rgb(112, 124, 164), rad);
+                if !glass_pane(&sr, rad, if hov { 62 } else { 36 }) {
+                    let (a, b) = if hov { ((96, 98, 112), (62, 64, 78)) } else { ((78, 80, 94), (48, 50, 62)) };
+                    grad_tile(dc, &sr, a, b, rad);
+                    fill(dc, &RECT { left: sr.left + rad, top: sr.top + 1, right: sr.right - rad, bottom: sr.top + 2 }, rgb(150, 154, 170));
+                    outline(dc, &sr, rgb(120, 124, 140), rad);
+                }
             } else {
                 draw_button_bg(dc, st, &sr, What::Search, hover_bg, round);
             }
@@ -2112,9 +2339,11 @@ mod native {
             let running = !it.hwnds.is_empty();
             let hovered = hot == Some(What::App(i));
             if active {
-                rrect(dc, &rect, rgb(52, 58, 84), round);
-            } else if hovered {
-                rrect(dc, &rect, rgb(40, 44, 64), round);
+                if !glass_pane(&rect, round / 2, 66) {
+                    rrect(dc, &rect, rgb(76, 80, 96), round);
+                }
+            } else if hovered && !glass_pane(&rect, round / 2, 42) {
+                rrect(dc, &rect, rgb(58, 60, 72), round);
             }
             let ico = st.item_icons.get(i).copied().unwrap_or(0);
             if ico != 0 {
@@ -2158,7 +2387,7 @@ mod native {
     }
 
     unsafe fn draw_button_bg(dc: *mut c_void, st: &St, r: &RECT, what: What, color: u32, radius: i32) {
-        if st.hot == Some(what) {
+        if st.hot == Some(what) && !glass_pane(r, radius / 2, 52) {
             rrect(dc, r, color, radius);
         }
     }
@@ -2178,6 +2407,34 @@ mod tests {
 
     fn win(h: isize, exe: &str) -> Win {
         Win { hwnd: h, exe: exe.into(), alone: false, aumid: String::new() }
+    }
+
+    #[test]
+    fn frost_keeps_flat_colour_and_softens_edges() {
+        let flat = vec![0x00_40_80_C0u32; 30 * 20];
+        assert!(frost(&flat, 30, 20).iter().all(|&p| p == 0x00_40_80_C0));
+        // A bright stripe on a dark picture is spread out, never brighter than it was.
+        let mut img = vec![0u32; 60 * 12];
+        for y in 0..12 {
+            for x in 28..32 {
+                img[y * 60 + x] = 0x00FF_FFFF;
+            }
+        }
+        let out = frost(&img, 60, 12);
+        assert_eq!(out.len(), 60 * 12);
+        assert!((out[6 * 60 + 20] & 0xFF) > 0, "light reaches next to the stripe");
+        assert!((out[6 * 60 + 30] & 0xFF) < 0xFF, "the stripe itself is softened");
+        assert!(frost(&[], 0, 0).is_empty());
+    }
+
+    #[test]
+    fn glass_is_always_opaque_and_never_black_on_a_light_picture() {
+        let p = glass_pixel(0x00FF_FFFF, 15, 0, 60);
+        assert_eq!(p >> 24, 0xFF);
+        assert!((p & 0xFF) > 0x60, "a light backdrop stays light at low tint");
+        let d = glass_pixel(0, 90, 59, 60);
+        assert_eq!(d >> 24, 0xFF);
+        assert!((d & 0xFF) < 0x40);
     }
 
     #[test]
@@ -2363,7 +2620,7 @@ mod tests {
     #[test]
     fn the_choices_in_settings_map_to_codes() {
         assert_eq!((search_code("hidden"), search_code("icon"), search_code("label"), search_code("box"), search_code("?")), (0, 1, 2, 3, 3));
-        assert_eq!((start_code("glass"), start_code("logo"), start_code("orb"), start_code("?")), (0, 1, 2, 0));
+        assert_eq!((start_code("glass"), start_code("logo"), start_code("orb"), start_code("nexora"), start_code("?")), (0, 1, 2, 3, 0));
         assert_eq!((size_code("small"), size_code("medium"), size_code("large"), size_code("?")), (0, 1, 2, 1));
     }
 

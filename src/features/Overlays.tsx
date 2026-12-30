@@ -47,10 +47,22 @@ function useTime(is24: boolean) {
   return { time, ampm, day, date };
 }
 
+/** The one glass setting (Customize > Transparency) as 0..1, shared with the dock. */
+let glassLevel = 0.55;
+
 function use24h() {
   const [is24, set] = useState(false);
+  const [, bump] = useState(0);
   useEffect(() => {
-    const read = () => api.settings().then((s) => set(s.clock_24h)).catch(() => undefined);
+    const read = () =>
+      api
+        .settings()
+        .then((s) => {
+          set(s.clock_24h);
+          glassLevel = Math.min(1, Math.max(0, s.bar_opacity / 100));
+          bump((n) => n + 1);
+        })
+        .catch(() => undefined);
     void read();
     let off: (() => void) | undefined;
     void onTauri('overlay-refresh', () => void read()).then((f) => (off = f));
@@ -68,10 +80,14 @@ const NOTE_ICONS: Record<string, LucideIcon> = {
 };
 
 /** The liquid-glass look shared by the island and the clock. */
-const GLASS = {
-  background: 'linear-gradient(180deg, rgba(60,52,86,.58), rgba(16,13,26,.66))',
-  boxShadow: '0 10px 34px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 0 rgba(255,255,255,.08)',
-} as const;
+function glass(): React.CSSProperties {
+  const a = 0.22 + 0.5 * glassLevel;
+  return {
+    background: `linear-gradient(180deg, rgba(255,255,255,${(0.2 + 0.1 * (1 - glassLevel)).toFixed(2)}), rgba(46,52,82,${a.toFixed(2)}) 42%, rgba(24,26,44,${(a + 0.06).toFixed(2)}))`,
+    boxShadow: '0 12px 36px rgba(0,0,0,.34), inset 0 1.5px 0 rgba(255,255,255,.62), inset 0 -1px 0 rgba(255,255,255,.18), inset 0 0 22px rgba(255,255,255,.07)',
+    backdropFilter: 'blur(24px) saturate(1.8)',
+  };
+}
 
 const LAUNCH: Array<{ label: string; icon: LucideIcon; run: () => void }> = [
   { label: 'Files', icon: FolderOpen, run: () => void api.agentDo('open file explorer') },
@@ -150,8 +166,8 @@ export function Island() {
           window.clearTimeout(leave.current);
           leave.current = window.setTimeout(() => setOpen(false), 350);
         }}
-        className="overflow-hidden border border-white/25 text-white backdrop-blur-2xl transition-all duration-500 ease-out"
-        style={{ ...GLASS, width: size[0], height: size[1], borderRadius: mode === 'open' ? 30 : size[1] / 2 }}
+        className="overflow-hidden border border-white/35 text-white transition-all duration-500 ease-out"
+        style={{ ...glass(), width: size[0], height: size[1], borderRadius: mode === 'open' ? 30 : size[1] / 2 }}
       >
         {mode === 'open' ? (
           <div className="flex h-full flex-col gap-2.5 p-3.5">
@@ -243,7 +259,7 @@ export function DesktopClock() {
     document.documentElement.classList.add('widget');
   }, []);
   const glassText = {
-    background: 'linear-gradient(180deg, rgba(255,255,255,.96) 10%, rgba(255,255,255,.5) 100%)',
+    background: `linear-gradient(180deg, rgba(255,255,255,${(0.98).toFixed(2)}) 8%, rgba(255,255,255,${(0.45 + 0.2 * glassLevel).toFixed(2)}) 100%)`,
     WebkitBackgroundClip: 'text',
     backgroundClip: 'text',
     color: 'transparent',

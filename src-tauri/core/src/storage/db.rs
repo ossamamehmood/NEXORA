@@ -87,6 +87,14 @@ pub struct AppSettings {
     pub bar_size: String,
     /// Show the clock and date on the dock.
     pub bar_clock: bool,
+    /// The Dynamic Island: a small pill at the top of the screen for alerts and the time.
+    pub island_on: bool,
+    /// A big clock on the desktop, behind your windows.
+    pub clock_on: bool,
+    /// Where the desktop clock sits: "tr", "tl", "br", "bl" or "c".
+    pub clock_pos: String,
+    /// The desktop clock and island use 24-hour time.
+    pub clock_24h: bool,
     /// Show the small desktop widget when the main window is closed to the tray.
     pub widget_on_close: bool,
     /// Keep the widget above other windows.
@@ -161,6 +169,10 @@ impl Default for AppSettings {
             bar_start: "logo".into(),
             bar_size: "medium".into(),
             bar_clock: true,
+            island_on: false,
+            clock_on: false,
+            clock_pos: "tr".into(),
+            clock_24h: false,
             widget_on_close: true,
             widget_on_top: true,
             widget_locked: false,

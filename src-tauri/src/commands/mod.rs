@@ -633,6 +633,7 @@ pub async fn save_app_settings(app: tauri::AppHandle, settings: AppSettings, db:
     db.update_settings(settings);
     let saved = db.get_settings();
     crate::bar::apply(&app);
+    crate::overlay::apply(&app);
     gaming.set_auto_mode(saved.auto_game_mode);
     gaming.set_streaming(saved.streaming);
     Ok(saved)

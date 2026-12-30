@@ -6,9 +6,15 @@ import './styles/index.css';
 // stays small in memory.
 const isWidget = location.search.includes('widget');
 const isPet = location.search.includes('pet');
+const isIsland = location.search.includes('island');
+const isClock = location.search.includes('clock');
 const root = ReactDOM.createRoot(document.getElementById('root')!);
 
-if (isPet) {
+if (isIsland) {
+  import('./features/Overlays').then(({ Island }) => root.render(<Island />));
+} else if (isClock) {
+  import('./features/Overlays').then(({ DesktopClock }) => root.render(<DesktopClock />));
+} else if (isPet) {
   import('./features/Pet').then(({ Pet }) => root.render(<Pet />));
 } else if (isWidget) {
   import('./features/Widget').then(({ Widget }) => root.render(<Widget />));

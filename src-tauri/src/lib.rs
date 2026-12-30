@@ -3,6 +3,7 @@ mod bar;
 mod commands;
 mod crashlog;
 mod devtray;
+mod overlay;
 mod pet;
 mod widget;
 
@@ -115,6 +116,8 @@ pub fn run() {
             background::start_memory_care(handle.clone());
             devtray::start(handle.clone());
             bar::start(&handle);
+            overlay::apply(&handle);
+            overlay::start_watch(handle.clone());
             background::start_background_care(handle.clone());
             if !start_hidden {
                 background::show_window(&handle);

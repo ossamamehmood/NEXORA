@@ -2,6 +2,13 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.26.0] - 2026-12-30
+
+### Added
+- **Dynamic Island** (Customize): a small pill at the top of the screen with the time. It opens for plugged in or unplugged, battery low (20%), fully charged, memory nearly full (92%) and what the Super Agent just did. It ignores the mouse, checks the battery and memory only every 30 seconds, and goes away while Game Mode is on.
+- **Desktop clock** (Customize): a big glass time and date behind your windows, in any corner or the center, with 12 or 24-hour time. It ignores the mouse too.
+- Both are off by default and only exist while switched on.
+
 ## [2.25.2] - 2026-12-30
 
 ### Fixed

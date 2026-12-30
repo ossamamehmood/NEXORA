@@ -129,6 +129,7 @@ export function CustomizeView() {
               value={settings.clock_pos}
               onChange={(v) => updateSettings({ clock_pos: v })}
               items={[
+                { id: 'tc', label: 'Top center' },
                 { id: 'tr', label: 'Top right' },
                 { id: 'tl', label: 'Top left' },
                 { id: 'br', label: 'Bottom right' },

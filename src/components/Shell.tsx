@@ -11,6 +11,7 @@ export const NAV: Array<{ id: Section; label: string; module: Module; hint: stri
   { id: 'cleaner', label: 'Cleanup', module: 'clean', hint: 'Junk, caches and logs', group: 'main' },
   { id: 'protection', label: 'Protection', module: 'protect', hint: 'Windows Security and privacy', group: 'main' },
   { id: 'performance', label: 'Performance', module: 'perf', hint: 'Startup apps, processes, quick fixes', group: 'main' },
+  { id: 'taskmanager', label: 'Task Manager', module: 'perf', hint: 'Live apps, CPU and memory, End task', group: 'main' },
   { id: 'agent', label: 'Super Agent', module: 'agent', hint: 'Your desktop buddy, looks and shortcuts', group: 'main' },
   { id: 'devices', label: 'Devices', module: 'devices', hint: 'Battery levels, switch devices, eject', group: 'main' },
   { id: 'customize', label: 'Customize', module: 'customize', hint: 'Glass taskbar and look of Windows', group: 'main' },

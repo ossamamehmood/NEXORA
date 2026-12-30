@@ -2,6 +2,16 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.27.0] - 2026-12-30
+
+### Added
+- Dynamic Island opens on hover: now-playing title and artist with previous, play/pause and next (Windows media controls), and shortcuts for Files, Task Manager, Notepad, Calculator, Settings, screenshot and NEXORA.
+- Task Manager page: live CPU and memory graphs, processes grouped by app, sort and filter, End task with confirmation. Protected Windows processes are locked.
+
+### Changed
+- Desktop clock is now large, thin glass numbers with no card, placed top center just below the island (default position).
+- Island polls media every 4 seconds only while it is on, and battery and memory every 32 seconds.
+
 ## [2.26.0] - 2026-12-30
 
 ### Added

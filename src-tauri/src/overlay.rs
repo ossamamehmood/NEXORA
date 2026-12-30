@@ -1,23 +1,27 @@
 //! Two optional overlays, both off until you turn them on in Customize:
 //!
-//! * the **Dynamic Island**, a small pill at the top of the screen that shows the time and pops
-//!   open for things worth seeing (battery plugged in or low, memory nearly full, what the agent did);
-//! * the **desktop clock**, a big time and date that sits on the desktop behind your windows.
+//! * the **Dynamic Island**, a small glass pill at the top of the screen with the time. It opens when
+//!   you point at it (music controls, app launcher) and pops open by itself for things worth seeing
+//!   (battery plugged in or low, memory nearly full, what the agent did). The window is always exactly
+//!   the size of the pill, so it never blocks anything around it;
+//! * the **desktop clock**, big glass numbers on the desktop just below the island, behind your windows,
+//!   which ignore the mouse.
 //!
-//! Both are tiny transparent windows that ignore the mouse, so they never get in the way. They are
-//! only built while switched on and are destroyed when switched off or when Game Mode starts. They
-//! draw nothing and poll nothing while idle: the island is told what to show by events.
+//! Both are only built while switched on and are destroyed when switched off or when Game Mode starts.
 
 use nexora_core::storage::AppDatabase as Db;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
 
 pub const ISLAND: &str = "island";
 pub const CLOCK: &str = "clock";
-const ISLAND_W: f64 = 380.0;
-const ISLAND_H: f64 = 120.0;
-const CLOCK_W: f64 = 380.0;
-const CLOCK_H: f64 = 190.0;
+/// The island starts as a small pill; the page asks for more room with `island_size`.
+const ISLAND_W: f64 = 100.0;
+const ISLAND_H: f64 = 32.0;
+const CLOCK_W: f64 = 600.0;
+const CLOCK_H: f64 = 210.0;
+/// How far below the top of the screen the centred clock sits, so the island has room above it.
+const CLOCK_TOP: f64 = 62.0;
 
 /// What the island shows for a moment.
 #[derive(Serialize, Clone)]
@@ -37,6 +41,7 @@ pub fn clock_spot(pos: &str, area: (i32, i32, i32, i32), size: (i32, i32), margi
         "bl" => (ax + margin, ay + ah - h - margin),
         "br" => (ax + aw - w - margin, ay + ah - h - margin),
         "c" => (ax + (aw - w) / 2, ay + (ah - h) / 2),
+        "tc" => (ax + (aw - w) / 2, ay + margin),
         _ => (ax + aw - w - margin, ay + margin),
     }
 }
@@ -58,16 +63,19 @@ fn build(app: &AppHandle, label: &str, query: &str, w: f64, h: f64, on_top: bool
         .focusable(false);
     let win = b.build().ok()?;
     crate::pet::no_border(&win);
-    // Pure display: clicks go straight through to whatever is underneath.
-    let _ = win.set_ignore_cursor_events(true);
+    // The clock is pure display: clicks go straight through to whatever is underneath. The island is
+    // exactly pill-sized, so it can take clicks without blocking anything else.
+    if label == CLOCK {
+        let _ = win.set_ignore_cursor_events(true);
+    }
     Some(win)
 }
 
-fn place_island(app: &AppHandle, win: &tauri::WebviewWindow) {
+fn place_island(app: &AppHandle, win: &tauri::WebviewWindow, width: f64) {
     let Ok(Some(m)) = app.primary_monitor() else { return };
     let scale = m.scale_factor();
     let (mx, my, mw) = (m.position().x, m.position().y, m.size().width as f64);
-    let x = mx as f64 + (mw - ISLAND_W * scale) / 2.0;
+    let x = mx as f64 + (mw - width * scale) / 2.0;
     let _ = win.set_position(PhysicalPosition::new(x as i32, my + (6.0 * scale) as i32));
 }
 
@@ -79,7 +87,7 @@ fn place_clock(app: &AppHandle, win: &tauri::WebviewWindow, pos: &str) {
         pos,
         (wa.position.x, wa.position.y, wa.size.width as i32, wa.size.height as i32),
         ((CLOCK_W * scale) as i32, (CLOCK_H * scale) as i32),
-        (24.0 * scale) as i32,
+        if pos == "tc" { (CLOCK_TOP * scale) as i32 } else { (24.0 * scale) as i32 },
     );
     let _ = win.set_position(PhysicalPosition::new(x, y));
 }
@@ -91,10 +99,13 @@ pub fn apply(app: &AppHandle) {
     // Island
     if s.island_on && !gaming {
         match app.get_webview_window(ISLAND) {
-            Some(w) => place_island(app, &w),
+            Some(w) => {
+                let width = w.inner_size().map(|s| s.width as f64 / w.scale_factor().unwrap_or(1.0)).unwrap_or(ISLAND_W);
+                place_island(app, &w, width);
+            }
             None => {
                 if let Some(w) = build(app, ISLAND, "island", ISLAND_W, ISLAND_H, true) {
-                    place_island(app, &w);
+                    place_island(app, &w, ISLAND_W);
                 }
             }
         }
@@ -132,8 +143,22 @@ pub fn start_watch(app: AppHandle) {
         .name("nexora-island".into())
         .spawn(move || {
             let (mut last_plugged, mut warned_low, mut warned_full, mut warned_ram) = (None::<bool>, false, false, false);
+            let (mut tick, mut last_media) = (0u32, nexora_core::system::media::NowPlaying::default());
             loop {
-                std::thread::sleep(std::time::Duration::from_secs(30));
+                std::thread::sleep(std::time::Duration::from_secs(4));
+                tick = tick.wrapping_add(1);
+                // Music: every 4 seconds while the island exists, told to the page only when it changes.
+                if app.get_webview_window(ISLAND).is_some() {
+                    let now = nexora_core::system::media::now_playing();
+                    if now != last_media {
+                        let _ = app.emit_to(ISLAND, "island-media", now.clone());
+                        last_media = now;
+                    }
+                }
+                // Everything below is checked every 32 seconds.
+                if tick % 8 != 0 {
+                    continue;
+                }
                 // Game Mode started or ended, or a setting changed another way: make the windows match.
                 if let Some(db) = app.try_state::<Db>() {
                     let s = db.get_settings();
@@ -193,6 +218,29 @@ fn memory_percent() -> u64 {
     (m.used_memory_bytes * 100).checked_div(m.total_memory_bytes).unwrap_or(0)
 }
 
+/// The island asks for more room (or less) as it opens and closes. Always re-centred at the top.
+#[tauri::command]
+pub fn island_size(app: AppHandle, w: f64, h: f64) {
+    let (w, h) = (w.clamp(60.0, 560.0), h.clamp(24.0, 280.0));
+    if let Some(win) = app.get_webview_window(ISLAND) {
+        let _ = win.set_size(LogicalSize::new(w, h));
+        place_island(&app, &win, w);
+    }
+}
+
+/// What is playing now, for the island when it opens.
+#[tauri::command]
+pub async fn media_now() -> Result<nexora_core::system::media::NowPlaying, String> {
+    tauri::async_runtime::spawn_blocking(nexora_core::system::media::now_playing).await.map_err(|e| e.to_string())
+}
+
+/// Play/pause, next or previous in whatever is playing.
+#[tauri::command]
+pub async fn media_control(action: String) -> Result<(), String> {
+    let c = nexora_core::system::media::Control::parse(&action).ok_or_else(|| "Unknown media button.".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || nexora_core::system::media::control(c)).await.map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::clock_spot;
@@ -206,6 +254,7 @@ mod tests {
         assert_eq!(clock_spot("bl", area, size, 24), (24, 826));
         assert_eq!(clock_spot("br", area, size, 24), (1516, 826));
         assert_eq!(clock_spot("c", area, size, 24), (770, 425));
+        assert_eq!(clock_spot("tc", area, size, 62), (770, 62));
         assert_eq!(clock_spot("nonsense", area, size, 24), (1516, 24));
         // A second screen to the left keeps its own offset.
         assert_eq!(clock_spot("tl", (-1920, 0, 1920, 1080), size, 24), (-1896, 24));

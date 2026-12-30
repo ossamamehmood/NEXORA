@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.26.0" src="https://img.shields.io/badge/version-2.26.0-B04CFF?style=flat-square" />
+  <img alt="version 2.27.0" src="https://img.shields.io/badge/version-2.27.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -35,6 +35,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 
 ## What's new in 2.9
 
+- **2.27.0:** The island now opens when you point at it: music title with previous, play/pause and next, plus app shortcuts. The desktop clock is big thin glass numbers just below it. New built-in Task Manager with live CPU and memory, apps grouped together and a safe End task.
 - **2.26.0:** A Dynamic Island at the top of the screen (time, charging, low battery, memory and agent results) and a glassy desktop clock. Both are off by default and switched on in Customize.
 - **2.25.2:** Dock glass redone (no more black bar, glass hover on every button, glass search box), the official Windows logo plus a NEXORA N logo, a switch for Windows' glass Start menu and panels, and Speak now works even when Windows blocks free dictation (with a type box as backup).
 - **2.25.1:** Fixes the Speak button error "InstalledRecognizers" on PCs where Windows speech could not be listed. It now picks the default recognizer itself.

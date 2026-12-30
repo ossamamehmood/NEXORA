@@ -55,14 +55,14 @@ mod win {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
-        let manager = Manager::RequestAsync().ok()?.get().ok()?;
+        let manager = Manager::RequestAsync().ok()?.join().ok()?;
         manager.GetCurrentSession().ok()
     }
 
     pub fn now() -> NowPlaying {
         let Some(s) = session() else { return NowPlaying::default() };
         let playing = s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).map(|p| p == Status::Playing).unwrap_or(false);
-        let (title, artist) = match s.TryGetMediaPropertiesAsync().and_then(|a| a.get()) {
+        let (title, artist) = match s.TryGetMediaPropertiesAsync().and_then(|a| a.join()) {
             Ok(p) => (p.Title().map(|t| t.to_string()).unwrap_or_default(), p.Artist().map(|t| t.to_string()).unwrap_or_default()),
             Err(_) => (String::new(), String::new()),
         };
@@ -76,7 +76,7 @@ mod win {
             Control::Next => s.TrySkipNextAsync(),
             Control::Previous => s.TrySkipPreviousAsync(),
         }
-        .and_then(|a| a.get())
+        .and_then(|a| a.join())
         .map_err(|e| e.message())?;
         if done {
             Ok(())

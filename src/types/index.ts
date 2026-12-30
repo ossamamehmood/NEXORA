@@ -290,6 +290,11 @@ export interface AppSettings {
   clock_on: boolean;
   clock_pos: 'tc' | 'tr' | 'tl' | 'br' | 'bl' | 'c';
   clock_24h: boolean;
+  layout_locked: boolean;
+  island_dx: number;
+  island_dy: number;
+  clock_dx: number;
+  clock_dy: number;
   widget_on_close: boolean;
   widget_on_top: boolean;
   widget_locked: boolean;

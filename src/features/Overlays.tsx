@@ -9,6 +9,7 @@ import {
   FolderOpen,
   Gauge,
   Layers,
+  Mic,
   MemoryStick,
   Pause,
   Play,
@@ -20,6 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { api, isDesktop } from '../services/api';
+import { listenAndRun } from '../lib/agentrun';
 import { onTauri } from '../services/petbus';
 import type { NowPlaying } from '../types';
 
@@ -34,31 +36,64 @@ interface Note {
   ms: number;
 }
 
-function useTime(is24: boolean) {
+/** The time as Windows shows it: the 12 or 24 hour style comes from the system's own region settings. */
+function useTime() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 20_000);
+    const id = window.setInterval(() => setNow(new Date()), 15_000);
     return () => window.clearInterval(id);
   }, []);
-  const time = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !is24 }).replace(/\s?(AM|PM)$/i, '');
-  const ampm = is24 ? '' : now.getHours() < 12 ? 'AM' : 'PM';
-  const day = now.toLocaleDateString([], { weekday: 'long' });
-  const date = now.toLocaleDateString([], { day: 'numeric', month: 'long' });
+  const parts = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).formatToParts(now);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  const time = `${get('hour')}:${get('minute')}`;
+  const ampm = get('dayPeriod').toUpperCase();
+  const day = now.toLocaleDateString(undefined, { weekday: 'long' });
+  const date = now.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
   return { time, ampm, day, date };
+}
+
+/** Draggable only while Customize is open and the layout is unlocked. Reports where it was dropped. */
+function useArrange(label: string) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!isDesktop) return;
+    let off: (() => void) | undefined;
+    let offMove: (() => void) | undefined;
+    let timer = 0;
+    void import('@tauri-apps/api/event').then(({ listen }) => {
+      void listen<boolean>('overlay-arrange', (e) => setOn(Boolean(e.payload))).then((f) => (off = f));
+    });
+    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
+      void getCurrentWindow()
+        .onMoved((e) => {
+          window.clearTimeout(timer);
+          timer = window.setTimeout(() => void api.overlayMoved(label, e.payload.x, e.payload.y).catch(() => undefined), 350);
+        })
+        .then((f) => (offMove = f));
+    });
+    return () => {
+      off?.();
+      offMove?.();
+      window.clearTimeout(timer);
+    };
+  }, [label]);
+  const grab = () => {
+    if (!on) return;
+    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => void getCurrentWindow().startDragging());
+  };
+  return { on, grab };
 }
 
 /** The one glass setting (Customize > Transparency) as 0..1, shared with the dock. */
 let glassLevel = 0.55;
 
-function use24h() {
-  const [is24, set] = useState(false);
+function useGlass() {
   const [, bump] = useState(0);
   useEffect(() => {
     const read = () =>
       api
         .settings()
         .then((s) => {
-          set(s.clock_24h);
           glassLevel = Math.min(1, Math.max(0, s.bar_opacity / 100));
           bump((n) => n + 1);
         })
@@ -68,7 +103,6 @@ function use24h() {
     void onTauri('overlay-refresh', () => void read()).then((f) => (off = f));
     return () => off?.();
   }, []);
-  return is24;
 }
 
 const NOTE_ICONS: Record<string, LucideIcon> = {
@@ -102,13 +136,30 @@ const LAUNCH: Array<{ label: string; icon: LucideIcon; run: () => void }> = [
 type Mode = 'compact' | 'note' | 'open';
 
 export function Island() {
-  const is24 = use24h();
-  const { time } = useTime(is24);
+  useGlass();
+  const arrange = useArrange('island');
+  const { time } = useTime();
   const [note, setNote] = useState<Note | null>(null);
   const [open, setOpen] = useState(false);
   const [media, setMedia] = useState<NowPlaying | null>(null);
   const leave = useRef(0);
   const sized = useRef('');
+  const [agent, setAgent] = useState<{ phase: 'idle' | 'listening'; text: string }>({ phase: 'idle', text: '' });
+  const agentTimer = useRef(0);
+
+  const speak = async () => {
+    window.clearTimeout(agentTimer.current);
+    setAgent({ phase: 'listening', text: 'Listening... say a command' });
+    let text = '';
+    try {
+      const r = await listenAndRun();
+      text = r ? `${r.heard}: ${r.reply}` : 'I did not catch that.';
+    } catch (e) {
+      text = e instanceof Error ? e.message : String(e);
+    }
+    setAgent({ phase: 'idle', text });
+    agentTimer.current = window.setTimeout(() => setAgent({ phase: 'idle', text: '' }), 7000);
+  };
 
   useEffect(() => {
     document.documentElement.classList.add('widget');
@@ -116,6 +167,7 @@ export function Island() {
     if (!isDesktop) return;
     let off: (() => void) | undefined;
     let offMedia: (() => void) | undefined;
+    let offAgent: (() => void) | undefined;
     let timer = 0;
     void import('@tauri-apps/api/event').then(({ listen }) => {
       void listen<Note>('island-note', (e) => {
@@ -124,10 +176,15 @@ export function Island() {
         timer = window.setTimeout(() => setNote(null), Math.max(2500, e.payload.ms));
       }).then((f) => (off = f));
       void listen<NowPlaying>('island-media', (e) => setMedia(e.payload)).then((f) => (offMedia = f));
+      void listen('island-agent', () => {
+        setOpen(true);
+        void speak();
+      }).then((f) => (offAgent = f));
     });
     return () => {
       off?.();
       offMedia?.();
+      offAgent?.();
       window.clearTimeout(timer);
     };
   }, []);
@@ -135,7 +192,7 @@ export function Island() {
   const mode: Mode = open ? 'open' : note ? 'note' : 'compact';
   const hasMedia = Boolean(media?.active && (media.title || media.artist));
   const playing = Boolean(media?.playing);
-  const size: [number, number] = mode === 'open' ? [420, hasMedia ? 196 : 130] : mode === 'note' ? [340, 66] : [hasMedia ? 176 : 100, 32];
+  const size: [number, number] = mode === 'open' ? [420, (hasMedia ? 196 : 130) + 46] : mode === 'note' ? [340, 66] : [hasMedia ? 176 : 100, 32];
 
   // The window follows the pill: bigger first when opening, smaller after the animation when closing.
   useEffect(() => {
@@ -158,19 +215,33 @@ export function Island() {
   return (
     <div className="flex h-screen w-screen items-start justify-center overflow-hidden select-none">
       <div
+        onMouseDown={arrange.grab}
         onMouseEnter={() => {
           window.clearTimeout(leave.current);
-          setOpen(true);
+          if (!arrange.on) setOpen(true);
         }}
         onMouseLeave={() => {
           window.clearTimeout(leave.current);
-          leave.current = window.setTimeout(() => setOpen(false), 350);
+          leave.current = window.setTimeout(() => {
+            if (agent.phase !== 'listening') setOpen(false);
+          }, 350);
         }}
         className="overflow-hidden border border-white/35 text-white transition-all duration-500 ease-out"
-        style={{ ...glass(), width: size[0], height: size[1], borderRadius: mode === 'open' ? 30 : size[1] / 2 }}
+        style={{ ...glass(), width: size[0], height: size[1], borderRadius: mode === 'open' ? 30 : size[1] / 2, outline: arrange.on ? '2px dashed rgba(255,255,255,.8)' : undefined, cursor: arrange.on ? 'move' : undefined }}
       >
         {mode === 'open' ? (
           <div className="flex h-full flex-col gap-2.5 p-3.5">
+            <div className="flex items-center gap-2.5">
+              <button
+                onClick={() => void speak()}
+                aria-label="Speak to the Super Agent"
+                className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-white/30 px-3.5 text-[12.5px] font-semibold outline-none transition-colors ${agent.phase === 'listening' ? 'bg-fuchsia-400/50' : 'bg-white/15 hover:bg-white/25'}`}
+              >
+                <Mic className="size-4" />
+                {agent.phase === 'listening' ? 'Listening' : 'Speak'}
+              </button>
+              <span className="min-w-0 flex-1 truncate text-[11.5px] text-white/70">{agent.text || 'Ask the Super Agent, e.g. "open Chrome"'}</span>
+            </div>
             {hasMedia ? (
               <div className="flex items-center gap-3 rounded-2xl border border-white/15 bg-white/[0.08] px-3 py-2.5">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-fuchsia-400/60 to-indigo-400/60">
@@ -253,20 +324,22 @@ function Equalizer({ on, small }: { on: boolean; small?: boolean }) {
 
 /** Big, thin glass numbers on the desktop, just below the island. */
 export function DesktopClock() {
-  const is24 = use24h();
-  const { time, ampm, day, date } = useTime(is24);
+  useGlass();
+  const arrange = useArrange('clock');
+  const { time, ampm, day, date } = useTime();
   useEffect(() => {
     document.documentElement.classList.add('widget');
   }, []);
   const glassText = {
-    background: `linear-gradient(180deg, rgba(255,255,255,${(0.98).toFixed(2)}) 8%, rgba(255,255,255,${(0.45 + 0.2 * glassLevel).toFixed(2)}) 100%)`,
-    WebkitBackgroundClip: 'text',
-    backgroundClip: 'text',
-    color: 'transparent',
-    filter: 'drop-shadow(0 6px 22px rgba(0,0,0,.35))',
+    color: 'rgba(255,255,255,.96)',
+    textShadow: '0 4px 28px rgba(0,0,0,.38), 0 1px 2px rgba(0,0,0,.25)',
   } as const;
   return (
-    <div className="flex h-screen w-screen flex-col items-center justify-start select-none">
+    <div
+      onMouseDown={arrange.grab}
+      className="flex h-screen w-screen flex-col items-center justify-start select-none"
+      style={{ outline: arrange.on ? '2px dashed rgba(255,255,255,.8)' : undefined, outlineOffset: -4, cursor: arrange.on ? 'move' : undefined }}
+    >
       <div className="flex items-baseline gap-3 leading-none">
         <span className="text-[150px] font-extralight tabular-nums tracking-[-0.04em]" style={glassText}>
           {time}

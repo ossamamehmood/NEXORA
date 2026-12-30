@@ -2,6 +2,18 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.27.2] - 2026-12-31
+
+### Fixed
+- Speak: the speech script is now run from a temporary file, so Windows no longer refuses it as too long (os error 206).
+- Desktop clock showed a white box instead of numbers; it is plain glass-white numbers with a soft shadow now.
+- Island and clock time follow Windows' own 12 or 24 hour setting (the "0:56" at midnight is gone).
+- Dock hover glass no longer flashes bright white: it is a soft cool tint with a thin rim.
+
+### Added
+- Drag the Dynamic Island and desktop clock anywhere: unlock the layout in Customize (dashed outlines appear), drag, then lock it. "Reset places" puts them back.
+- A glass Super Agent button right next to the dock clock. It opens the island and listens. The island also has a Speak button and shows what it heard and did.
+
 ## [2.27.1] - 2026-12-31
 
 ### Changed

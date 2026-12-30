@@ -58,6 +58,11 @@ let settings: AppSettings = {
   clock_on: false,
   clock_pos: 'tc',
   clock_24h: false,
+  layout_locked: true,
+  island_dx: 0,
+  island_dy: 0,
+  clock_dx: 0,
+  clock_dy: 0,
   widget_on_close: true,
   widget_on_top: true,
   widget_locked: false,
@@ -301,7 +306,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.27.1');
+      return r('2.27.2');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -676,6 +681,8 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       return r({ active: true, playing: true, title: 'Midnight City', artist: 'M83' });
     case 'media_control':
     case 'island_size':
+    case 'overlay_arrange':
+    case 'overlay_moved':
       return r(undefined);
     case 'agent_do':
       return r({ known: true, ok: true, reply: 'Opening Notepad and typing your text.' });

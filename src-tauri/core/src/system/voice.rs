@@ -101,7 +101,7 @@ pub fn parse(out: &str) -> Result<Option<String>, String> {
     }
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[allow(dead_code)]
 fn utf16_base64(s: &str) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let bytes: Vec<u8> = s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
@@ -167,9 +167,24 @@ fn run_script(script: &str, limit_secs: u64) -> Result<Option<String>, String> {
     use std::io::Read;
     use std::process::Stdio;
     use std::time::{Duration, Instant};
-    let enc = utf16_base64(script);
+    // The script can hold thousands of phrases, far more than a command line allows (os error 206),
+    // so it goes in a temporary file that is removed afterwards.
+    let path_buf = std::env::temp_dir().join(format!("nexora-voice-{}-{}.ps1", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
+    {
+        let mut bytes = vec![0xEF, 0xBB, 0xBF];
+        bytes.extend_from_slice(script.as_bytes());
+        std::fs::write(&path_buf, bytes).map_err(|e| e.to_string())?;
+    }
+    struct Cleanup(std::path::PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let _cleanup = Cleanup(path_buf.clone());
+    let path = path_buf.to_string_lossy().to_string();
     let mut child = gentle_command(&system_tool("WindowsPowerShell\\v1.0\\powershell.exe"))
-        .args(["-NoProfile", "-NonInteractive", "-Sta", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &enc])
+        .args(["-NoProfile", "-NonInteractive", "-Sta", "-ExecutionPolicy", "Bypass", "-File", &path])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()

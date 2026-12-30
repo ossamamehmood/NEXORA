@@ -71,25 +71,93 @@ fn build(app: &AppHandle, label: &str, query: &str, w: f64, h: f64, on_top: bool
     Some(win)
 }
 
-fn place_island(app: &AppHandle, win: &tauri::WebviewWindow, width: f64) {
-    let Ok(Some(m)) = app.primary_monitor() else { return };
-    let scale = m.scale_factor();
-    let (mx, my, mw) = (m.position().x, m.position().y, m.size().width as f64);
-    let x = mx as f64 + (mw - width * scale) / 2.0;
-    let _ = win.set_position(PhysicalPosition::new(x as i32, my + (6.0 * scale) as i32));
+/// True while Customize is open with the layout unlocked: the island and clock can be dragged.
+static ARRANGE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn settings_of(app: &AppHandle) -> nexora_core::storage::AppSettings {
+    app.try_state::<Db>().map(|d| d.get_settings()).unwrap_or_default()
 }
 
-fn place_clock(app: &AppHandle, win: &tauri::WebviewWindow, pos: &str) {
-    let Ok(Some(m)) = app.primary_monitor() else { return };
+/// Where the island sits with no dragging: centred at the top.
+fn island_base(app: &AppHandle, width: f64) -> Option<(i32, i32)> {
+    let m = app.primary_monitor().ok()??;
+    let scale = m.scale_factor();
+    let (mx, my, mw) = (m.position().x, m.position().y, m.size().width as f64);
+    Some((((mx as f64 + (mw - width * scale) / 2.0) as i32), my + (6.0 * scale) as i32))
+}
+
+/// Where the clock sits with no dragging.
+fn clock_base(app: &AppHandle, pos: &str) -> Option<(i32, i32)> {
+    let m = app.primary_monitor().ok()??;
     let scale = m.scale_factor();
     let wa = m.work_area();
-    let (x, y) = clock_spot(
+    Some(clock_spot(
         pos,
         (wa.position.x, wa.position.y, wa.size.width as i32, wa.size.height as i32),
         ((CLOCK_W * scale) as i32, (CLOCK_H * scale) as i32),
         if pos == "tc" { (CLOCK_TOP * scale) as i32 } else { (24.0 * scale) as i32 },
-    );
-    let _ = win.set_position(PhysicalPosition::new(x, y));
+    ))
+}
+
+fn place_island(app: &AppHandle, win: &tauri::WebviewWindow, width: f64) {
+    let s = settings_of(app);
+    if let Some((x, y)) = island_base(app, width) {
+        let _ = win.set_position(PhysicalPosition::new(x + s.island_dx, y + s.island_dy));
+    }
+}
+
+fn place_clock(app: &AppHandle, win: &tauri::WebviewWindow, pos: &str) {
+    let s = settings_of(app);
+    if let Some((x, y)) = clock_base(app, pos) {
+        let _ = win.set_position(PhysicalPosition::new(x + s.clock_dx, y + s.clock_dy));
+    }
+}
+
+/// Customize asks for the island and clock to become draggable (or not). Ignored while locked.
+#[tauri::command]
+pub fn overlay_arrange(app: AppHandle, on: bool) {
+    let on = on && !settings_of(&app).layout_locked;
+    ARRANGE.store(on, std::sync::atomic::Ordering::Relaxed);
+    if let Some(w) = app.get_webview_window(CLOCK) {
+        let _ = w.set_ignore_cursor_events(!on);
+    }
+    let _ = app.emit("overlay-arrange", on);
+}
+
+/// A window was dragged: remember how far it is from its normal spot. Only while arranging.
+#[tauri::command]
+pub fn overlay_moved(app: AppHandle, label: String, x: i32, y: i32) {
+    if !ARRANGE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let Some(db) = app.try_state::<Db>() else { return };
+    let mut s = db.get_settings();
+    if label == ISLAND {
+        let Some(w) = app.get_webview_window(ISLAND) else { return };
+        let width = w.inner_size().map(|s| s.width as f64 / w.scale_factor().unwrap_or(1.0)).unwrap_or(ISLAND_W);
+        if let Some((bx, by)) = island_base(&app, width) {
+            s.island_dx = x - bx;
+            s.island_dy = y - by;
+        }
+    } else if label == CLOCK {
+        if let Some((bx, by)) = clock_base(&app, &s.clock_pos) {
+            s.clock_dx = x - bx;
+            s.clock_dy = y - by;
+        }
+    } else {
+        return;
+    }
+    db.update_settings(s);
+}
+
+/// The agent button on the dock: opens the island and starts listening (or the widget when the island is off).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn open_agent(app: &AppHandle) {
+    if app.get_webview_window(ISLAND).is_some() {
+        let _ = app.emit_to(ISLAND, "island-agent", ());
+    } else {
+        crate::widget::show(app);
+    }
 }
 
 /// Builds or removes the overlays to match the settings. Safe to call at any time.

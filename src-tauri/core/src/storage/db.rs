@@ -95,6 +95,13 @@ pub struct AppSettings {
     pub clock_on: bool,
     /// Where the desktop clock sits: "tc" (below the island), "tr", "tl", "br", "bl" or "c".
     pub clock_pos: String,
+    /// The island and clock cannot be dragged while this is on (it is, until you unlock it in Customize).
+    pub layout_locked: bool,
+    /// How far the island and clock were dragged from their normal spot, in screen pixels.
+    pub island_dx: i32,
+    pub island_dy: i32,
+    pub clock_dx: i32,
+    pub clock_dy: i32,
     /// The desktop clock and island use 24-hour time.
     pub clock_24h: bool,
     /// Show the small desktop widget when the main window is closed to the tray.
@@ -175,6 +182,11 @@ impl Default for AppSettings {
             overlay_seeded: true,
             clock_on: true,
             clock_pos: "tc".into(),
+            layout_locked: true,
+            island_dx: 0,
+            island_dy: 0,
+            clock_dx: 0,
+            clock_dy: 0,
             clock_24h: false,
             widget_on_close: true,
             widget_on_top: true,
@@ -212,6 +224,10 @@ impl AppSettings {
             _ => "nex".into(),
         };
         self.keep_quarantine_days = self.keep_quarantine_days.clamp(1, 90);
+        self.island_dx = self.island_dx.clamp(-8000, 8000);
+        self.island_dy = self.island_dy.clamp(-8000, 8000);
+        self.clock_dx = self.clock_dx.clamp(-8000, 8000);
+        self.clock_dy = self.clock_dy.clamp(-8000, 8000);
         self.battery_saver_at = match self.battery_saver_at {
             100 | 50 | 30 | 20 => self.battery_saver_at,
             _ => 100,

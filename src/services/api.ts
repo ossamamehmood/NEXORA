@@ -1,4 +1,5 @@
 import type {
+  NowPlaying,
   AppSettings,
   PetEnv,
   AppUpdate,
@@ -101,6 +102,9 @@ export const api = {
   agentPage: (page: string) => call<void>('agent_page', { page }),
   agentDo: (text: string) => call<{ known: boolean; ok: boolean; reply: string }>('agent_do', { text }),
   agentListen: () => call<string | null>('agent_listen'),
+  mediaNow: () => call<NowPlaying>('media_now'),
+  mediaControl: (action: 'toggle' | 'next' | 'previous') => call<void>('media_control', { action }),
+  islandSize: (w: number, h: number) => call<void>('island_size', { w, h }),
   voiceListen: (phrases: string[]) => call<string | null>('voice_listen', { phrases }),
   diskCleanupList: () => call<CleanupHandler[]>('list_disk_cleanup'),
   runDiskCleanup: (ids: string[]) => call<DiskCleanupResult>('run_disk_cleanup', { ids }),

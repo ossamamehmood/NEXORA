@@ -1227,3 +1227,15 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod island_tests {
+    use super::*;
+
+    #[test]
+    fn the_islands_launcher_phrases_are_all_understood() {
+        for p in ["open file explorer", "open settings", "open notepad", "open calculator", "open the start menu", "take a screenshot", "open downloads", "open the browser", "open task manager"] {
+            assert!(plan(p).known(), "not understood: {p}");
+        }
+    }
+}

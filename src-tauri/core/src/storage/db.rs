@@ -91,7 +91,7 @@ pub struct AppSettings {
     pub island_on: bool,
     /// A big clock on the desktop, behind your windows.
     pub clock_on: bool,
-    /// Where the desktop clock sits: "tr", "tl", "br", "bl" or "c".
+    /// Where the desktop clock sits: "tc" (below the island), "tr", "tl", "br", "bl" or "c".
     pub clock_pos: String,
     /// The desktop clock and island use 24-hour time.
     pub clock_24h: bool,
@@ -171,7 +171,7 @@ impl Default for AppSettings {
             bar_clock: true,
             island_on: false,
             clock_on: false,
-            clock_pos: "tr".into(),
+            clock_pos: "tc".into(),
             clock_24h: false,
             widget_on_close: true,
             widget_on_top: true,

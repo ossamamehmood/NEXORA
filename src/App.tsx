@@ -12,6 +12,7 @@ import { SmartCareView } from './features/SmartCare';
 import { CleanerView } from './features/Cleaner';
 import { ProtectionView } from './features/Protection';
 import { PerformanceView } from './features/Performance';
+import { TaskManagerView } from './features/TaskManager';
 import { DevicesView } from './features/Devices';
 import { CustomizeView } from './features/Customize';
 import { AgentView } from './features/Agent';
@@ -33,6 +34,7 @@ const VIEWS = {
   cleaner: CleanerView,
   protection: ProtectionView,
   performance: PerformanceView,
+  taskmanager: TaskManagerView,
   devices: DevicesView,
   customize: CustomizeView,
   agent: AgentView,

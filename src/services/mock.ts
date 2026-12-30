@@ -55,7 +55,7 @@ let settings: AppSettings = {
   bar_clock: true,
   island_on: false,
   clock_on: false,
-  clock_pos: 'tr',
+  clock_pos: 'tc',
   clock_24h: false,
   widget_on_close: true,
   widget_on_top: true,
@@ -300,7 +300,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.26.0');
+      return r('2.27.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -671,6 +671,11 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'agent_listen':
       await wait(1200);
       return r('open notepad and write hello from nexora');
+    case 'media_now':
+      return r({ active: true, playing: true, title: 'Midnight City', artist: 'M83' });
+    case 'media_control':
+    case 'island_size':
+      return r(undefined);
     case 'agent_do':
       return r({ known: true, ok: true, reply: 'Opening Notepad and typing your text.' });
     case 'voice_listen':

@@ -287,7 +287,7 @@ export interface AppSettings {
   bar_clock: boolean;
   island_on: boolean;
   clock_on: boolean;
-  clock_pos: 'tr' | 'tl' | 'br' | 'bl' | 'c';
+  clock_pos: 'tc' | 'tr' | 'tl' | 'br' | 'bl' | 'c';
   clock_24h: boolean;
   widget_on_close: boolean;
   widget_on_top: boolean;
@@ -468,6 +468,7 @@ export type Section =
   | 'cleaner'
   | 'protection'
   | 'performance'
+  | 'taskmanager'
   | 'devices'
   | 'customize'
   | 'agent'
@@ -642,4 +643,12 @@ export interface TrendSnapshot {
   ram_used_pct: number;
   startup_apps: number;
   boot_seconds: number | null;
+}
+
+/** What is playing in Windows' media controls. */
+export interface NowPlaying {
+  active: boolean;
+  playing: boolean;
+  title: string;
+  artist: string;
 }

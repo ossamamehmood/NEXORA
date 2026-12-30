@@ -16,6 +16,7 @@ pub mod trends;
 pub mod tweaks;
 pub mod diskcleanup;
 pub mod drivers;
+pub mod media;
 pub mod startup;
 pub mod updates;
 pub mod voice;

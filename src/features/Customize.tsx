@@ -15,6 +15,24 @@ function Row({ title, text, children }: { title: string; text: string; children:
   );
 }
 
+/** Four arrows that move the island or the clock a little at a time. Always works, even where dragging does not. */
+function NudgePad({ label, disabled }: { label: 'island' | 'clock'; disabled: boolean }) {
+  const go = (dx: number, dy: number) => void api.overlayNudge(label, dx, dy).catch(() => undefined);
+  const b = 'grid size-7 place-items-center rounded-lg border border-line/20 bg-fg/[0.06] text-[13px] text-ink-2 hover:bg-fg/[0.14] disabled:opacity-40';
+  return (
+    <div className="flex items-center gap-1" aria-label={`Move the ${label}`}>
+      <span className="mr-1 w-11 text-[11.5px] capitalize text-ink-3">{label}</span>
+      <button className={b} disabled={disabled} aria-label={`${label} left`} onClick={() => go(-20, 0)}>&larr;</button>
+      <button className={b} disabled={disabled} aria-label={`${label} up`} onClick={() => go(0, -20)}>&uarr;</button>
+      <button className={b} disabled={disabled} aria-label={`${label} down`} onClick={() => go(0, 20)}>&darr;</button>
+      <button className={b} disabled={disabled} aria-label={`${label} right`} onClick={() => go(20, 0)}>&rarr;</button>
+      <button className="ml-1 text-[11.5px] text-ink-3 underline-offset-2 hover:underline disabled:opacity-40" disabled={disabled} onClick={() => void api.overlayNudge(label, 0, 0, true).catch(() => undefined)}>
+        Reset
+      </button>
+    </div>
+  );
+}
+
 export function CustomizeView() {
   const { settings, updateSettings } = useApp();
   // Windows' own see-through Start menu, notification panel and quick settings. NEXORA's tweak
@@ -162,6 +180,12 @@ export function CustomizeView() {
                 { id: 'c', label: 'Center' },
               ]}
             />
+          </div>
+        </Row>
+        <Row title="Place with arrows" text="Unlock the layout first. Each press moves it 20 pixels. This works even if you cannot drag.">
+          <div className="flex flex-col gap-1.5">
+            <NudgePad label="clock" disabled={settings.layout_locked} />
+            <NudgePad label="island" disabled={settings.layout_locked} />
           </div>
         </Row>
         <Row title="Lock layout" text="Unlock to drag the Dynamic Island and the desktop clock anywhere on screen while this page is open (look for the dashed outline). Lock it again when they are where you want them. The time follows your Windows 12 or 24 hour setting.">

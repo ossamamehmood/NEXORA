@@ -309,7 +309,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.28.0');
+      return r('2.29.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -692,6 +692,8 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'island_size':
     case 'window_focus':
     case 'overlay_drag':
+    case 'overlay_nudge':
+    case 'voice_typing':
     case 'overlay_arrange':
     case 'overlay_moved':
       return r(undefined);

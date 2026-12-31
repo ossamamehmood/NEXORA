@@ -31,10 +31,10 @@ async function startDrag() {
  *  light-on-dark ink of the dark themes so it reads on any wallpaper. */
 function glassPanel(opacity: number): React.CSSProperties {
   const level = Math.min(1, Math.max(0, opacity / 100));
-  const a = 0.26 + 0.5 * level;
+  const base = 0.12 + 0.34 * level;
   return {
-    background: `linear-gradient(180deg, rgba(255,255,255,${(0.2 + 0.1 * (1 - level)).toFixed(2)}), rgba(46,52,82,${a.toFixed(2)}) 42%, rgba(24,26,44,${(a + 0.06).toFixed(2)}))`,
-    boxShadow: 'inset 0 1.5px 0 rgba(255,255,255,.55), inset 0 -1px 0 rgba(255,255,255,.14)',
+    background: `radial-gradient(130% 55% at 18% 0%, rgba(255,255,255,.34), transparent 62%), radial-gradient(90% 50% at 100% 100%, rgba(150,170,255,.16), transparent 70%), linear-gradient(180deg, rgba(255,255,255,.17), rgba(150,160,230,.09) 45%, rgba(18,22,46,${base.toFixed(2)}))`,
+    boxShadow: 'inset 0 1.5px 0 rgba(255,255,255,.8), inset 0 -1px 0 rgba(255,255,255,.24), inset 1px 0 0 rgba(255,255,255,.2), inset -1px 0 0 rgba(255,255,255,.2), inset 0 0 30px rgba(255,255,255,.1)',
     '--fg': '255 255 255',
     '--ink': '247 244 255',
     '--ink-2': '212 204 238',
@@ -365,7 +365,7 @@ export function Widget() {
         <div className="relative h-full rounded-[21px] flex flex-col overflow-hidden" style={glassPanel(settings?.bar_opacity ?? 55)}>
           {/* static backdrop: soft aurora in the theme colours, a faint grid and a top sheen. No animation. */}
           <div
-            className="pointer-events-none absolute inset-0 opacity-40"
+            className="pointer-events-none absolute inset-0 opacity-25"
             style={{
               background:
                 'radial-gradient(120% 70% at 0% 0%, rgb(var(--magenta) / .34), transparent 56%), radial-gradient(90% 70% at 100% 10%, rgb(var(--indigo) / .3), transparent 60%), radial-gradient(110% 80% at 100% 100%, rgb(var(--mint) / .28), transparent 58%), radial-gradient(70% 50% at 0% 100%, rgb(var(--indigo) / .22), transparent 60%)',
@@ -424,6 +424,17 @@ export function Widget() {
                 aria-label="Type a command for the agent"
                 className="min-w-0 flex-1 bg-transparent text-[10.5px] text-ink outline-none placeholder:text-ink-3"
               />
+              <button
+                type="button"
+                title="Windows voice typing (Win+H): say it and it is typed here"
+                onClick={(e) => {
+                  (e.currentTarget.parentElement?.querySelector('input') as HTMLInputElement | null)?.focus();
+                  window.setTimeout(() => void api.voiceTyping().catch(() => undefined), 120);
+                }}
+                className="shrink-0 rounded-full px-1 text-ink-2 hover:text-ink"
+              >
+                <Mic className="size-3" />
+              </button>
               <button type="submit" className="shrink-0 rounded-full px-1.5 text-[10px] text-accent hover:text-ink">Go</button>
             </form>
           ) : (

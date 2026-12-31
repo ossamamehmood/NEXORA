@@ -137,10 +137,10 @@ const NOTE_ICONS: Record<string, LucideIcon> = {
 
 /** The liquid-glass look shared by the island and the clock. */
 function glass(): React.CSSProperties {
-  const a = 0.22 + 0.5 * glassLevel;
+  const base = 0.14 + 0.36 * glassLevel;
   return {
-    background: `linear-gradient(180deg, rgba(255,255,255,${(0.2 + 0.1 * (1 - glassLevel)).toFixed(2)}), rgba(46,52,82,${a.toFixed(2)}) 42%, rgba(24,26,44,${(a + 0.06).toFixed(2)}))`,
-    boxShadow: '0 12px 36px rgba(0,0,0,.34), inset 0 1.5px 0 rgba(255,255,255,.62), inset 0 -1px 0 rgba(255,255,255,.18), inset 0 0 22px rgba(255,255,255,.07)',
+    background: `radial-gradient(130% 70% at 20% 0%, rgba(255,255,255,.3), transparent 62%), linear-gradient(180deg, rgba(255,255,255,.18), rgba(150,160,230,.10) 45%, rgba(18,22,46,${base.toFixed(2)}))`,
+    boxShadow: '0 14px 38px rgba(0,0,0,.34), inset 0 1.5px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(255,255,255,.22), inset 0 0 26px rgba(255,255,255,.09)',
     backdropFilter: 'blur(24px) saturate(1.8)',
   };
 }
@@ -249,7 +249,7 @@ export function Island() {
   const mode: Mode = open ? 'open' : note ? 'note' : 'compact';
   const hasMedia = Boolean(media?.active && (media.title || media.artist));
   const playing = Boolean(media?.playing);
-  const size: [number, number] = mode === 'open' ? [460, 176 + (hasMedia ? 66 : 0) + (wins.length > 1 ? 92 : 0)] : mode === 'note' ? [340, 66] : [hasMedia ? 190 : ram === null ? 100 : 158, 34];
+  const size: [number, number] = mode === 'open' ? [460, 176 + (hasMedia ? 66 : 0) + (wins.length > 1 ? 126 : 0)] : mode === 'note' ? [340, 66] : [hasMedia ? 190 : ram === null ? 100 : 158, 34];
 
   // The window follows the pill: bigger first when opening, smaller after the animation when closing.
   useEffect(() => {
@@ -316,29 +316,13 @@ export function Island() {
               </div>
             ) : null}
             {wins.length > 1 ? (
-              <div className="flex gap-1.5 overflow-x-auto pb-0.5" style={{ scrollbarWidth: 'none' }}>
-                {wins.map((w) => {
-                  const I = appIcon(w.app);
-                  return (
-                    <button
-                      key={w.hwnd}
-                      onClick={() => {
-                        void api.windowFocus(w.hwnd);
-                        setOpen(false);
-                      }}
-                      title={w.title}
-                      aria-label={`${w.app}: ${w.title}`}
-                      className={`flex h-[76px] w-[84px] shrink-0 flex-col items-start justify-between rounded-2xl border px-2.5 py-2 text-left outline-none transition-colors ${w.active ? 'border-white/50 bg-white/25' : 'border-white/15 bg-white/[0.08] hover:bg-white/20'}`}
-                    >
-                      <I className="size-[18px] text-white/95" />
-                      <span className="w-full leading-tight">
-                        <span className="block truncate text-[11px] font-semibold">{w.app}</span>
-                        <span className="block truncate text-[9.5px] text-white/60">{w.title}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <WindowStack
+                wins={wins}
+                onPick={(w) => {
+                  void api.windowFocus(w.hwnd);
+                  setOpen(false);
+                }}
+              />
             ) : null}
             <div className="grid flex-1 grid-cols-7 items-center gap-1">
               {LAUNCH.map((l) => (
@@ -380,6 +364,63 @@ export function Island() {
             )}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The open windows as a small 3D stack, like Alt+Tab seen from the side: the front window is big and the
+ * rest fall back into the screen. Point at one and it comes forward; click to switch. Plain CSS 3D, drawn
+ * only while the island is open, so it costs nothing the rest of the time.
+ */
+function WindowStack({ wins, onPick }: { wins: OpenWindow[]; onPick: (w: OpenWindow) => void }) {
+  const [hot, setHot] = useState<number | null>(null);
+  const W = 112;
+  const room = 430 - W - 8;
+  const step = Math.min(58, room / Math.max(1, wins.length - 1));
+  return (
+    <div className="relative shrink-0" style={{ height: 112, perspective: 760, perspectiveOrigin: '30% 40%' }} onMouseLeave={() => setHot(null)}>
+      <div className="absolute inset-0" style={{ transformStyle: 'preserve-3d' }}>
+        {wins.map((w, i) => {
+          const I = appIcon(w.app);
+          const lifted = hot === i;
+          // Windows after the one you point at slide aside so it is fully visible.
+          const shove = hot !== null && i > hot ? 34 : 0;
+          const x = 4 + i * step + shove;
+          const depth = lifted ? 40 : -i * 22;
+          const turn = lifted ? -4 : -24;
+          return (
+            <button
+              key={w.hwnd}
+              onMouseEnter={() => setHot(i)}
+              onFocus={() => setHot(i)}
+              onClick={() => onPick(w)}
+              title={w.title}
+              aria-label={`${w.app}: ${w.title}`}
+              className="absolute top-2 flex flex-col items-start justify-between rounded-2xl border px-2.5 py-2 text-left outline-none"
+              style={{
+                width: W,
+                height: 84,
+                left: x,
+                zIndex: lifted ? 100 : 50 - i,
+                transform: `translateZ(${depth}px) rotateY(${turn}deg) translateY(${lifted ? -6 : 0}px)`,
+                transformOrigin: 'left center',
+                transition: 'transform 260ms cubic-bezier(.2,.8,.2,1), left 260ms cubic-bezier(.2,.8,.2,1), box-shadow 200ms',
+                background: w.active || lifted ? 'linear-gradient(160deg, rgba(255,255,255,.42), rgba(255,255,255,.14))' : 'linear-gradient(160deg, rgba(255,255,255,.26), rgba(120,130,190,.16))',
+                borderColor: w.active ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.28)',
+                boxShadow: lifted ? '0 14px 26px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.7)' : '0 8px 16px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.4)',
+                backfaceVisibility: 'hidden',
+              }}
+            >
+              <I className="size-[18px] text-white" />
+              <span className="w-full leading-tight">
+                <span className="block truncate text-[11px] font-semibold">{w.app}</span>
+                <span className="block truncate text-[9.5px] text-white/70">{w.title}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

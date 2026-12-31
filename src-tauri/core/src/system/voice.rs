@@ -74,23 +74,34 @@ try {
   [void][Windows.Media.SpeechRecognition.SpeechRecognitionCompilationResult,Windows.Media.SpeechRecognition,ContentType=WindowsRuntime]
   [void][Windows.Media.SpeechRecognition.SpeechRecognitionResult,Windows.Media.SpeechRecognition,ContentType=WindowsRuntime]
   $words=[string[]]@(@@LIST@@)
-  foreach($mode in @('dictation','list')){
-    $rec=$null
-    try {
-      $rec=New-Object Windows.Media.SpeechRecognition.SpeechRecognizer
-      if($mode -eq 'list'){ $rec.Constraints.Add([Windows.Media.SpeechRecognition.SpeechRecognitionListConstraint]::new($words,'cmd')) }
-      $c=Await ($rec.CompileConstraintsAsync()) ([Windows.Media.SpeechRecognition.SpeechRecognitionCompilationResult])
-      if("$($c.Status)" -ne 'Success'){ $wlast=$mode+': '+$c.Status; $rec.Dispose(); continue }
-      $rec.Timeouts.InitialSilenceTimeout=[TimeSpan]::FromSeconds(6)
-      $rec.Timeouts.EndSilenceTimeout=[TimeSpan]::FromSeconds(1.2)
-      $res=Await ($rec.RecognizeAsync()) ([Windows.Media.SpeechRecognition.SpeechRecognitionResult])
-      $rec.Dispose()
-      $st="$($res.Status)"
-      if($st -eq 'Success' -and $res.Text -and "$($res.Confidence)" -ne 'Rejected'){ Write-Output ('OK:'+$res.Text); exit }
-      if($st -eq 'Success' -or $st -eq 'TimeoutExceeded'){ Write-Output 'NONE'; exit }
-      $wlast=$mode+': '+$st
-    } catch { $wlast=$mode+': '+$_.Exception.GetBaseException().Message; try { $rec.Dispose() } catch {} }
+  # Only languages whose speech pack is installed can be used; English first. A recognizer made with
+  # no language fails with "Element not found" when the Windows speech language is not installed.
+  $langs=@()
+  try { $langs=@([Windows.Media.SpeechRecognition.SpeechRecognizer]::SupportedGrammarLanguages | Sort-Object { if($_.LanguageTag -like 'en*'){0}else{1} }) } catch {}
+  if($langs.Count -eq 0){ $wlast='nolanguage: no speech language is installed' }
+  $tags=($langs | ForEach-Object { $_.LanguageTag }) -join ','
+  $fails=@()
+  foreach($lang in @($null)+$langs){
+    foreach($mode in @('dictation','list')){
+      $rec=$null
+      $tag=if($lang){$lang.LanguageTag}else{'default'}
+      try {
+        if($lang){ $rec=New-Object Windows.Media.SpeechRecognition.SpeechRecognizer -ArgumentList $lang } else { $rec=New-Object Windows.Media.SpeechRecognition.SpeechRecognizer }
+        if($mode -eq 'list'){ $rec.Constraints.Add([Windows.Media.SpeechRecognition.SpeechRecognitionListConstraint]::new($words,'cmd')) }
+        $c=Await ($rec.CompileConstraintsAsync()) ([Windows.Media.SpeechRecognition.SpeechRecognitionCompilationResult])
+        if("$($c.Status)" -ne 'Success'){ $fails+=($tag+'/'+$mode+': '+$c.Status); $rec.Dispose(); continue }
+        $rec.Timeouts.InitialSilenceTimeout=[TimeSpan]::FromSeconds(6)
+        $rec.Timeouts.EndSilenceTimeout=[TimeSpan]::FromSeconds(1.2)
+        $res=Await ($rec.RecognizeAsync()) ([Windows.Media.SpeechRecognition.SpeechRecognitionResult])
+        $rec.Dispose()
+        $st="$($res.Status)"
+        if($st -eq 'Success' -and $res.Text -and "$($res.Confidence)" -ne 'Rejected'){ Write-Output ('OK:'+$res.Text); exit }
+        if($st -eq 'Success' -or $st -eq 'TimeoutExceeded'){ Write-Output 'NONE'; exit }
+        $fails+=($tag+'/'+$mode+': '+$st)
+      } catch { $fails+=($tag+'/'+$mode+': '+$_.Exception.GetBaseException().Message); try { $rec.Dispose() } catch {} }
+    }
   }
+  if($fails.Count -gt 0 -and $langs.Count -gt 0){ $wlast=($fails -join ' | ')+' [installed: '+$(if($tags){$tags}else{'none'})+']' }
 } catch { $wlast=$_.Exception.GetBaseException().Message }
 "#;
 
@@ -130,6 +141,7 @@ pub fn parse(out: &str) -> Result<Option<String>, String> {
         Some(l) if l.starts_with("OK:") => Ok(Some(l[3..].trim().to_lowercase())),
         Some("NONE") => Ok(None),
         Some("ERR:norecognizer") => Err("Windows has no speech recognizer installed (Settings, Time and language, Speech).".into()),
+        Some(l) if l.contains("nolanguage") => Err("Windows has no speech language installed, so voice cannot work yet. Open Settings, Time and language, Language and region, pick English (United States), Language options, and install Speech recognition. Then press Speak again. You can type your command meanwhile.".into()),
         Some(l) if l.to_lowercase().contains("denied") || l.contains("80070005") => Err("Windows blocked speech recognition. Open Settings, Privacy and security, Speech, and turn on Online speech recognition. Then Privacy and security, Microphone, and allow desktop apps. Meanwhile you can type your command.".into()),
         Some(l) if l[4..].trim_start().starts_with("microphone") => Err("NEXORA could not open your microphone. Check Settings, Privacy and security, Microphone, and that desktop apps are allowed. You can type your command meanwhile.".into()),
         Some(l) if l.contains("0x8004503A") || l.to_lowercase().contains("language") || l.contains("NotSupported") => Err("Windows has no speech language installed for voice. Open Settings, Time and language, Speech, add your language, then press Speak again. You can type your command meanwhile.".into()),
@@ -282,6 +294,7 @@ mod tests {
     fn missing_language_and_privacy_get_plain_advice() {
         assert!(parse("ERR:dictation: 0x8004503A").unwrap_err().contains("speech language"));
         assert!(parse("ERR:dictation: PrivacyPolicyNotAccepted Privacy").unwrap_err().contains("Online speech"));
+        assert!(parse("ERR:nolanguage: no speech language is installed").unwrap_err().contains("Speech recognition"));
         assert!(parse("ERR:something odd").unwrap_err().contains("something odd"));
     }
 

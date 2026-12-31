@@ -2,6 +2,12 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.27.3] - 2026-12-31
+
+### Fixed
+- Speak: used only the older System.Speech recognizer, which fails with "Object reference not set" on PCs that have no voices installed for it. It now tries the speech recognizer built into Windows 10 and 11 first (free dictation, then the list of commands the agent knows, which needs no internet) and falls back to the old one.
+- Clearer messages when a speech language pack or the Online speech recognition setting is missing.
+
 ## [2.27.2] - 2026-12-31
 
 ### Fixed

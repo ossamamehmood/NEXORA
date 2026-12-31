@@ -1973,7 +1973,8 @@ mod native {
     /// repaint would photograph the dock itself (a hovered, brighter dock goes into the next frame, which
     /// makes it brighter again, until it is white). The dock is hidden for a moment while it is copied.
     unsafe fn backdrop_for(hwnd: *mut c_void, x: i32, y: i32, w: i32, h: i32, reshow: &mut bool) -> Vec<u32> {
-        static CACHE: Mutex<Option<((i32, i32, i32, i32), std::time::Instant, Vec<u32>)>> = Mutex::new(None);
+        type Cached = ((i32, i32, i32, i32), std::time::Instant, Vec<u32>);
+        static CACHE: Mutex<Option<Cached>> = Mutex::new(None);
         if let Ok(c) = CACHE.lock() {
             if let Some((r, at, f)) = c.as_ref() {
                 if *r == (x, y, w, h) && at.elapsed().as_secs() < 300 {

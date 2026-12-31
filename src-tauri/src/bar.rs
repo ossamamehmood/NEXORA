@@ -467,6 +467,28 @@ pub struct Cfg {
     /// 0 small, 1 medium, 2 large.
     pub size: u8,
     pub clock: bool,
+    /// 0 left, 1 centre, 2 right.
+    pub align: u8,
+    /// Edge to edge along the screen, square corners, instead of a floating pill.
+    pub flush: bool,
+}
+
+pub fn align_code(s: &str) -> u8 {
+    match s {
+        "left" => 0,
+        "right" => 2,
+        _ => 1,
+    }
+}
+
+/// Left edge of the dock inside the bar window for the chosen side (0 left, 1 centre, 2 right).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn dock_x(align: u8, w: i32, dw: i32, side: i32) -> i32 {
+    match align {
+        0 => side.min((w - dw).max(0)),
+        2 => (w - dw - side).max(0),
+        _ => ((w - dw) / 2).max(0),
+    }
 }
 
 pub fn search_code(s: &str) -> u8 {
@@ -496,7 +518,7 @@ pub fn size_code(s: &str) -> u8 {
 }
 
 impl Cfg {
-    const FALLBACK: Cfg = Cfg { on: true, opacity: 60, blur: true, top: false, search: 3, task_view: false, start: 1, size: 1, clock: true };
+    const FALLBACK: Cfg = Cfg { on: true, opacity: 60, blur: true, top: false, search: 3, task_view: false, start: 1, size: 1, clock: true, align: 1, flush: false };
 
     fn from(app: &AppHandle) -> Cfg {
         use tauri::Manager;
@@ -513,6 +535,8 @@ impl Cfg {
                     start: start_code(&s.bar_start),
                     size: size_code(&s.bar_size),
                     clock: s.bar_clock,
+                    align: align_code(&s.bar_align),
+                    flush: s.bar_flush,
                 }
             }
             None => Cfg { on: false, ..Cfg::FALLBACK },
@@ -562,6 +586,41 @@ pub fn apply(app: &AppHandle) {
     native::apply(app, Cfg::from(app));
 }
 
+/// One open window, for the Dynamic Island's window stack.
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct WinEntry {
+    pub hwnd: i64,
+    pub title: String,
+    pub app: String,
+    pub active: bool,
+}
+
+/// A readable program name from its path: "C:\\Program Files\\Google\\Chrome\\chrome.exe" is "Chrome".
+pub fn app_name(exe: &str) -> String {
+    let file = exe.rsplit(['\\', '/']).next().unwrap_or("");
+    let stem = file.strip_suffix(".exe").unwrap_or(file);
+    match stem {
+        "" => "App".into(),
+        "explorer" => "File Explorer".into(),
+        "msedge" => "Edge".into(),
+        "code" => "VS Code".into(),
+        s => {
+            let mut c = s.chars();
+            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        }
+    }
+}
+
+/// Open windows in the order Alt+Tab would list them (front first).
+pub fn list_windows() -> Vec<WinEntry> {
+    native::list_windows()
+}
+
+/// Brings one of the listed windows forward (restoring it if minimised).
+pub fn focus_window(hwnd: i64) {
+    native::focus_window(hwnd)
+}
+
 /// New device list from the device thread.
 pub fn set_devices(_app: &AppHandle, list: Vec<DeviceBattery>) {
     if !list.is_empty() {
@@ -604,6 +663,10 @@ mod native {
     pub fn open(_app: &AppHandle, _cfg: Cfg) {}
     pub fn apply(_app: &AppHandle, _cfg: Cfg) {}
     pub fn redraw() {}
+    pub fn list_windows() -> Vec<super::WinEntry> {
+        Vec::new()
+    }
+    pub fn focus_window(_h: i64) {}
     pub fn shutdown() {}
     pub fn watch(_pid: u32) {}
 }
@@ -939,6 +1002,38 @@ mod native {
         if h != 0 {
             // SAFETY: posting to our own window; harmless if it is already gone.
             unsafe { PostMessageW(h as *mut c_void, m, 0, 0) };
+        }
+    }
+
+    pub fn list_windows() -> Vec<super::WinEntry> {
+        let mut wins: Vec<Win> = Vec::new();
+        // SAFETY: `collect` only pushes into the vector we pass; the callback runs inside this call.
+        unsafe {
+            EnumWindows(Some(collect), &mut wins as *mut Vec<Win> as isize);
+            let front = GetForegroundWindow() as isize;
+            wins.iter()
+                .map(|w| {
+                    let hwnd = w.hwnd as *mut c_void;
+                    let n = GetWindowTextLengthW(hwnd).clamp(0, 400);
+                    let mut buf = vec![0u16; n as usize + 1];
+                    let got = GetWindowTextW(hwnd, buf.as_mut_ptr(), n + 1).max(0) as usize;
+                    super::WinEntry {
+                        hwnd: w.hwnd as i64,
+                        title: String::from_utf16_lossy(&buf[..got]),
+                        app: super::app_name(&w.exe),
+                        active: w.hwnd == front,
+                    }
+                })
+                .collect()
+        }
+    }
+
+    pub fn focus_window(h: i64) {
+        // SAFETY: only a window that is in the current list is brought forward.
+        unsafe {
+            if list_windows().iter().any(|w| w.hwnd == h) {
+                activate(h as isize);
+            }
         }
     }
 
@@ -1290,19 +1385,19 @@ mod native {
     }
 
     /// The height of the reserved strip: the dock itself plus the gap above and below it.
-    fn bar_height(scale: f64) -> i32 {
-        ((50.0 + 2.0 * DOCK_GAP) * scale).round() as i32
+    fn bar_height(scale: f64, flush: bool) -> i32 {
+        ((50.0 + if flush { 0.0 } else { 2.0 * DOCK_GAP }) * scale).round() as i32
     }
 
     /// Reserves the bar's strip of the screen and puts the window on it.
     unsafe fn place(hwnd: *mut c_void, cfg: Cfg, scale: f64) {
         let (sw, sh) = (GetSystemMetrics(0), GetSystemMetrics(1));
-        let h = bar_height(scale);
+        let h = bar_height(scale, cfg.flush);
         let mut ab = bar_data(hwnd);
         ab.edge = if cfg.top { 1 } else { 3 };
         ab.rc = RECT { left: 0, top: 0, right: sw, bottom: sh };
         // Same screen, same height, same edge as last time: nothing to do (and no message loops).
-        let key = (sw, sh, h, cfg.top, hwnd as isize as i32);
+        let key = (sw, sh, h, cfg.top, hwnd as isize as i32 ^ if cfg.flush { 0x5A5A } else { 0 });
         if LAST.lock().ok().is_some_and(|l| *l == Some(key)) {
             return;
         }
@@ -1874,6 +1969,33 @@ mod native {
 
     /// A copy of what is on screen at this place (pixels 0x00RRGGBB). Layered windows, which includes
     /// the bar itself, are left out by Windows when copying like this.
+    /// What is behind the dock, already frosted. Copied rarely and then remembered: copying it on every
+    /// repaint would photograph the dock itself (a hovered, brighter dock goes into the next frame, which
+    /// makes it brighter again, until it is white). The dock is hidden for a moment while it is copied.
+    unsafe fn backdrop_for(hwnd: *mut c_void, x: i32, y: i32, w: i32, h: i32, reshow: &mut bool) -> Vec<u32> {
+        type Cached = ((i32, i32, i32, i32), std::time::Instant, Vec<u32>);
+        static CACHE: Mutex<Option<Cached>> = Mutex::new(None);
+        if let Ok(c) = CACHE.lock() {
+            if let Some((r, at, f)) = c.as_ref() {
+                if *r == (x, y, w, h) && at.elapsed().as_secs() < 300 {
+                    return f.clone();
+                }
+            }
+        }
+        ShowWindow(hwnd, 0); // SW_HIDE
+        std::thread::sleep(std::time::Duration::from_millis(55));
+        let shot = capture(x, y, w, h);
+        *reshow = true;
+        let f = shot
+            .map(|px| frost(&px, w as usize, h as usize))
+            .filter(|f| f.len() == (w * h) as usize && !mostly_black(f))
+            .unwrap_or_else(|| aurora(w as usize, h as usize));
+        if let Ok(mut c) = CACHE.lock() {
+            *c = Some(((x, y, w, h), std::time::Instant::now(), f.clone()));
+        }
+        f
+    }
+
     unsafe fn capture(x: i32, y: i32, w: i32, h: i32) -> Option<Vec<u32>> {
         if w <= 0 || h <= 0 || w > 16000 || h > 400 {
             return None;
@@ -2059,22 +2181,22 @@ mod native {
         // glass pill in the middle of it, only as wide as its contents. First a measuring pass at full
         // width, then the real drawing at the width that fits.
         let scale = with(|st| st.scale).unwrap_or(1.0);
-        let gap = (DOCK_GAP * scale).round() as i32;
+        let (flush, align) = with(|st| (st.cfg.flush, st.cfg.align)).unwrap_or((false, 1));
+        let gap = if flush { 0 } else { (DOCK_GAP * scale).round() as i32 };
         let dock_h = h - 2 * gap;
-        let side = (24.0 * scale).round() as i32;
+        let side = if flush { 0 } else { (24.0 * scale).round() as i32 };
         let full = (w - 2 * side).max(100);
         let (x_end, right_edge) = with(|st| draw(mem, full, dock_h, st)).unwrap_or((full, full));
         let mid = (14.0 * scale).round() as i32;
-        let dw = (x_end + mid + (full - right_edge)).clamp(100, full);
+        let dw = if flush { full } else { (x_end + mid + (full - right_edge)).clamp(100, full) };
         buf.fill(bg);
-        let ox = (w - dw) / 2;
+        let ox = if flush { 0 } else { dock_x(align, w, dw, side) };
+        let corner = if flush { 0 } else { (DOCK_ROUND * scale).round() as i32 };
         // Glass on: copy what is behind the dock, blur it, tint it, and paint that as the dock's floor.
         let glass_on = with(|st| st.cfg.blur).unwrap_or(false);
+        let mut reshow = false;
         if glass_on {
-            let backdrop = capture(rc.left + ox, rc.top + gap, dw, dock_h)
-                .map(|px| frost(&px, dw as usize, dock_h as usize))
-                .filter(|f| f.len() == (dw * dock_h) as usize && !mostly_black(f))
-                .unwrap_or_else(|| aurora(dw as usize, dock_h as usize));
+            let backdrop = backdrop_for(hwnd, rc.left + ox, rc.top + gap, dw, dock_h, &mut reshow);
             for y in 0..dock_h {
                 let row = ((gap + y) * w) as usize;
                 for x in 0..dw {
@@ -2105,7 +2227,7 @@ mod native {
             let pen = CreatePen(0, 1, if glass_on { rgb(150, 152, 164) } else { rgb(86, 92, 120) });
             let old_pen = SelectObject(mem, pen);
             let old_brush = SelectObject(mem, GetStockObject(5)); // NULL_BRUSH
-            let r = (DOCK_ROUND * scale).round() as i32;
+            let r = corner;
             RoundRect(mem, 0, 0, dw, dock_h, r, r);
             SelectObject(mem, old_brush);
             SelectObject(mem, old_pen);
@@ -2126,9 +2248,9 @@ mod native {
             }
         }
         // The window is clipped to the pill, so clicks and the blur stop at its edge.
-        let key = ((ox as i64) << 40) ^ ((dw as i64) << 20) ^ (dock_h as i64) ^ ((gap as i64) << 56);
+        let key = ((ox as i64) << 40) ^ ((dw as i64) << 20) ^ (dock_h as i64) ^ ((gap as i64) << 56) ^ ((corner as i64) << 48);
         if RGN_KEY.swap(key, Ordering::Relaxed) != key {
-            let r = (DOCK_ROUND * scale).round() as i32;
+            let r = corner;
             let rgn = CreateRoundRectRgn(ox, gap, ox + dw + 1, gap + dock_h + 1, r, r);
             SetWindowRgn(hwnd, rgn, 1);
         }
@@ -2137,6 +2259,9 @@ mod native {
         let blend = BLENDFUNCTION { BlendOp: 0, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: 1 };
         crate::crashlog::stage(34);
         let ok = UpdateLayeredWindow(hwnd, screen_dc, null(), &size, mem, &src, 0, &blend, 2) != 0;
+        if reshow {
+            ShowWindow(hwnd, 8); // SW_SHOWNA: back on screen, without stealing focus
+        }
         crate::crashlog::stage(35);
         SelectObject(mem, old);
         DeleteObject(dib);
@@ -2490,6 +2615,23 @@ mod tests {
         let d = glass_pixel(0, 90, 59, 60);
         assert_eq!(d >> 24, 0xFF);
         assert!((d & 0xFF) < 0x40);
+    }
+
+    #[test]
+    fn dock_sits_where_asked() {
+        assert_eq!(dock_x(1, 1000, 400, 24), 300);
+        assert_eq!(dock_x(0, 1000, 400, 24), 24);
+        assert_eq!(dock_x(2, 1000, 400, 24), 576);
+        assert_eq!(dock_x(0, 300, 400, 24), 0);
+        assert_eq!(align_code("left"), 0);
+        assert_eq!(align_code("anything"), 1);
+    }
+
+    #[test]
+    fn programs_get_readable_names() {
+        assert_eq!(app_name("c:\\windows\\explorer.exe"), "File Explorer");
+        assert_eq!(app_name("c:\\program files\\google\\chrome\\chrome.exe"), "Chrome");
+        assert_eq!(app_name(""), "App");
     }
 
     #[test]

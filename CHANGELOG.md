@@ -2,6 +2,20 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.28.0] - 2026-12-31
+
+### Fixed
+- Dock hover no longer washes the dock out to white. The glass backdrop is copied once and remembered (the old code photographed the dock itself on every repaint, so it got brighter each time).
+- Dragging the clock and island now works (the page moves the window itself, so it does not need focus).
+
+### Added
+- Dock position: left, middle or right along the edge, or edge to edge with square corners.
+- Island window stack: open the island and pick any open window (Chrome, Explorer, and so on), front window first like Alt+Tab. The closed island shows your RAM load beside the time.
+- The desktop widget (Free RAM, Speak) is glass like the dock, follows the Transparency slider, and starts centered under the clock (moved once for existing installs, drag and lock still work).
+
+### Changed
+- The desktop clock sits lower by default.
+
 ## [2.27.3] - 2026-12-31
 
 ### Fixed

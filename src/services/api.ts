@@ -1,5 +1,6 @@
 import type {
   NowPlaying,
+  OpenWindow,
   AppSettings,
   PetEnv,
   AppUpdate,
@@ -104,6 +105,10 @@ export const api = {
   agentListen: () => call<string | null>('agent_listen'),
   mediaNow: () => call<NowPlaying>('media_now'),
   mediaControl: (action: 'toggle' | 'next' | 'previous') => call<void>('media_control', { action }),
+  windowsList: () => call<OpenWindow[]>('windows_list'),
+  windowFocus: (hwnd: number) => call<void>('window_focus', { hwnd }),
+  overlayPos: (label: string) => call<[number, number] | null>('overlay_pos', { label }),
+  overlayDrag: (label: string, x: number, y: number, done: boolean) => call<void>('overlay_drag', { label, x, y, done }),
   overlayArrange: (on: boolean) => call<void>('overlay_arrange', { on }),
   overlayMoved: (label: string, x: number, y: number) => call<void>('overlay_moved', { label, x, y }),
   islandSize: (w: number, h: number) => call<void>('island_size', { w, h }),

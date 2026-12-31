@@ -120,6 +120,12 @@ pub fn run() {
                 // One time: the island and the big clock are on by default now, also for people who saw 2.26 and 2.27.
                 let db = handle.state::<commands::Db>();
                 let mut s = db.get_settings();
+                if !s.layout_v2 {
+                    s.layout_v2 = true;
+                    s.widget_x = None;
+                    s.widget_y = None;
+                    db.update_settings(s.clone());
+                }
                 if !s.overlay_seeded {
                     s.overlay_seeded = true;
                     s.island_on = true;
@@ -266,6 +272,10 @@ pub fn run() {
             overlay::island_size,
             overlay::overlay_arrange,
             overlay::overlay_moved,
+            overlay::overlay_drag,
+            overlay::overlay_pos,
+            overlay::windows_list,
+            overlay::window_focus,
             overlay::media_now,
             overlay::media_control,
             widget::widget_show,

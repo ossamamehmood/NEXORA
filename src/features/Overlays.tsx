@@ -5,6 +5,12 @@ import {
   Bot,
   Calculator,
   Camera,
+  Chrome,
+  Code,
+  Globe,
+  Folder,
+  Terminal,
+  AppWindow,
   FileText,
   FolderOpen,
   Gauge,
@@ -23,7 +29,7 @@ import {
 import { api, isDesktop } from '../services/api';
 import { listenAndRun } from '../lib/agentrun';
 import { onTauri } from '../services/petbus';
-import type { NowPlaying } from '../types';
+import type { NowPlaying, OpenWindow } from '../types';
 
 /** The two optional overlays: the Dynamic Island and the desktop clock. Both are tiny pages in
  *  transparent windows. The island window is always exactly as big as the pill, and the page only
@@ -52,36 +58,52 @@ function useTime() {
   return { time, ampm, day, date };
 }
 
-/** Draggable only while Customize is open and the layout is unlocked. Reports where it was dropped. */
+/** Draggable only while Customize is open and the layout is unlocked. The page drives the move itself
+ *  (pointer capture), so it also works for windows that never take focus. */
 function useArrange(label: string) {
   const [on, setOn] = useState(false);
+  const drag = useRef<{ sx: number; sy: number; x: number; y: number; ready: boolean; raf: number; last: [number, number] } | null>(null);
   useEffect(() => {
     if (!isDesktop) return;
     let off: (() => void) | undefined;
-    let offMove: (() => void) | undefined;
-    let timer = 0;
     void import('@tauri-apps/api/event').then(({ listen }) => {
       void listen<boolean>('overlay-arrange', (e) => setOn(Boolean(e.payload))).then((f) => (off = f));
     });
-    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
-      void getCurrentWindow()
-        .onMoved((e) => {
-          window.clearTimeout(timer);
-          timer = window.setTimeout(() => void api.overlayMoved(label, e.payload.x, e.payload.y).catch(() => undefined), 350);
-        })
-        .then((f) => (offMove = f));
-    });
-    return () => {
-      off?.();
-      offMove?.();
-      window.clearTimeout(timer);
-    };
+    return () => off?.();
   }, [label]);
-  const grab = () => {
-    if (!on) return;
-    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => void getCurrentWindow().startDragging());
+  const bind = {
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (!on || e.button !== 0) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const d = { sx: e.screenX, sy: e.screenY, x: 0, y: 0, ready: false, raf: 0, last: [0, 0] as [number, number] };
+      drag.current = d;
+      void api.overlayPos(label).then((p) => {
+        if (p) {
+          d.x = p[0];
+          d.y = p[1];
+          d.ready = true;
+        }
+      });
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      const d = drag.current;
+      if (!d || !d.ready) return;
+      const k = window.devicePixelRatio || 1;
+      d.last = [Math.round(d.x + (e.screenX - d.sx) * k), Math.round(d.y + (e.screenY - d.sy) * k)];
+      if (!d.raf) {
+        d.raf = window.requestAnimationFrame(() => {
+          d.raf = 0;
+          void api.overlayDrag(label, d.last[0], d.last[1], false).catch(() => undefined);
+        });
+      }
+    },
+    onPointerUp: () => {
+      const d = drag.current;
+      drag.current = null;
+      if (d?.ready) void api.overlayDrag(label, d.last[0] || d.x, d.last[1] || d.y, true).catch(() => undefined);
+    },
   };
-  return { on, grab };
+  return { on, bind };
 }
 
 /** The one glass setting (Customize > Transparency) as 0..1, shared with the dock. */
@@ -135,6 +157,18 @@ const LAUNCH: Array<{ label: string; icon: LucideIcon; run: () => void }> = [
 
 type Mode = 'compact' | 'note' | 'open';
 
+/** A small icon for a program in the window stack. */
+function appIcon(app: string): LucideIcon {
+  const a = app.toLowerCase();
+  if (a.includes('explorer')) return Folder;
+  if (a.includes('chrome') || a.includes('edge') || a.includes('firefox') || a.includes('opera') || a.includes('brave')) return a.includes('chrome') ? Chrome : Globe;
+  if (a.includes('code') || a.includes('studio')) return Code;
+  if (a.includes('terminal') || a.includes('powershell') || a.includes('cmd')) return Terminal;
+  if (a.includes('notepad')) return FileText;
+  if (a.includes('nexora')) return Layers;
+  return AppWindow;
+}
+
 export function Island() {
   useGlass();
   const arrange = useArrange('island');
@@ -146,6 +180,29 @@ export function Island() {
   const sized = useRef('');
   const [agent, setAgent] = useState<{ phase: 'idle' | 'listening'; text: string }>({ phase: 'idle', text: '' });
   const agentTimer = useRef(0);
+  const [wins, setWins] = useState<OpenWindow[]>([]);
+  const [ram, setRam] = useState<number | null>(null);
+
+  // The window stack (like Alt+Tab, small): refreshed only while the island is open.
+  useEffect(() => {
+    if (!open) return;
+    let stop = false;
+    const read = () => void api.windowsList().then((w) => !stop && setWins(w.filter((x) => !x.title.startsWith('NEXORA overlay')).slice(0, 12))).catch(() => undefined);
+    read();
+    const id = window.setInterval(read, 2000);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+  }, [open]);
+
+  // A tiny memory gauge for the closed pill, read every 12 seconds.
+  useEffect(() => {
+    const read = () => void api.metrics().then((m) => setRam(Math.round((m.used_memory_bytes / Math.max(1, m.total_memory_bytes)) * 100))).catch(() => undefined);
+    read();
+    const id = window.setInterval(read, 12_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const speak = async () => {
     window.clearTimeout(agentTimer.current);
@@ -192,7 +249,7 @@ export function Island() {
   const mode: Mode = open ? 'open' : note ? 'note' : 'compact';
   const hasMedia = Boolean(media?.active && (media.title || media.artist));
   const playing = Boolean(media?.playing);
-  const size: [number, number] = mode === 'open' ? [420, (hasMedia ? 196 : 130) + 46] : mode === 'note' ? [340, 66] : [hasMedia ? 176 : 100, 32];
+  const size: [number, number] = mode === 'open' ? [460, 176 + (hasMedia ? 66 : 0) + (wins.length > 1 ? 92 : 0)] : mode === 'note' ? [340, 66] : [hasMedia ? 190 : ram === null ? 100 : 158, 34];
 
   // The window follows the pill: bigger first when opening, smaller after the animation when closing.
   useEffect(() => {
@@ -215,7 +272,7 @@ export function Island() {
   return (
     <div className="flex h-screen w-screen items-start justify-center overflow-hidden select-none">
       <div
-        onMouseDown={arrange.grab}
+        {...arrange.bind}
         onMouseEnter={() => {
           window.clearTimeout(leave.current);
           if (!arrange.on) setOpen(true);
@@ -258,6 +315,31 @@ export function Island() {
                 </span>
               </div>
             ) : null}
+            {wins.length > 1 ? (
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5" style={{ scrollbarWidth: 'none' }}>
+                {wins.map((w) => {
+                  const I = appIcon(w.app);
+                  return (
+                    <button
+                      key={w.hwnd}
+                      onClick={() => {
+                        void api.windowFocus(w.hwnd);
+                        setOpen(false);
+                      }}
+                      title={w.title}
+                      aria-label={`${w.app}: ${w.title}`}
+                      className={`flex h-[76px] w-[84px] shrink-0 flex-col items-start justify-between rounded-2xl border px-2.5 py-2 text-left outline-none transition-colors ${w.active ? 'border-white/50 bg-white/25' : 'border-white/15 bg-white/[0.08] hover:bg-white/20'}`}
+                    >
+                      <I className="size-[18px] text-white/95" />
+                      <span className="w-full leading-tight">
+                        <span className="block truncate text-[11px] font-semibold">{w.app}</span>
+                        <span className="block truncate text-[9.5px] text-white/60">{w.title}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
             <div className="grid flex-1 grid-cols-7 items-center gap-1">
               {LAUNCH.map((l) => (
                 <button
@@ -283,9 +365,19 @@ export function Island() {
             </span>
           </div>
         ) : (
-          <div className="flex h-full items-center justify-center gap-2 text-[12.5px] font-semibold tabular-nums tracking-wide">
-            {hasMedia ? <Equalizer on={playing} small /> : null}
-            {time}
+          <div className="flex h-full items-center justify-center gap-2 px-3 text-[12.5px] font-semibold tabular-nums tracking-wide">
+            {hasMedia ? (
+              <>
+                <Equalizer on={playing} small />
+                <span className="min-w-0 truncate">{media?.title || 'Playing'}</span>
+              </>
+            ) : (
+              <>
+                {ram !== null ? <span className="size-2 shrink-0 rounded-full" style={{ background: ram < 70 ? '#34D8A0' : ram < 85 ? '#F5B94A' : '#FF6B6B', boxShadow: '0 0 8px currentColor' }} /> : null}
+                {time}
+                {ram !== null ? <span className="text-[11px] font-medium text-white/65">RAM {ram}%</span> : null}
+              </>
+            )}
           </div>
         )}
       </div>
@@ -336,7 +428,7 @@ export function DesktopClock() {
   } as const;
   return (
     <div
-      onMouseDown={arrange.grab}
+      {...arrange.bind}
       className="flex h-screen w-screen flex-col items-center justify-start select-none"
       style={{ outline: arrange.on ? '2px dashed rgba(255,255,255,.8)' : undefined, outlineOffset: -4, cursor: arrange.on ? 'move' : undefined }}
     >

@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.27.3" src="https://img.shields.io/badge/version-2.27.3-B04CFF?style=flat-square" />
+  <img alt="version 2.28.0" src="https://img.shields.io/badge/version-2.28.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -35,6 +35,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 
 ## What's new in 2.9
 
+- **2.28.0:** The dock no longer turns white when you hover it. Put the dock left, middle or right, or stretch it edge to edge. The island shows your open windows as a small Alt+Tab style stack, plus RAM at a glance. Clock and island drag properly, the clock sits lower, and the agent widget is glass and starts centered under the clock.
 - **2.27.3:** Speak now uses the speech recognizer built into Windows 10 and 11 first, which works on PCs where the older one has no voices installed. Clearer advice if a speech language or the privacy switch is missing.
 - **2.27.2:** Speak works again (the command was too long for Windows). The desktop clock's white box is gone and its time follows your Windows 12/24 hour setting. The island has a Speak button and a glass agent button now sits next to the dock clock. Drag the island and clock anywhere from Customize, then lock them. Calmer glass hover on the dock.
 - **2.27.1:** Island and desktop clock are on by default, and the Transparency slider now drives the dock, island and clock together. Hand-drawn Windows logo. The dock glass no longer turns black when Windows cannot copy the screen behind it.

@@ -87,10 +87,16 @@ pub struct AppSettings {
     pub bar_size: String,
     /// Show the clock and date on the dock.
     pub bar_clock: bool,
+    /// "left", "center" or "right": where the floating dock sits along the screen edge.
+    pub bar_align: String,
+    /// Edge to edge with square corners instead of a floating pill.
+    pub bar_flush: bool,
     /// The Dynamic Island: a small pill at the top of the screen for alerts and the time.
     pub island_on: bool,
     /// The island and clock were switched on once for everyone (2.28.0); never done again.
     pub overlay_seeded: bool,
+    /// 2.28.0: the widget was moved to its new default place under the clock, once.
+    pub layout_v2: bool,
     /// A big clock on the desktop, behind your windows.
     pub clock_on: bool,
     /// Where the desktop clock sits: "tc" (below the island), "tr", "tl", "br", "bl" or "c".
@@ -178,8 +184,11 @@ impl Default for AppSettings {
             bar_start: "logo".into(),
             bar_size: "medium".into(),
             bar_clock: true,
+            bar_align: "center".into(),
+            bar_flush: false,
             island_on: true,
             overlay_seeded: true,
+            layout_v2: false,
             clock_on: true,
             clock_pos: "tc".into(),
             layout_locked: true,

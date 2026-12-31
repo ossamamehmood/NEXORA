@@ -73,6 +73,22 @@ export function CustomizeView() {
         <Row title="Bar on top" text="Put the bar along the top edge of your main screen instead of the bottom.">
           <Toggle checked={settings.bar_top} disabled={!on} onChange={(v) => updateSettings({ bar_top: v })} label="Bar on top" />
         </Row>
+        <Row title="Where on the edge" text="Left, middle or right along the edge you picked. Left and right sides of the screen are not available yet.">
+          <div className={on && !settings.bar_flush ? '' : 'opacity-40 pointer-events-none'}>
+            <Tabs
+              value={settings.bar_align}
+              onChange={(v) => updateSettings({ bar_align: v })}
+              items={[
+                { id: 'left', label: 'Left' },
+                { id: 'center', label: 'Middle' },
+                { id: 'right', label: 'Right' },
+              ]}
+            />
+          </div>
+        </Row>
+        <Row title="Edge to edge" text="Stretch the bar along the whole edge with square corners, like the Windows taskbar, instead of a floating pill.">
+          <Toggle checked={settings.bar_flush} disabled={!on} onChange={(v) => updateSettings({ bar_flush: v })} label="Edge to edge" />
+        </Row>
         <Row title="Search" text="The same four choices as the Windows taskbar: hidden, just the icon, icon and word, or a search box. The box is frosted glass.">
           <div className={on ? '' : 'opacity-40 pointer-events-none'}>
             <Tabs

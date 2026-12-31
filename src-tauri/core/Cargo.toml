@@ -1,6 +1,6 @@
 [package]
 name = "nexora-core"
-version = "2.27.3"
+version = "2.28.0"
 description = "NEXORA safety-first Windows maintenance engine (no UI dependencies)"
 edition = "2021"
 license = "MIT"

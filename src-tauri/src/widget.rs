@@ -145,6 +145,27 @@ pub fn widget_close(app: AppHandle) {
     close(&app);
 }
 
+/// Presses Win+H, which opens Windows voice typing. It writes what you say into the box that has focus,
+/// and works on PCs where the offline speech recognizer is missing.
+#[tauri::command]
+pub fn voice_typing() {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn keybd_event(vk: u8, scan: u8, flags: u32, extra: usize);
+        }
+        const KEYUP: u32 = 2;
+        // SAFETY: plain keyboard events with fixed key codes (left Windows key and H).
+        unsafe {
+            keybd_event(0x5B, 0, 0, 0);
+            keybd_event(0x48, 0, 0, 0);
+            keybd_event(0x48, 0, KEYUP, 0);
+            keybd_event(0x5B, 0, KEYUP, 0);
+        }
+    }
+}
+
 #[tauri::command]
 pub fn widget_open_app(app: AppHandle) {
     crate::background::show_window(&app);

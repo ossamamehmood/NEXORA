@@ -2,6 +2,20 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.29.0] - 2026-12-31
+
+### Fixed
+- Speak: tries every installed speech language (English first) and reports which ones Windows has. If none is installed it says how to add one, instead of "Element not found".
+- Moving the clock: while Customize is unlocked the clock rides above other windows, so it can be grabbed.
+
+### Added
+- Arrow buttons in Customize to place the clock and island (works even where dragging does not).
+- A Windows voice typing (Win+H) button in the widget's type box as a backup for Speak.
+- The island's window stack is a small 3D stack: point at a window to bring it forward, click to switch.
+
+### Changed
+- The widget and island glass are lighter and more see-through, with a brighter rim.
+
 ## [2.28.0] - 2026-12-31
 
 ### Fixed

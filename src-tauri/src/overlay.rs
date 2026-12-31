@@ -120,8 +120,39 @@ pub fn overlay_arrange(app: AppHandle, on: bool) {
     ARRANGE.store(on, std::sync::atomic::Ordering::Relaxed);
     if let Some(w) = app.get_webview_window(CLOCK) {
         let _ = w.set_ignore_cursor_events(!on);
+        // While arranging, the clock rides above other windows (including this app) so it can be grabbed;
+        // afterwards it goes back under everything, on the desktop.
+        if on {
+            let _ = w.set_always_on_bottom(false);
+            let _ = w.set_always_on_top(true);
+        } else {
+            let _ = w.set_always_on_top(false);
+            let _ = w.set_always_on_bottom(true);
+        }
     }
     let _ = app.emit("overlay-arrange", on);
+}
+
+/// Moves the island or the clock by a few pixels from Customize (arrow buttons), or puts it back.
+/// Works without dragging, so it is the reliable way to place them. Ignored while the layout is locked.
+#[tauri::command]
+pub fn overlay_nudge(app: AppHandle, label: String, dx: i32, dy: i32, reset: bool) {
+    let Some(db) = app.try_state::<Db>() else { return };
+    let mut s = db.get_settings();
+    if s.layout_locked {
+        return;
+    }
+    if label == ISLAND {
+        s.island_dx = if reset { 0 } else { s.island_dx + dx };
+        s.island_dy = if reset { 0 } else { s.island_dy + dy };
+    } else if label == CLOCK {
+        s.clock_dx = if reset { 0 } else { s.clock_dx + dx };
+        s.clock_dy = if reset { 0 } else { s.clock_dy + dy };
+    } else {
+        return;
+    }
+    db.update_settings(s);
+    apply(&app);
 }
 
 /// A window was dragged: remember how far it is from its normal spot. Only while arranging.

@@ -282,6 +282,8 @@ pub fn run() {
             widget::widget_disk_space,
             widget::widget_close,
             widget::widget_open_app,
+            widget::voice_typing,
+            overlay::overlay_nudge,
             widget::widget_set_locked,
             widget::widget_quick_scan,
             widget::widget_quick_clean,

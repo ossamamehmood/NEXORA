@@ -109,6 +109,8 @@ export const api = {
   windowFocus: (hwnd: number) => call<void>('window_focus', { hwnd }),
   overlayPos: (label: string) => call<[number, number] | null>('overlay_pos', { label }),
   overlayDrag: (label: string, x: number, y: number, done: boolean) => call<void>('overlay_drag', { label, x, y, done }),
+  overlayNudge: (label: string, dx: number, dy: number, reset = false) => call<void>('overlay_nudge', { label, dx, dy, reset }),
+  voiceTyping: () => call<void>('voice_typing'),
   overlayArrange: (on: boolean) => call<void>('overlay_arrange', { on }),
   overlayMoved: (label: string, x: number, y: number) => call<void>('overlay_moved', { label, x, y }),
   islandSize: (w: number, h: number) => call<void>('island_size', { w, h }),

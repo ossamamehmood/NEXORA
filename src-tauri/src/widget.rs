@@ -15,7 +15,6 @@ use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuild
 pub const LABEL: &str = "widget";
 const WIDTH: f64 = 208.0;
 const HEIGHT: f64 = 238.0;
-const MARGIN: f64 = 24.0;
 
 const NO_POS: i32 = i32::MIN;
 static LAST_X: AtomicI32 = AtomicI32::new(NO_POS);
@@ -58,9 +57,10 @@ fn default_position(app: &AppHandle) -> Option<PhysicalPosition<i32>> {
     let m = app.primary_monitor().ok().flatten()?;
     let scale = m.scale_factor();
     let (p, s) = (m.position(), m.size());
-    let x = p.x + s.width as i32 - ((WIDTH + MARGIN) * scale) as i32;
-    // Leave room above for the buddy who sits on the widget's top edge.
-    let y = p.y + ((MARGIN + 112.0) * scale) as i32;
+    // Centred under the big clock (which sits just below the island), with room above for the buddy
+    // who sits on the widget's top edge.
+    let x = p.x + (s.width as i32 - (WIDTH * scale) as i32) / 2;
+    let y = p.y + ((crate::overlay::CLOCK_TOP + 196.0 + 100.0) * scale) as i32;
     Some(PhysicalPosition::new(x, y))
 }
 

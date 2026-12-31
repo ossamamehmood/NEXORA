@@ -291,6 +291,9 @@ export interface AppSettings {
   clock_pos: 'tc' | 'tr' | 'tl' | 'br' | 'bl' | 'c';
   clock_24h: boolean;
   layout_locked: boolean;
+  layout_v2: boolean;
+  bar_align: 'left' | 'center' | 'right';
+  bar_flush: boolean;
   island_dx: number;
   island_dy: number;
   clock_dx: number;
@@ -657,4 +660,11 @@ export interface NowPlaying {
   playing: boolean;
   title: string;
   artist: string;
+}
+
+export interface OpenWindow {
+  hwnd: number;
+  title: string;
+  app: string;
+  active: boolean;
 }

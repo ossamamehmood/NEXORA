@@ -27,6 +27,24 @@ async function startDrag() {
  * and power plan. The desktop buddy (its own little window) runs to the button you press and
  * reacts to everything. It only polls while visible, and the whole window goes away when Game Mode starts.
  */
+/** The dock's glass look for the widget: a see-through tint driven by the one Transparency slider, with the
+ *  light-on-dark ink of the dark themes so it reads on any wallpaper. */
+function glassPanel(opacity: number): React.CSSProperties {
+  const level = Math.min(1, Math.max(0, opacity / 100));
+  const a = 0.26 + 0.5 * level;
+  return {
+    background: `linear-gradient(180deg, rgba(255,255,255,${(0.2 + 0.1 * (1 - level)).toFixed(2)}), rgba(46,52,82,${a.toFixed(2)}) 42%, rgba(24,26,44,${(a + 0.06).toFixed(2)}))`,
+    boxShadow: 'inset 0 1.5px 0 rgba(255,255,255,.55), inset 0 -1px 0 rgba(255,255,255,.14)',
+    '--fg': '255 255 255',
+    '--ink': '247 244 255',
+    '--ink-2': '212 204 238',
+    '--ink-3': '170 160 206',
+    '--line': '255 255 255',
+    '--panel': '255 255 255',
+    color: '#fff',
+  } as React.CSSProperties;
+}
+
 export function Widget() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [cpu, setCpu] = useState(0);
@@ -343,11 +361,11 @@ export function Widget() {
         </defs>
       </svg>
 
-      <div className="relative mx-1 my-1 flex-1 rounded-[22px] p-px" style={{ background: 'var(--brand)' }}>
-        <div className="relative h-full rounded-[21px] flex flex-col overflow-hidden" style={{ background: 'linear-gradient(165deg, rgb(var(--surface)), rgb(var(--canvas)) 78%)' }}>
+      <div className="relative mx-1 my-1 flex-1 rounded-[22px] p-px" style={{ background: 'linear-gradient(160deg, rgba(255,255,255,.7), rgba(255,255,255,.14) 40%, rgba(180,150,255,.4))', boxShadow: '0 14px 38px rgba(0,0,0,.36)' }}>
+        <div className="relative h-full rounded-[21px] flex flex-col overflow-hidden" style={glassPanel(settings?.bar_opacity ?? 55)}>
           {/* static backdrop: soft aurora in the theme colours, a faint grid and a top sheen. No animation. */}
           <div
-            className="pointer-events-none absolute inset-0"
+            className="pointer-events-none absolute inset-0 opacity-40"
             style={{
               background:
                 'radial-gradient(120% 70% at 0% 0%, rgb(var(--magenta) / .34), transparent 56%), radial-gradient(90% 70% at 100% 10%, rgb(var(--indigo) / .3), transparent 60%), radial-gradient(110% 80% at 100% 100%, rgb(var(--mint) / .28), transparent 58%), radial-gradient(70% 50% at 0% 100%, rgb(var(--indigo) / .22), transparent 60%)',

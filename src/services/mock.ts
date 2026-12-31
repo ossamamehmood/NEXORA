@@ -59,6 +59,9 @@ let settings: AppSettings = {
   clock_pos: 'tc',
   clock_24h: false,
   layout_locked: true,
+  layout_v2: true,
+  bar_align: 'center',
+  bar_flush: false,
   island_dx: 0,
   island_dy: 0,
   clock_dx: 0,
@@ -306,7 +309,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
     case 'get_recycle_bin_info':
       return r({ bytes: 2.4 * GB, items: 312 });
     case 'get_app_version':
-      return r('2.27.3');
+      return r('2.28.0');
     case 'get_cleaner_rules':
       return r([]);
     case 'scan_cleaner': {
@@ -679,8 +682,16 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, unknown> =
       return r('open notepad and write hello from nexora');
     case 'media_now':
       return r({ active: true, playing: true, title: 'Midnight City', artist: 'M83' });
+    case 'windows_list':
+      return r([
+        { hwnd: 1, title: 'Inbox - Mail', app: 'Chrome', active: true },
+        { hwnd: 2, title: 'Downloads', app: 'File Explorer', active: false },
+        { hwnd: 3, title: 'index.ts - NEXORA', app: 'VS Code', active: false },
+      ]);
     case 'media_control':
     case 'island_size':
+    case 'window_focus':
+    case 'overlay_drag':
     case 'overlay_arrange':
     case 'overlay_moved':
       return r(undefined);

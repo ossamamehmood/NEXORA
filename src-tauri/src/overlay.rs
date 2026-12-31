@@ -21,7 +21,7 @@ const ISLAND_H: f64 = 32.0;
 const CLOCK_W: f64 = 600.0;
 const CLOCK_H: f64 = 210.0;
 /// How far below the top of the screen the centred clock sits, so the island has room above it.
-const CLOCK_TOP: f64 = 62.0;
+pub const CLOCK_TOP: f64 = 92.0;
 
 /// What the island shows for a moment.
 #[derive(Serialize, Clone)]
@@ -148,6 +148,41 @@ pub fn overlay_moved(app: AppHandle, label: String, x: i32, y: i32) {
         return;
     }
     db.update_settings(s);
+}
+
+/// Where a dragged overlay window is right now (physical pixels).
+#[tauri::command]
+pub fn overlay_pos(app: AppHandle, label: String) -> Option<(i32, i32)> {
+    let w = app.get_webview_window(&label)?;
+    let p = w.outer_position().ok()?;
+    Some((p.x, p.y))
+}
+
+/// Moves an overlay window while it is being dragged (page-driven, so it works for windows that cannot
+/// take focus). `done` saves where it ended up. Only while arranging.
+#[tauri::command]
+pub fn overlay_drag(app: AppHandle, label: String, x: i32, y: i32, done: bool) {
+    if !ARRANGE.load(std::sync::atomic::Ordering::Relaxed) || (label != ISLAND && label != CLOCK) {
+        return;
+    }
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.set_position(PhysicalPosition::new(x, y));
+    }
+    if done {
+        overlay_moved(app, label, x, y);
+    }
+}
+
+/// The open windows, front first, for the island's window stack.
+#[tauri::command]
+pub async fn windows_list() -> Vec<crate::bar::WinEntry> {
+    tauri::async_runtime::spawn_blocking(crate::bar::list_windows).await.unwrap_or_default()
+}
+
+/// Brings one of those windows forward.
+#[tauri::command]
+pub async fn window_focus(hwnd: i64) {
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::bar::focus_window(hwnd)).await;
 }
 
 /// The agent button on the dock: opens the island and starts listening (or the widget when the island is off).

@@ -21,7 +21,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 </p>
 
 <p align="center">
-  <img alt="version 2.29.0" src="https://img.shields.io/badge/version-2.29.0-B04CFF?style=flat-square" />
+  <img alt="version 2.30.0" src="https://img.shields.io/badge/version-2.30.0-B04CFF?style=flat-square" />
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0F766E?style=flat-square" />
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-1F2937?style=flat-square" />
   <img alt="Rust and Tauri 2" src="https://img.shields.io/badge/Rust%20%2B%20Tauri%202-1F2937?style=flat-square" />
@@ -35,6 +35,7 @@ The free, open-source PC cleaner, optimizer, battery helper and reversible Game 
 
 ## What's new in 2.9
 
+- **2.30.0:** Dynamic Island grows up: a countdown timer (5, 10 or 25 minutes) that shows in the pill and beeps when done, a music progress bar, a charging badge, and tap to keep it open. Speak can now switch on Online speech recognition and microphone access for you and ask Windows for the English speech pack (switch in the Super Agent tab). The widget is clearer glass.
 - **2.29.0:** Speak checks which Windows speech languages are installed and tells you exactly what is missing, with a Windows voice typing button as backup. Move the clock and island with arrow buttons in Customize, and while unlocked they float above other windows so you can grab them. The window stack is now a small 3D stack, and the widget is clearer, more see-through glass.
 - **2.28.0:** The dock no longer turns white when you hover it. Put the dock left, middle or right, or stretch it edge to edge. The island shows your open windows as a small Alt+Tab style stack, plus RAM at a glance. Clock and island drag properly, the clock sits lower, and the agent widget is glass and starts centered under the clock.
 - **2.27.3:** Speak now uses the speech recognizer built into Windows 10 and 11 first, which works on PCs where the older one has no voices installed. Clearer advice if a speech language or the privacy switch is missing.

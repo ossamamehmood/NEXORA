@@ -291,6 +291,9 @@ export function AgentView() {
               <Toggle checked={s.widget_on_close} onChange={(v) => updateSettings({ widget_on_close: v })} label="Show the desktop widget when NEXORA is closed" />
             </div>
           </Row>
+          <Row title="Let Speak fix Windows settings" body="When you press Speak, NEXORA switches on Online speech recognition and microphone access for your Windows user, and if Windows has no speech language it asks Windows to add the English speech pack (Windows shows its own approval prompt). Turn this off and NEXORA changes nothing; Speak then only works if those are already set up. You can also type commands or use the mic button in the widget's type box for Windows voice typing.">
+            <Toggle checked={s.speak_auto} onChange={(v) => updateSettings({ speak_auto: v })} label="Let Speak fix Windows settings" />
+          </Row>
           <Row title="Wander around" body="Walks, flies and rides a spaceship around your desktop behind your windows. Off means they stay on the widget.">
             <Toggle checked={s.pet_roam} disabled={s.pet_stay} onChange={(v) => apply({ pet_roam: v })} label="Let the agent roam the desktop" />
           </Row>

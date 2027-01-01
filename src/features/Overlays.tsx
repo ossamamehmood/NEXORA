@@ -24,6 +24,9 @@ import {
   SkipBack,
   SkipForward,
   Sparkles,
+  Timer,
+  Zap,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { api, isDesktop } from '../services/api';
@@ -133,6 +136,7 @@ const NOTE_ICONS: Record<string, LucideIcon> = {
   'battery-low': BatteryLow,
   ram: MemoryStick,
   agent: Bot,
+  timer: Timer,
 };
 
 /** The liquid-glass look shared by the island and the clock. */
@@ -182,6 +186,12 @@ export function Island() {
   const agentTimer = useRef(0);
   const [wins, setWins] = useState<OpenWindow[]>([]);
   const [ram, setRam] = useState<number | null>(null);
+  const [bat, setBat] = useState<{ pct: number; charging: boolean } | null>(null);
+  const pinnedRef = useRef(false);
+  // A countdown timer, like the Clock live activity on an iPhone: `end` is when it finishes (null while paused).
+  const [timer, setTimer] = useState<{ total: number; end: number | null; left: number } | null>(null);
+  const [, tick] = useState(0);
+  const mediaAt = useRef(Date.now());
 
   // The window stack (like Alt+Tab, small): refreshed only while the island is open.
   useEffect(() => {
@@ -204,6 +214,48 @@ export function Island() {
     return () => window.clearInterval(id);
   }, []);
 
+  // The battery, read every 30 seconds (only a charging badge on the closed pill needs it).
+  useEffect(() => {
+    const read = () => void api.batteryStatus().then((b) => setBat(b.present && b.percent !== null ? { pct: Math.round(b.percent), charging: b.charging || !b.on_battery } : null)).catch(() => undefined);
+    read();
+    const id = window.setInterval(read, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // One-second ticker, only while a timer runs or the open island shows moving music progress.
+  const timerRunning = Boolean(timer && timer.end !== null);
+  const musicMoving = open && Boolean(media?.playing && media.len);
+  useEffect(() => {
+    if (!timerRunning && !musicMoving) return;
+    const id = window.setInterval(() => tick((n) => n + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [timerRunning, musicMoving]);
+
+  const timerLeft = timer ? (timer.end === null ? timer.left : Math.max(0, Math.ceil((timer.end - Date.now()) / 1000))) : 0;
+  useEffect(() => {
+    if (!timer || timer.end === null || timerLeft > 0) return;
+    setTimer(null);
+    setNote({ icon: 'timer', title: 'Timer done', text: `${Math.round(timer.total / 60)} minute timer finished`, ms: 6000 });
+    window.setTimeout(() => setNote(null), 6500);
+    try {
+      const ctx = new AudioContext();
+      [0, 0.28, 0.56].forEach((t) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.frequency.value = 880;
+        g.gain.value = 0.08;
+        o.connect(g).connect(ctx.destination);
+        o.start(ctx.currentTime + t);
+        o.stop(ctx.currentTime + t + 0.18);
+      });
+    } catch {
+      /* no sound available */
+    }
+  });
+  const startTimer = (mins: number) => setTimer({ total: mins * 60, end: Date.now() + mins * 60_000, left: mins * 60 });
+  const pauseTimer = () => setTimer((t) => (t ? (t.end === null ? { ...t, end: Date.now() + t.left * 1000 } : { ...t, left: Math.max(1, Math.ceil((t.end - Date.now()) / 1000)), end: null }) : t));
+  const fmt = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+
   const speak = async () => {
     window.clearTimeout(agentTimer.current);
     setAgent({ phase: 'listening', text: 'Listening... say a command' });
@@ -220,7 +272,7 @@ export function Island() {
 
   useEffect(() => {
     document.documentElement.classList.add('widget');
-    void api.mediaNow().then(setMedia).catch(() => undefined);
+    void api.mediaNow().then((m) => { mediaAt.current = Date.now(); setMedia(m); }).catch(() => undefined);
     if (!isDesktop) return;
     let off: (() => void) | undefined;
     let offMedia: (() => void) | undefined;
@@ -232,7 +284,7 @@ export function Island() {
         setNote(e.payload);
         timer = window.setTimeout(() => setNote(null), Math.max(2500, e.payload.ms));
       }).then((f) => (off = f));
-      void listen<NowPlaying>('island-media', (e) => setMedia(e.payload)).then((f) => (offMedia = f));
+      void listen<NowPlaying>('island-media', (e) => { mediaAt.current = Date.now(); setMedia(e.payload); }).then((f) => (offMedia = f));
       void listen('island-agent', () => {
         setOpen(true);
         void speak();
@@ -249,7 +301,8 @@ export function Island() {
   const mode: Mode = open ? 'open' : note ? 'note' : 'compact';
   const hasMedia = Boolean(media?.active && (media.title || media.artist));
   const playing = Boolean(media?.playing);
-  const size: [number, number] = mode === 'open' ? [460, 176 + (hasMedia ? 66 : 0) + (wins.length > 1 ? 126 : 0)] : mode === 'note' ? [340, 66] : [hasMedia ? 190 : ram === null ? 100 : 158, 34];
+  const compactW = timer && hasMedia ? 196 : timer ? 128 : hasMedia ? 190 : bat?.charging ? 168 : ram === null ? 100 : 158;
+  const size: [number, number] = mode === 'open' ? [460, 176 + 40 + (hasMedia ? 82 : 0) + (wins.length > 1 ? 126 : 0)] : mode === 'note' ? [340, 66] : [compactW, 34];
 
   // The window follows the pill: bigger first when opening, smaller after the animation when closing.
   useEffect(() => {
@@ -264,7 +317,7 @@ export function Island() {
   });
 
   const press = (a: 'toggle' | 'next' | 'previous') => {
-    void api.mediaControl(a).then(() => api.mediaNow().then(setMedia)).catch(() => undefined);
+    void api.mediaControl(a).then(() => api.mediaNow().then((m) => { mediaAt.current = Date.now(); setMedia(m); })).catch(() => undefined);
   };
   const Icon = (note && NOTE_ICONS[note.icon]) || Sparkles;
   const warn = note?.icon === 'battery-low' || note?.icon === 'ram';
@@ -280,8 +333,14 @@ export function Island() {
         onMouseLeave={() => {
           window.clearTimeout(leave.current);
           leave.current = window.setTimeout(() => {
-            if (agent.phase !== 'listening') setOpen(false);
+            if (agent.phase !== 'listening' && !pinnedRef.current) setOpen(false);
           }, 350);
+        }}
+        onClick={(e) => {
+          // Tap the island (not a button inside it) to keep it open; tap again to let it close by itself.
+          if (arrange.on || (e.target as HTMLElement).closest('button')) return;
+          pinnedRef.current = !pinnedRef.current;
+          setOpen(true);
         }}
         className="overflow-hidden border border-white/35 text-white transition-all duration-500 ease-out"
         style={{ ...glass(), width: size[0], height: size[1], borderRadius: mode === 'open' ? 30 : size[1] / 2, outline: arrange.on ? '2px dashed rgba(255,255,255,.8)' : undefined, cursor: arrange.on ? 'move' : undefined }}
@@ -300,7 +359,8 @@ export function Island() {
               <span className="min-w-0 flex-1 truncate text-[11.5px] text-white/70">{agent.text || 'Ask the Super Agent, e.g. "open Chrome"'}</span>
             </div>
             {hasMedia ? (
-              <div className="flex items-center gap-3 rounded-2xl border border-white/15 bg-white/[0.08] px-3 py-2.5">
+              <div className="rounded-2xl border border-white/15 bg-white/[0.08] px-3 py-2.5">
+               <div className="flex items-center gap-3">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-fuchsia-400/60 to-indigo-400/60">
                   <Equalizer on={playing} />
                 </span>
@@ -313,8 +373,37 @@ export function Island() {
                   <RoundBtn label={playing ? 'Pause' : 'Play'} big onClick={() => press('toggle')}>{playing ? <Pause className="size-4" /> : <Play className="size-4" />}</RoundBtn>
                   <RoundBtn label="Next" onClick={() => press('next')}><SkipForward className="size-4" /></RoundBtn>
                 </span>
+               </div>
+               {media?.len ? (
+                 <div className="mt-2 flex items-center gap-2 text-[10px] tabular-nums text-white/60">
+                   <span>{fmt(Math.min(media.len, (media.pos ?? 0) + (playing ? Math.floor((Date.now() - mediaAt.current) / 1000) : 0)))}</span>
+                   <span className="h-1 flex-1 overflow-hidden rounded-full bg-white/20">
+                     <span className="block h-full rounded-full bg-white/85" style={{ width: `${Math.min(100, (((media.pos ?? 0) + (playing ? (Date.now() - mediaAt.current) / 1000 : 0)) / media.len) * 100)}%` }} />
+                   </span>
+                   <span>{fmt(media.len)}</span>
+                 </div>
+               ) : null}
               </div>
             ) : null}
+            <div className="flex items-center gap-2 rounded-2xl border border-white/15 bg-white/[0.08] px-3 py-1.5">
+              <Timer className="size-4 shrink-0 text-white/80" />
+              {timer ? (
+                <>
+                  <span className="flex-1 text-[15px] font-semibold tabular-nums">{fmt(timerLeft)}</span>
+                  <RoundBtn label={timer.end === null ? 'Resume timer' : 'Pause timer'} onClick={pauseTimer}>{timer.end === null ? <Play className="size-4" /> : <Pause className="size-4" />}</RoundBtn>
+                  <RoundBtn label="Cancel timer" onClick={() => setTimer(null)}><X className="size-4" /></RoundBtn>
+                </>
+              ) : (
+                <>
+                  <span className="flex-1 text-[11.5px] text-white/65">Timer</span>
+                  {[5, 10, 25].map((m) => (
+                    <button key={m} onClick={() => startTimer(m)} className="rounded-full border border-white/25 bg-white/12 px-2.5 py-1 text-[11.5px] font-medium outline-none hover:bg-white/25">
+                      {m} min
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
             {wins.length > 1 ? (
               <WindowStack
                 wins={wins}
@@ -350,7 +439,13 @@ export function Island() {
           </div>
         ) : (
           <div className="flex h-full items-center justify-center gap-2 px-3 text-[12.5px] font-semibold tabular-nums tracking-wide">
-            {hasMedia ? (
+            {timer ? (
+              <>
+                {hasMedia ? <Equalizer on={playing} small /> : <Timer className="size-3.5 shrink-0 text-white/85" />}
+                {hasMedia ? <span className="flex-1" /> : null}
+                <span>{fmt(timerLeft)}</span>
+              </>
+            ) : hasMedia ? (
               <>
                 <Equalizer on={playing} small />
                 <span className="min-w-0 truncate">{media?.title || 'Playing'}</span>
@@ -359,7 +454,14 @@ export function Island() {
               <>
                 {ram !== null ? <span className="size-2 shrink-0 rounded-full" style={{ background: ram < 70 ? '#34D8A0' : ram < 85 ? '#F5B94A' : '#FF6B6B', boxShadow: '0 0 8px currentColor' }} /> : null}
                 {time}
-                {ram !== null ? <span className="text-[11px] font-medium text-white/65">RAM {ram}%</span> : null}
+                {bat?.charging ? (
+                  <span className="flex items-center gap-0.5 text-[11px] font-medium text-emerald-200">
+                    <Zap className="size-3" />
+                    {bat.pct}%
+                  </span>
+                ) : ram !== null ? (
+                  <span className="text-[11px] font-medium text-white/65">RAM {ram}%</span>
+                ) : null}
               </>
             )}
           </div>

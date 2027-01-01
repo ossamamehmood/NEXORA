@@ -2,6 +2,18 @@
 
 All notable changes to the NEXORA system suite are documented in this file.
 
+## [2.30.0] - 2027-01-01
+
+### Added
+- Island timer: start 5, 10 or 25 minutes from the open island; the closed pill counts down (next to the music if it plays) and beeps with an alert when done. Pause and cancel included.
+- Island music progress bar with elapsed and total time.
+- Island charging badge (bolt and percent) on the closed pill while the battery charges.
+- Tap the island to keep it open; tap again to let it close by itself.
+- "Let Speak fix Windows settings" (Super Agent tab, on by default): switches on Online speech recognition and microphone access for your user, and if no speech language is installed asks Windows to add the English speech pack (Windows shows its own approval prompt). Turn it off and nothing is changed.
+
+### Changed
+- The desktop widget is clear glass: no dark tint, a bright curved highlight and rim, softer shadows.
+
 ## [2.29.0] - 2026-12-31
 
 ### Fixed

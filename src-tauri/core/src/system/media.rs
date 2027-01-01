@@ -12,6 +12,9 @@ pub struct NowPlaying {
     pub playing: bool,
     pub title: String,
     pub artist: String,
+    /// Seconds played and total seconds (0 when the player does not say).
+    pub pos: u32,
+    pub len: u32,
 }
 
 /// The three buttons the island offers.
@@ -66,7 +69,17 @@ mod win {
             Ok(p) => (p.Title().map(|t| t.to_string()).unwrap_or_default(), p.Artist().map(|t| t.to_string()).unwrap_or_default()),
             Err(_) => (String::new(), String::new()),
         };
-        NowPlaying { active: true, playing, title: clip(&title, 48), artist: clip(&artist, 40) }
+        let secs = |t: windows::Foundation::TimeSpan| t.Duration / 10_000_000;
+        let (pos, len) = s
+            .GetTimelineProperties()
+            .map(|t| {
+                let start = t.StartTime().map(secs).unwrap_or(0);
+                let p = t.Position().map(secs).unwrap_or(0) - start;
+                let e = t.EndTime().map(secs).unwrap_or(0) - start;
+                (p.clamp(0, 86_400 * 2) as u32, e.clamp(0, 86_400 * 2) as u32)
+            })
+            .unwrap_or((0, 0));
+        NowPlaying { active: true, playing, title: clip(&title, 48), artist: clip(&artist, 40), pos, len }
     }
 
     pub fn control(c: Control) -> Result<(), String> {

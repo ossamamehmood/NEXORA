@@ -31,14 +31,17 @@ async function startDrag() {
  *  light-on-dark ink of the dark themes so it reads on any wallpaper. */
 function glassPanel(opacity: number): React.CSSProperties {
   const level = Math.min(1, Math.max(0, opacity / 100));
-  const base = 0.12 + 0.34 * level;
+  // Clear glass: almost no tint of its own, a bright curved highlight along the top, a soft glow along the
+  // bottom edge, and a thin scrim so white text stays readable on bright wallpapers.
+  const scrim = 0.06 + 0.26 * level;
   return {
-    background: `radial-gradient(130% 55% at 18% 0%, rgba(255,255,255,.34), transparent 62%), radial-gradient(90% 50% at 100% 100%, rgba(150,170,255,.16), transparent 70%), linear-gradient(180deg, rgba(255,255,255,.17), rgba(150,160,230,.09) 45%, rgba(18,22,46,${base.toFixed(2)}))`,
-    boxShadow: 'inset 0 1.5px 0 rgba(255,255,255,.8), inset 0 -1px 0 rgba(255,255,255,.24), inset 1px 0 0 rgba(255,255,255,.2), inset -1px 0 0 rgba(255,255,255,.2), inset 0 0 30px rgba(255,255,255,.1)',
+    background: `linear-gradient(115deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,.06) 28%, rgba(255,255,255,.03) 62%, rgba(255,255,255,.20) 100%), linear-gradient(180deg, rgba(14,18,40,${scrim.toFixed(2)}), rgba(14,18,40,${(scrim + 0.06).toFixed(2)}))`,
+    boxShadow: 'inset 0 1.5px 0 rgba(255,255,255,.9), inset 0 -2px 8px rgba(255,255,255,.18), inset 1.5px 0 0 rgba(255,255,255,.3), inset -1.5px 0 0 rgba(255,255,255,.3), inset 0 0 40px rgba(255,255,255,.08)',
+    textShadow: '0 1px 7px rgba(0,0,0,.5)',
     '--fg': '255 255 255',
-    '--ink': '247 244 255',
-    '--ink-2': '212 204 238',
-    '--ink-3': '170 160 206',
+    '--ink': '255 255 255',
+    '--ink-2': '236 234 252',
+    '--ink-3': '206 200 232',
     '--line': '255 255 255',
     '--panel': '255 255 255',
     color: '#fff',
@@ -361,25 +364,8 @@ export function Widget() {
         </defs>
       </svg>
 
-      <div className="relative mx-1 my-1 flex-1 rounded-[22px] p-px" style={{ background: 'linear-gradient(160deg, rgba(255,255,255,.7), rgba(255,255,255,.14) 40%, rgba(180,150,255,.4))', boxShadow: '0 14px 38px rgba(0,0,0,.36)' }}>
-        <div className="relative h-full rounded-[21px] flex flex-col overflow-hidden" style={glassPanel(settings?.bar_opacity ?? 55)}>
-          {/* static backdrop: soft aurora in the theme colours, a faint grid and a top sheen. No animation. */}
-          <div
-            className="pointer-events-none absolute inset-0 opacity-25"
-            style={{
-              background:
-                'radial-gradient(120% 70% at 0% 0%, rgb(var(--magenta) / .34), transparent 56%), radial-gradient(90% 70% at 100% 10%, rgb(var(--indigo) / .3), transparent 60%), radial-gradient(110% 80% at 100% 100%, rgb(var(--mint) / .28), transparent 58%), radial-gradient(70% 50% at 0% 100%, rgb(var(--indigo) / .22), transparent 60%)',
-            }}
-          />
-          <div
-            className="pointer-events-none absolute inset-0 opacity-[0.06]"
-            style={{
-              backgroundImage: 'linear-gradient(rgb(var(--fg)) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--fg)) 1px, transparent 1px)',
-              backgroundSize: '14px 14px',
-              WebkitMaskImage: 'radial-gradient(circle at 50% 45%, #000, transparent 78%)',
-              maskImage: 'radial-gradient(circle at 50% 45%, #000, transparent 78%)',
-            }}
-          />
+      <div className="relative mx-1 my-1 flex-1 rounded-[26px] p-px" style={{ background: 'linear-gradient(150deg, rgba(255,255,255,.85), rgba(255,255,255,.12) 38%, rgba(255,255,255,.08) 62%, rgba(255,255,255,.55))', boxShadow: '0 16px 40px rgba(0,0,0,.30)' }}>
+        <div className="relative h-full rounded-[25px] flex flex-col overflow-hidden" style={glassPanel(settings?.bar_opacity ?? 55)}>
           <div className="pointer-events-none absolute inset-x-3 top-0 h-px" style={{ background: 'linear-gradient(90deg, transparent, rgb(255 255 255 / .55), transparent)' }} />
 
           <div

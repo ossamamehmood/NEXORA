@@ -103,6 +103,8 @@ pub struct AppSettings {
     pub clock_pos: String,
     /// The island and clock cannot be dragged while this is on (it is, until you unlock it in Customize).
     pub layout_locked: bool,
+    /// Speak may switch on Online speech recognition and microphone access, and ask Windows for the speech pack.
+    pub speak_auto: bool,
     /// How far the island and clock were dragged from their normal spot, in screen pixels.
     pub island_dx: i32,
     pub island_dy: i32,
@@ -192,6 +194,7 @@ impl Default for AppSettings {
             clock_on: true,
             clock_pos: "tc".into(),
             layout_locked: true,
+            speak_auto: true,
             island_dx: 0,
             island_dy: 0,
             clock_dx: 0,

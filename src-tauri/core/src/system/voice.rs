@@ -190,9 +190,10 @@ pub fn listen(phrases: &[String]) -> Result<Option<String>, String> {
 
 /// Listens once to anything said, with no fixed list. Blocks for up to about half a minute,
 /// so call it from a worker thread. Only runs when the person presses Speak.
-pub fn listen_free() -> Result<Option<String>, String> {
+pub fn listen_free(auto: bool) -> Result<Option<String>, String> {
     #[cfg(not(windows))]
     {
+        let _ = auto;
         Err("Voice commands need Windows.".into())
     }
     #[cfg(windows)]
@@ -200,10 +201,51 @@ pub fn listen_free() -> Result<Option<String>, String> {
         if LISTENING.swap(true, Ordering::SeqCst) {
             return Err("Already listening.".into());
         }
-        let r = run_script(&free_script(&crate::system::assistant::spoken_phrases()), 30);
+        if auto {
+            prepare();
+        }
+        let mut r = run_script(&free_script(&crate::system::assistant::spoken_phrases()), 30);
+        // No speech language at all: ask Windows (with its own admin prompt) to add the English pack, once per run.
+        if auto && matches!(&r, Err(e) if e.contains("no speech language")) && !INSTALL_TRIED.swap(true, Ordering::SeqCst) && install_pack() {
+            r = Err("Windows has no speech language yet, so NEXORA asked Windows to add the English speech pack. Approve the Windows prompt, wait a minute or two, then press Speak again. You can type your command meanwhile.".into());
+        }
         LISTENING.store(false, Ordering::SeqCst);
         r
     }
+}
+
+#[cfg(windows)]
+static INSTALL_TRIED: AtomicBool = AtomicBool::new(false);
+
+/// Switches on what Speak needs in the current user's Windows settings: Online speech recognition and
+/// microphone access for desktop apps. Only called when the "Let Speak fix Windows settings" switch is on.
+#[cfg(windows)]
+fn prepare() {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    if let Ok((k, _)) = hkcu.create_subkey("Software\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy") {
+        let _ = k.set_value("HasAccepted", &1u32);
+    }
+    for sub in ["", "\\NonPackaged"] {
+        if let Ok((k, _)) = hkcu.create_subkey(format!("Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone{sub}")) {
+            let _ = k.set_value("Value", &"Allow");
+        }
+    }
+}
+
+/// Asks Windows to install the English speech pack (an official Windows capability). Windows shows its own
+/// administrator prompt; nothing happens unless the person approves it.
+#[cfg(windows)]
+fn install_pack() -> bool {
+    use crate::platform::{gentle_command, system_tool};
+    use std::process::Stdio;
+    let cmd = "Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-Command','Add-WindowsCapability -Online -Name Language.Speech~~~en-US~~~0.0.1.0'";
+    gentle_command(&system_tool("WindowsPowerShell\\v1.0\\powershell.exe"))
+        .args(["-NoProfile", "-NonInteractive", "-Command", cmd])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .is_ok()
 }
 
 #[cfg(windows)]

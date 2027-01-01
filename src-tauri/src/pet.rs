@@ -267,8 +267,9 @@ pub async fn agent_do(app: AppHandle, text: String) -> Result<AgentReply, String
 /// Listens once for anything said (offline, built-in Windows speech). Only runs when the person
 /// presses Speak, then the microphone closes by itself.
 #[tauri::command]
-pub async fn agent_listen() -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(nexora_core::system::voice::listen_free).await.map_err(|e| e.to_string())?
+pub async fn agent_listen(app: AppHandle) -> Result<Option<String>, String> {
+    let auto = app.try_state::<Db>().map(|d| d.get_settings().speak_auto).unwrap_or(true);
+    tauri::async_runtime::spawn_blocking(move || nexora_core::system::voice::listen_free(auto)).await.map_err(|e| e.to_string())?
 }
 
 /// Keeps him in front of the widget when he walks over to press a button.
